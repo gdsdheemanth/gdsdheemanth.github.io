@@ -7,11 +7,11 @@ tools_where:{ t:"Where tools run", cap:"Every tool is described to the model the
   B(540, 30, 200, 70, "st", ["Server tools", "web search, fetch,", "code execution"]) +
   A("tls1", "M220 55 L284 55") + T(252, 48, "definitions", "sm", "middle") +
   A("tls1", "M290 80 L226 80", "kac") + T(258, 94, "tool_use", "sm", "middle") +
-  A("tls1", "M470 65 L534 65", "dash") + T(502, 58, "runs there", "sm", "middle") +
+  A("tls1", "M470 65 L534 65", "ln dash") + T(502, 58, "runs there", "sm", "middle") +
   B(20, 170, 200, 70, "fill", ["Client tools", "your functions, bash,", "computer, browser"]) +
   B(290, 170, 180, 70, "pr", ["MCP server", "tools from other", "systems"]) +
   A("tls1", "M120 100 L120 164") + T(128, 136, "you execute", "sm") +
-  A("tls1", "M200 120 L330 164", "dash") + T(290, 130, "via MCP client", "sm") +
+  A("tls1", "M205 100 L330 164", "ln dash") + T(292, 128, "via MCP client", "sm") +
   T(380, 280, "same contract everywhere: name, description, JSON Schema in; call id and arguments out", "sm", "middle")) },
 
 tools_parallel:{ t:"Parallel within a turn, sequential across turns", cap:"In one turn the model asks for every lookup it can make independently, and the executor runs them concurrently up to a limit. Anything that depends on those results comes in a later turn. Writes in the same turn run one at a time, in the order the model listed them.", svg:S("tls2", 300, "Turn one fans out three row count calls in parallel; their results feed turn two, which runs pause and notify one after the other",
@@ -35,7 +35,7 @@ tools_sandbox:{ t:"Layers around model-written code", cap:"Each layer limits som
   B(110, 140, 260, 84, "ka", ["Model-written code", "python3 -I, empty env,", "no credentials"]) +
   B(400, 140, 250, 84, "fill", ["Resource limits", "CPU, memory, wall clock,", "disk, processes, output"])) },
 
-tools_computer:{ t:"The computer use loop", cap:"The model only ever sees screenshots (or an accessibility snapshot) and only ever proposes actions. Your harness owns the environment: it performs each action, enforces allowlists and confirmations, checks that the action had the expected effect, and takes the next screenshot.", svg:S("tls4", 290, "A loop: harness takes a screenshot, model proposes an action, harness checks policy and acts in an isolated VM, then observes again",
+tools_computer:{ t:"The computer use loop", cap:"The model only ever sees screenshots (or an accessibility snapshot) and only ever proposes actions. Your harness owns the environment: it performs each action, enforces allowlists and confirmations, checks that the action had the expected effect, and takes the next screenshot.", svg:S("tls4", 300, "A loop: harness takes a screenshot, model proposes an action, harness checks policy and acts in an isolated VM, then observes again",
   B(30, 40, 200, 70, "sp", ["Harness", "screenshot or", "accessibility snapshot"]) +
   B(530, 40, 200, 70, "ka", ["Model", "proposes one action:", "click, type, scroll"]) +
   B(530, 190, 200, 70, "pr", ["Policy check", "host allowlist, confirm", "irreversible steps"]) +
@@ -44,7 +44,7 @@ tools_computer:{ t:"The computer use loop", cap:"The model only ever sees screen
   A("tls4", "M630 110 L630 184", "kac") + T(640, 150, "action", "sm") +
   A("tls4", "M530 225 L236 225") + T(383, 217, "allowed", "sm", "middle") +
   A("tls4", "M130 190 L130 116", "acc") + T(140, 150, "observe again, verify effect", "sm") +
-  T(380, 282, "stop on done, step limit, time limit, or a human takeover request", "sm", "middle")) },
+  T(380, 288, "stop on done, step limit, time limit, or a human takeover request", "sm", "middle")) },
 
 tools_gate:{ t:"A permission layer in front of every tool", cap:"The model's tool call is a request, not a command. A policy layer decides allow, ask or deny from the tool and its arguments; asks go to a human; allowed calls run with a narrowly scoped identity; every decision is written to an audit log the agent cannot modify, and denials go back to the model as errors with a reason.", svg:S("tls5", 290, "Tool call flows to a policy check with allow, ask and deny branches, approval, execution with scoped credentials, and an audit log",
   B(10, 110, 130, 60, "ka", ["Tool call", "name + arguments"]) +
@@ -57,7 +57,7 @@ tools_gate:{ t:"A permission layer in front of every tool", cap:"The model's too
   A("tls5", "M140 140 L184 140") +
   A("tls5", "M340 130 L394 50") + A("tls5", "M340 140 L394 140") + A("tls5", "M340 150 L394 228") +
   A("tls5", "M560 48 L604 86") + A("tls5", "M560 136 L604 108") + T(585, 150, "yes", "sm", "middle") +
-  A("tls5", "M680 126 L680 184", "dash") + A("tls5", "M560 232 L604 224", "dash") +
+  A("tls5", "M680 126 L680 184", "ln dash") + A("tls5", "M560 232 L604 224", "ln dash") +
   T(75, 200, "the model only", "sm", "middle") + T(75, 216, "requests", "sm", "middle")) }
 
 });

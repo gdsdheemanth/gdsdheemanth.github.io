@@ -31,7 +31,7 @@ memory_types:{ t:"Short-term and long-term memory", cap:"Short-term memory is th
   B(490, 110, 240, 56, "sp", ["Episodic", "events: 3 Nov late file"]) +
   B(490, 180, 240, 56, "sp", ["Procedural", "rules: SQL first"]) +
   A("mem2", "M450 130 L484 72") + A("mem2", "M450 138 L484 138") + A("mem2", "M450 146 L484 204") +
-  A("mem2", "M490 225 L286 232", "dash") +
+  A("mem2", "M490 225 L286 232", "ln dash") +
   T(390, 268, "recall: relevance, recency, importance", "sm", "middle")) },
 
 memory_rag:{ t:"RAG: offline indexing, online answering", cap:"Offline, documents are parsed, split into chunks that carry their context, embedded and indexed. Online, the question is embedded, candidates are retrieved with filters and reranked, the best few are numbered in the prompt, and the answer's citations are checked in code before it is returned.", svg:S("mem3", 260, "Top row: documents to chunk to embed to index. Bottom row: question to retrieve to rerank to prompt with sources to answer to citation check",
@@ -50,7 +50,7 @@ memory_rag:{ t:"RAG: offline indexing, online answering", cap:"Offline, document
   B(665, 140, 80, 50, "okf", ["Check", "citations"]) +
   A("mem3", "M130 165 L144 165") + A("mem3", "M270 165 L284 165") + A("mem3", "M400 165 L414 165") +
   A("mem3", "M550 165 L564 165") + A("mem3", "M650 165 L659 165") +
-  A("mem3", "M650 86 L220 134", "dash") +
+  A("mem3", "M650 86 L220 134", "ln dash") +
   T(380, 240, "retrieval quality (recall@k) sets the ceiling for answer quality", "sm", "middle")) },
 
 memory_graphrag:{ t:"GraphRAG: local and global search", cap:"Indexing turns sources into a graph of entities and relations (from lineage metadata where possible, model extraction otherwise), groups it into communities and writes a summary of each. Local search walks out from the entities in a question and returns paths as evidence; global search maps a question over community summaries and combines the answers.", svg:S("mem4", 280, "Sources become triples, then a graph, then communities with summaries; a local question traverses paths in the graph; a global question reads community summaries",
@@ -61,7 +61,7 @@ memory_graphrag:{ t:"GraphRAG: local and global search", cap:"Indexing turns sou
   A("mem4", "M170 68 L194 68") + A("mem4", "M350 68 L374 68") + A("mem4", "M530 68 L554 68") +
   B(260, 150, 210, 56, "ka", ["Local question", "who owns revenue inputs?"]) +
   B(530, 150, 210, 56, "ka", ["Global question", "main risks across DAGs?"]) +
-  A("mem4", "M455 96 L380 144", "dash") + A("mem4", "M650 96 L640 144", "dash") +
+  A("mem4", "M455 96 L380 144", "ln dash") + A("mem4", "M650 96 L640 144", "ln dash") +
   B(260, 222, 210, 44, "okf", ["Paths as cited evidence"], false) +
   B(530, 222, 210, 44, "okf", ["Map over summaries, reduce"], false) +
   A("mem4", "M365 206 L365 216") + A("mem4", "M635 206 L635 216") +

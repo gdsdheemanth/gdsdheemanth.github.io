@@ -1,0 +1,183 @@
+How to tell whether an agent works and keeps working: evaluation datasets and graders, LLM judges, trajectory metrics, public benchmarks, and the tracing and monitoring that show what agents do in production.
+
+## A to Z
+
+### Annotation queue
+
+A list of sampled production traces waiting for a person to label them. Labels feed judge calibration and new evaluation cases.
+
+Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
+
+### Arize Phoenix
+
+An open-source LLM observability and evaluation tool (Elastic License 2.0) that runs as a single container and ingests OpenTelemetry traces.
+
+Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
+
+### Benchmark
+
+A public, fixed set of tasks with a grading method, used to compare models or agents. Read the task, grading, split, number of attempts, scaffold and contamination risk before trusting a score.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### Berkeley Function Calling Leaderboard (BFCL)
+
+A benchmark of tool selection and argument accuracy, including parallel and multi-turn calls and knowing when not to call a tool.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### BIRD
+
+A text-to-SQL benchmark over large, dirty databases where questions need outside knowledge, closer to real work than Spider 1.0.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### Cohen's kappa
+
+A measure of agreement between two raters that corrects for chance. Used to check how well an LLM judge agrees with expert labels.
+
+Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
+
+### Contamination
+
+Benchmark tasks or answers leaking into a model's training data, which inflates its score. Prefer fresh, private or held-out tests.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### Eval (evaluation)
+
+A repeatable test of an AI system: a set of cases, a way to run the system on them and a grader that scores each result. The agent equivalent of a test suite.
+
+Learn more: [Why agent evaluation is hard](agentic-ai-guide.html#eval:0.0)
+
+### Evaluation dataset
+
+The cases an eval runs on, stored with ids, inputs, expected results, grader and tags, and versioned in git. Built from production samples, expert golden cases and reviewed synthetic variations.
+
+Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
+
+### Execution accuracy
+
+The text-to-SQL metric that runs generated and gold SQL on the same snapshot and compares result sets, so different but equivalent queries both count as correct.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### GAIA
+
+A benchmark of general assistant questions that need browsing, files and reasoning, graded by exact match on a short answer.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### GenAI semantic conventions
+
+The OpenTelemetry standard names for spans and attributes of AI calls, such as `chat {model}` and `execute_tool {tool}` spans with `gen_ai.*` attributes for model, token usage and tool names.
+
+Learn more: [Tracing agents with OpenTelemetry](agentic-ai-guide.html#eval:1.0)
+
+### Golden set
+
+A curated set of cases with expert-approved answers that the system must get right. Critical golden cases should never regress.
+
+Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
+
+### Jaeger and Grafana Tempo
+
+Open-source tracing backends that store and display spans from an OpenTelemetry Collector. Tempo can store traces on MinIO or other object storage.
+
+Learn more: [Tracing agents with OpenTelemetry](agentic-ai-guide.html#eval:1.0)
+
+### Langfuse
+
+An open-source LLM observability platform (MIT-licensed core, backed by ClickHouse) for traces, prompt versions, evaluations and annotation, commonly self-hosted.
+
+Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
+
+### LangSmith
+
+LangChain's hosted platform for tracing, evaluation and prompt management, with a self-hosted option on enterprise plans.
+
+Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
+
+### LLM-as-a-judge
+
+Using a model to grade outputs against a rubric. Validate it against 100 to 200 expert labels and control its biases (position, length, self-preference) with one criterion per judge, binary verdicts, critique first and swapped positions.
+
+Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
+
+### McNemar's test
+
+A statistical test for whether two systems differ on the same set of pass or fail cases. Used to decide whether a change really improved or hurt an agent.
+
+Learn more: [Trajectory and tool-call evaluation](agentic-ai-guide.html#eval:0.3)
+
+### Observability
+
+Being able to see what a system did and why, from its traces, logs and metrics. For agents that means every model call, tool call, prompt version, token count and cost.
+
+Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
+
+### OpenTelemetry (OTel)
+
+The open standard and toolkit for traces, metrics and logs. Agents emit spans to an OTel Collector, which can redact data and forward it to Jaeger, Tempo, Langfuse or Phoenix.
+
+Learn more: [Tracing agents with OpenTelemetry](agentic-ai-guide.html#eval:1.0)
+
+### Pairwise comparison
+
+A judging method that shows two answers side by side and asks which is better. Swap their order and run again to cancel position bias.
+
+Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
+
+### pass@k and pass^k
+
+pass@k is the chance that at least one of k attempts succeeds; pass^k (from tau-bench) is the chance that all k succeed. pass@1 measures typical success, pass^k measures consistency.
+
+Learn more: [Why agent evaluation is hard](agentic-ai-guide.html#eval:0.0)
+
+### Rubric
+
+A written list of what a good answer must contain or avoid, used by human or model graders. Binary items ("cites a source: yes or no") give more stable scores than 1 to 10 scales.
+
+Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
+
+### Span
+
+One timed operation in a trace, such as a model call or a tool call, with attributes and a parent. A trace is the tree of spans for one agent run.
+
+Learn more: [Tracing agents with OpenTelemetry](agentic-ai-guide.html#eval:1.0)
+
+### Spider and Spider 2.0
+
+Spider 1.0 is the classic cross-database text-to-SQL benchmark. Spider 2.0 uses real enterprise workflows over large warehouses and is much harder for current agents.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### SWE-bench
+
+A coding agent benchmark of real GitHub issues in Python repositories, graded by hidden unit tests. SWE-bench Verified is a 500-task subset checked by engineers for fair tests.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### Tau-bench
+
+A benchmark of agents serving simulated users in domains such as retail and airlines, following policies and using tools. It introduced the pass^k consistency metric.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### Terminal-Bench
+
+A benchmark of agents completing real tasks in a command-line environment, such as building software or configuring systems.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### Trajectory evaluation
+
+Grading the path an agent took, not only its final answer: which tools it chose, with what arguments, in what order, whether it made forbidden calls, and how many steps it used.
+
+Learn more: [Trajectory and tool-call evaluation](agentic-ai-guide.html#eval:0.3)
+
+### WebArena and OSWorld
+
+Benchmarks for agents that act in environments: WebArena for realistic self-hosted websites, OSWorld for real desktop applications.
+
+Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)

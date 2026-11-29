@@ -135,7 +135,7 @@ print(msg.content)
 
 **Interoperability lowers the stakes.** Tools exposed as MCP servers ([Model Context Protocol and agent interoperability](#mcp)) work in every framework here, and agents exposed over A2A can call each other across frameworks. If your tools are MCP servers and your traces are OpenTelemetry, switching frameworks later is a much smaller job.
 
-**On Google Cloud.** ADK agents can be deployed to Agent Engine, the managed agent runtime on Gemini Enterprise Agent Platform (formerly Vertex AI), and Agent Engine also hosts LangGraph and other framework agents. On-prem, every framework here runs in a container you deploy yourself ([Deploying and serving agents: on-prem and cloud](#platforms)).
+**On Google Cloud.** ADK agents can be deployed to Agent Runtime (formerly Agent Engine), the managed agent runtime on Gemini Enterprise Agent Platform (formerly Vertex AI), and Agent Runtime also hosts LangGraph and other framework agents. On-prem, every framework here runs in a container you deploy yourself ([Deploying and serving agents: on-prem and cloud](#platforms)).
 
 > **Interview:** "Would you use a framework for a new agent?" It depends on the design. For one agent with a few tools and short runs, the model SDK or a thin library like PydanticAI is enough, and every line is visible. When the run must survive restarts, pause for approval, or coordinate several agents, I use a framework whose main abstraction matches the design: LangGraph for explicit graphs with checkpoints in PostgreSQL, ADK when we mix workflows and agents, the Claude Agent SDK when the agent works on files and commands. Whatever I pick, I keep tools and business rules in plain modules, expose tools over MCP, and trace with OpenTelemetry so we can switch later.
 
@@ -517,7 +517,7 @@ The [Agent design patterns](#patterns) section shows `Workflow` gates, fan-out w
 
 **Evaluation built in.** `adk eval` compares an agent's tool-call trajectory and final answers with expected ones stored in eval set files, which makes regression tests part of the project from day one ([Evaluation and observability](#eval)). ADK emits OpenTelemetry spans, so traces can go to a self-hosted Phoenix or Langfuse.
 
-**On Google Cloud.** `adk deploy agent_engine` deploys to Agent Engine on Gemini Enterprise Agent Platform (formerly Vertex AI), with the managed services the docs now call Agent Platform Sessions and Agent Platform Memory Bank; `VertexAiSessionService` is the matching session class. On-prem, the same agent runs in a container with `DatabaseSessionService`.
+**On Google Cloud.** `adk deploy agent_engine` deploys to Agent Runtime on Gemini Enterprise Agent Platform (formerly Vertex AI), with the managed services the docs now call Agent Platform Sessions and Agent Platform Memory Bank; `VertexAiSessionService` is the matching session class. On-prem, the same agent runs in a container with `DatabaseSessionService`.
 
 > **Interview:** "Explain ADK's architecture." An `Agent` holds a model, instruction and tools; a `Runner` executes it for a session and yields events; a session service stores the events and a state dictionary; a memory service holds long-term knowledge. Agents compose as a tree through `sub_agents`, and in 2.x as nodes in a graph `Workflow` alongside functions, with routes, joins and loops. It is model-agnostic through `LiteLlm`, has a CLI for a dev UI, an API server, evals and deployment, and deploys to Docker, Kubernetes or Google's Agent Engine.
 

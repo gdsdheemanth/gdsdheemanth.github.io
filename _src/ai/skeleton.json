@@ -632,7 +632,7 @@
      },
      {
       "t": "System design: an enterprise data analyst agent",
-      "sub": "requirements, architecture on Google Cloud, evaluation, security"
+      "sub": "requirements, architecture on an on-prem open-source stack, evaluation, security"
      },
      {
       "t": "System design: a multi-agent support or operations system",

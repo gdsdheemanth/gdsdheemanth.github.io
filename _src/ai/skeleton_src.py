@@ -109,7 +109,7 @@ P7=("Interview preparation","prep","Getting ready for a data engineering + agent
 sec(P7,"interview","Agentic AI interview preparation","How these interviews run, system design and coding rounds for agents, and a question bank with model answers.",[
  ("Rounds",["How agentic AI interviews are structured | rounds, what is assessed, how data engineers are evaluated",
    "Coding round: build an agent loop from scratch | a complete tool-calling agent in plain Python with a mock model",
-   "System design: an enterprise data analyst agent | requirements, architecture on Google Cloud, evaluation, security",
+   "System design: an enterprise data analyst agent | requirements, architecture on an on-prem open-source stack, evaluation, security",
    "System design: a multi-agent support or operations system | routing, handoffs, memory, guardrails, scale",
    "Presenting your data engineering + AI experience | stories, projects, how to talk about RAG and agents you built"]),
  ("Question bank",["Agentic AI question bank | 50+ common questions with model answers, grouped by topic"])])

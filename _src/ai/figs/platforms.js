@@ -12,7 +12,7 @@ platforms_stack:{ t:"An on-prem agent stack", cap:"A deployed agent is three ser
   A("pl1", "M130 90 L164 90") + A("pl1", "M330 90 L364 90") +
   A("pl1", "M530 80 L574 36") + A("pl1", "M530 88 L574 82") + A("pl1", "M530 98 L574 128") +
   A("pl1", "M530 110 L574 174", "ln dash") +
-  T(380, 220, "shared platform services", "sm", "middle") +
+  T(20, 222, "shared platform services", "sm") +
   B(20, 232, 170, 50, "fill", ["Keycloak (OIDC)", "who is the user"]) +
   B(205, 232, 170, 50, "fill", ["Vault", "short-lived secrets"]) +
   B(390, 232, 170, 50, "fill", ["PostgreSQL, MinIO", "state, data, spend"]) +
@@ -28,8 +28,8 @@ platforms_paged:{ t:"PagedAttention: the KV cache in blocks", cap:"Each sequence
   B(420, 82, 64, 34, "ka", ["prefix"], false) + B(490, 82, 64, 34, "box", ["free"], false) + B(560, 82, 64, 34, "box", ["free"], false) + B(630, 82, 64, 34, "fill", ["A2"], false) +
   B(420, 124, 64, 34, "box", ["free"], false) + B(490, 124, 64, 34, "box", ["free"], false) + B(560, 124, 64, 34, "box", ["free"], false) + B(630, 124, 64, 34, "box", ["free"], false) +
   A("pl2", "M110 74 C 110 96, 300 96, 414 97") + A("pl2", "M110 114 C 110 102, 300 102, 414 103") +
-  T(220, 180, "same colour = same sequence; prefix stored once", "sm", "middle") +
-  T(380, 196, "one 80 GB GPU, 70B model in INT4", "sm", "middle") +
+  T(165, 172, "same colour = same sequence; prefix stored once", "sm", "middle") +
+  T(40, 200, "one 80 GB GPU, 70B model in INT4", "sm") +
   B(40, 208, 250, 40, "st", ["weights 37 GiB"], false) + B(290, 208, 300, 40, "ka", ["KV cache blocks 33 GiB"], false) + B(590, 208, 130, 40, "box", ["runtime, 10%"], false) +
   T(380, 268, "the cache, not the weights, decides how many users fit", "sm", "middle")) },
 
@@ -41,7 +41,7 @@ platforms_gateway:{ t:"What the gateway does on each request", cap:"Every agent 
   B(200, 120, 150, 40, "fill", ["3 route: analyst"], false) +
   B(370, 120, 150, 40, "fill", ["4 fallback, cooldown"], false) +
   T(360, 190, "401 or 429 if a check fails", "sm", "middle") +
-  A("pl3", "M140 120 L174 120") + A("pl3", "M350 78 L364 78") + A("pl3", "M445 96 L275 114") + A("pl3", "M350 140 L364 140") +
+  A("pl3", "M140 120 L174 120") + A("pl3", "M350 78 L364 78") + A("pl3", "M445 98 L445 108 L275 108 L275 114") + A("pl3", "M350 140 L364 140") +
   B(580, 30, 160, 40, "st", ["vLLM A (analyst)"], false) +
   B(580, 80, 160, 40, "st", ["vLLM B (analyst)"], false) +
   B(580, 130, 160, 40, "okf", ["fallback: small model"], false) +
@@ -62,10 +62,10 @@ platforms_k8s:{ t:"The sales analyst on Kubernetes", cap:"Namespaces separate th
   B(595, 56, 130, 34, "fill", ["vLLM pod A"], false) +
   B(595, 100, 130, 34, "fill", ["vLLM pod B"], false) +
   T(660, 152, "weights on a PVC", "sm", "middle") + T(660, 168, "startup probe, GPU HPA", "sm", "middle") +
-  B(140, 220, 300, 70, "okf", ["ns: data", "PostgreSQL (state, runs, spend, RLS)", "MinIO (results, files)"]) +
-  B(470, 220, 160, 70, "pr", ["Vault", "k8s auth, dynamic", "DB credentials"]) +
+  B(330, 220, 300, 70, "okf", ["ns: data", "PostgreSQL (state, runs, spend, RLS)", "MinIO (results, files)"]) +
+  B(140, 220, 160, 70, "pr", ["Vault", "k8s auth, dynamic", "DB credentials"]) +
   A("pl4", "M110 145 L134 120") + A("pl4", "M340 90 L374 80") + A("pl4", "M550 80 L574 80") +
-  A("pl4", "M240 180 L240 214") + A("pl4", "M320 175 L500 214", "ln dash") + A("pl4", "M465 180 L400 214", "ln dash")) },
+  A("pl4", "M220 180 L220 214", "ln dash") + A("pl4", "M320 180 L350 214") + A("pl4", "M465 180 L465 214", "ln dash")) },
 
 platforms_identity:{ t:"Acting on behalf of the user", cap:"The user signs in through OIDC. The agent exchanges that token for a short-lived token scoped to one tool, carrying both the user and the agent (RFC 8693). The tool verifies it and the database enforces the user's rights with row-level security. Separately, the agent's own workload identity gets short-lived database credentials from Vault.", svg:S("pl5", 290, "Sequence: Ana signs in with Keycloak and gets a token; the agent sends Ana's token to Keycloak's token exchange and receives a token with audience sql-tool, subject ana and actor the agent; the SQL tool verifies signature, audience and scope; PostgreSQL applies row-level security for Ana; below, the agent pod authenticates to Vault with its ServiceAccount and receives a one-hour read-only database user",
   B(20, 20, 110, 50, "box", ["Ana", "analyst"]) +

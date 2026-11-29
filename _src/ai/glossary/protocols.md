@@ -1,0 +1,209 @@
+The standards that connect agents to tools, data and each other: the Model Context Protocol (current revision 2026-07-28) and its parts, Agent2Agent (A2A 1.0), and lighter conventions such as Agent Skills and AGENTS.md.
+
+## A to Z
+
+### A2A artifact
+
+An output that a remote agent produces for a task, such as a report or a file, made of parts. Artifacts are the deliverables; messages are the conversation around them.
+
+Learn more: [Agent2Agent protocol (A2A)](agentic-ai-guide.html#mcp:1.0)
+
+### A2A task
+
+The unit of work in A2A, with an id and a state such as working, input required, completed or failed. Clients poll it with `GetTask`, stream it with `SubscribeToTask` or stop it with `CancelTask`.
+
+Learn more: [Agent2Agent protocol (A2A)](agentic-ai-guide.html#mcp:1.0)
+
+### Agent Card
+
+A JSON document, served at `/.well-known/agent-card.json`, that describes an A2A agent: name, endpoint, skills, supported features and how to authenticate. Clients read it to decide whether and how to call the agent.
+
+Learn more: [Agent2Agent protocol (A2A)](agentic-ai-guide.html#mcp:1.0)
+
+### Agent Communication Protocol (ACP)
+
+An agent-to-agent protocol started by IBM's BeeAI project that merged into A2A under the Linux Foundation in 2025. You may still see the name in older articles.
+
+Learn more: [Agent2Agent protocol (A2A)](agentic-ai-guide.html#mcp:1.0)
+
+### Agent Skills
+
+A packaging format for know-how: a folder with a `SKILL.md` file (a name, a description and instructions) plus optional scripts and files. The agent sees only the metadata until a task needs the skill, then loads the rest (progressive disclosure).
+
+Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### Agent2Agent protocol (A2A)
+
+An open protocol, now at version 1.0 under the Linux Foundation, for one agent to delegate work to another agent it does not control. Agents publish an Agent Card, exchange messages with parts, and track work as tasks with artifacts. Methods are named `SendMessage`, `GetTask` and so on.
+
+Rule of thumb: use an MCP tool for an exact operation you control, A2A for an outcome owned by another agent.
+
+Learn more: [Agent2Agent protocol (A2A)](agentic-ai-guide.html#mcp:1.0)
+
+### AGENTS.md
+
+A plain Markdown file at the root of a repository with instructions for coding agents: how to build, test, lint and follow house conventions. Many coding agents read it automatically.
+
+Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### AG-UI
+
+An open protocol for the events an agent backend streams to a front end: run started, text content, tool call start and end, state changes. Use it to standardise agent UIs rather than inventing event types.
+
+Learn more: [Agent UX: streaming, progress and trust](agentic-ai-guide.html#production:2.1)
+
+### Capability negotiation
+
+How an MCP client and server agree on optional features. Up to revision 2025-11-25 this happened once in the `initialize` handshake; from 2026-07-28 the version and capabilities travel in each request's `_meta`, and `server/discover` lists what a server offers.
+
+Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### Client ID Metadata Document
+
+The preferred way for an MCP client to identify itself to an authorization server: the client ID is an HTTPS URL where the client publishes its details. It replaces Dynamic Client Registration, deprecated in 2026-07-28.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Elicitation
+
+An MCP feature that lets a server ask the user for input in the middle of a request. Form mode collects non-sensitive fields; URL mode sends the user to a web page for sign-ins and secrets. The answer is accept, decline or cancel.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### JSON-RPC 2.0
+
+The simple message format MCP and A2A use: requests with a method, params and an `id`, responses with a result or an error and the same `id`, and notifications with no `id` and no reply.
+
+Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### MCP Apps
+
+An MCP extension that lets a server provide interactive user interface components the host renders inline in the chat, such as a chart or a form.
+
+Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### MCP client
+
+The component inside a host that holds the connection to one MCP server. A host that uses five servers runs five clients.
+
+Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### MCP host
+
+The AI application the user works in, such as an IDE or a chat app. It runs the model loop, owns permissions and consent, and creates one MCP client per server.
+
+Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### MCP Inspector
+
+The official developer tool for connecting to an MCP server, listing its tools, resources and prompts, and calling them by hand while you build or debug.
+
+Learn more: [Building an MCP server in Python](agentic-ai-guide.html#mcp:0.3)
+
+### MCP prompt
+
+A reusable prompt template a server offers, chosen by the user (for example as a slash command) rather than by the model.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### MCP Registry
+
+The official public catalogue of MCP servers, with metadata other registries and clients can build on. Treat any listed server as third-party code to review before use.
+
+Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### MCP resource
+
+Read-only data a server exposes by URI, such as a file, a table schema or a document, which the host application decides to put in context.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### MCP server
+
+A program that exposes tools, resources and prompts over MCP, such as a PostgreSQL server offering schema and read-only query tools. It is written once and works with any MCP host.
+
+Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### MCP tool
+
+A function a server exposes for the model to call, with a name, description and input schema, and optionally an output schema and annotations. Tools are model-controlled; resources are application-controlled; prompts are user-controlled.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### MCPServer (FastMCP)
+
+The high-level Python class for building MCP servers with decorators such as `@mcp.tool()`. It was called FastMCP before version 2 of the official Python SDK, and the name FastMCP is still common.
+
+Learn more: [Building an MCP server in Python](agentic-ai-guide.html#mcp:0.3)
+
+### Model Context Protocol (MCP)
+
+An open standard for connecting AI applications to tools and data, so a server written once works with any MCP host. It uses JSON-RPC 2.0 over stdio or Streamable HTTP. The current revision, 2026-07-28, is stateless: no sessions or handshake, with version and capabilities sent in every request.
+
+Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### Multi round-trip request
+
+The 2026-07-28 way for a server to need more input mid-call: it returns `resultType: "input_required"` with input requests and an opaque request state, and the client retries the call with the answers. It replaced server-to-client requests over a held-open session.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### OAuth 2.1
+
+The authorization standard MCP uses over HTTP. The MCP server acts as an OAuth resource server; clients get tokens from an authorization server with PKCE and a `resource` parameter that binds the token to that server.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### OpenAPI tools
+
+Turning an existing REST API described by an OpenAPI document into agent tools. Curate the operations, rewrite descriptions for the model, and gate writes, rather than exposing every endpoint.
+
+Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### Proof Key for Code Exchange (PKCE)
+
+An OAuth extension in which the client proves that the party finishing a sign-in is the one that started it, which stops stolen authorization codes being used. Required by MCP authorization.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Protected Resource Metadata
+
+A document an MCP server publishes (RFC 9728) that tells clients which authorization server to use. A 401 response points the client to it, which starts the OAuth flow.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Roots
+
+An MCP feature that told servers which directories or URIs they may work in. Deprecated in 2026-07-28 together with sampling and logging; deprecated features keep working for at least twelve months.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### Sampling
+
+An MCP feature that let a server ask the host's model to generate text on its behalf. Deprecated in revision 2026-07-28; new servers should not rely on it.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### stdio transport
+
+The MCP transport for local servers: the host starts the server as a subprocess and they exchange JSON-RPC messages over standard input and output. Nothing but protocol messages may be written to stdout.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Streamable HTTP
+
+The MCP transport for remote servers: each message is an HTTP POST, with `Mcp-Method` and `Mcp-Name` headers so gateways can route and filter. It replaced the older HTTP+SSE transport, now deprecated.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Token passthrough
+
+An MCP server accepting a token issued for someone else, or forwarding the client's token to downstream APIs. The spec forbids it because it breaks audience checks and enables confused deputy attacks.
+
+Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Tool annotations
+
+Hints on an MCP tool such as `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`. Hosts can use them to decide on approval prompts, but they are claims by the server, not guarantees.
+
+Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)

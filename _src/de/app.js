@@ -150,6 +150,7 @@ function inl(s){
   var t = String(s).replace(/`([^`]+)`/g, function(_, c){ codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
   var e = esc(t);
   e = e.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  e = e.replace(/\[([^\]]+)\]\(((?:[\w.-]+\.html)?#[\w:.-]+|[\w.-]+\.html)\)/g, '<a href="$2">$1</a>');
   e = e.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
   e = e.replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
   return e.replace(/\u0000(\d+)\u0000/g, function(_, i){ return "<code>" + esc(codes[+i]) + "</code>"; });

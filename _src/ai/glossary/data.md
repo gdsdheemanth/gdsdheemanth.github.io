@@ -1,0 +1,159 @@
+Terms for agents that work with data: text-to-SQL and its safeguards, semantic layers and catalogs as context, agents for pipelines and data quality, and the data pipelines that feed retrieval.
+
+## A to Z
+
+### Auto-remediation
+
+An agent fixing a pipeline failure on its own, such as clearing and rerunning a task. Allow it only for reversible, idempotent actions with a known signature; everything else goes to a person with a diagnosis.
+
+Learn more: [Agents for pipeline operations](agentic-ai-guide.html#dataagents:1.0)
+
+### Change data capture (CDC)
+
+Streaming every insert, update and delete from a database's log, for example with Debezium into Kafka. Used to keep a vector index in step with the source rows.
+
+Learn more: [Embedding pipelines and keeping knowledge fresh](agentic-ai-guide.html#dataagents:2.1)
+
+### Column masking
+
+Hiding or transforming sensitive column values, such as showing only the last four digits, based on who is querying. A database-level control an agent cannot talk its way around.
+
+Learn more: [Governance and access control for agents on data](agentic-ai-guide.html#dataagents:2.2)
+
+### Data agent
+
+An agent that answers questions or does work over data: writes and runs SQL, reads catalogs, checks quality or triages pipelines, under read-only access and with guards in the database.
+
+Learn more: [Data agents on open-source and cloud warehouses](agentic-ai-guide.html#dataagents:0.2)
+
+### Data analyst agent
+
+A data agent that turns a business question into SQL, runs it, draws a chart and explains the answer with the numbers it used. The course's worked end-to-end project.
+
+Learn more: [Building an end-to-end data analyst agent](agentic-ai-guide.html#dataagents:0.3)
+
+### Data catalog
+
+A system that records what data exists, what it means, who owns it and how fresh it is, such as OpenMetadata or DataHub. A data agent's best source of context about tables.
+
+Learn more: [Semantic layers and metadata for agents](agentic-ai-guide.html#dataagents:0.1)
+
+### Data contract
+
+An agreed specification of a dataset's schema, meaning and quality guarantees between producer and consumer. Agents can use it as trusted context and as a test to check against.
+
+Learn more: [Semantic layers and metadata for agents](agentic-ai-guide.html#dataagents:0.1)
+
+### Data profiling
+
+Computing statistics about a table, such as null rates, distinct counts, ranges and patterns. Profile with SQL first, then let a model propose tests and docs from the profile.
+
+Learn more: [Data quality, documentation and lineage agents](agentic-ai-guide.html#dataagents:1.1)
+
+### Database MCP server
+
+An MCP server that gives agents access to a database, such as Postgres MCP Pro, a DuckDB server or MCP Toolbox for Databases. Put it behind a read-only role and database-level limits.
+
+Learn more: [MCP for data platforms](agentic-ai-guide.html#mcp:0.4)
+
+### Debezium
+
+An open-source CDC platform that reads database change logs and publishes change events to Kafka. Common in pipelines that keep embeddings fresh.
+
+Learn more: [Embedding pipelines and keeping knowledge fresh](agentic-ai-guide.html#dataagents:2.1)
+
+### Document parsing
+
+Turning PDFs, Office files and HTML into clean text with structure (headings, tables, page numbers) before chunking. Self-hosted options include Docling and Unstructured.
+
+Learn more: [Unstructured data pipelines for agents](agentic-ai-guide.html#dataagents:2.0)
+
+### EXPLAIN check
+
+Running the database's `EXPLAIN` on generated SQL before executing it, to catch errors and estimate cost without touching data. On Trino, `EXPLAIN (TYPE IO)` also shows how much will be scanned.
+
+Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
+
+### MCP Toolbox for Databases
+
+Google's open-source MCP server for databases, configured in YAML with sources (PostgreSQL, Trino and many more) and fixed, parameterised SQL tools grouped into toolsets.
+
+Learn more: [MCP for data platforms](agentic-ai-guide.html#mcp:0.4)
+
+### MetricFlow
+
+The open-source (Apache 2.0) metrics engine behind the dbt semantic layer. Agents ask it for a named metric by dimensions and it generates the correct SQL.
+
+Learn more: [Semantic layers and metadata for agents](agentic-ai-guide.html#dataagents:0.1)
+
+### OpenLineage
+
+An open standard for lineage events emitted by jobs (Airflow, Spark, dbt), collected by Marquez or a catalog. Agents use it to answer "what breaks if this table changes?".
+
+Learn more: [Data quality, documentation and lineage agents](agentic-ai-guide.html#dataagents:1.1)
+
+### Personally identifiable information (PII)
+
+Data that identifies a person, such as names, emails and ID numbers. Detect and redact it before it reaches a model or a log, and keep it behind access controls.
+
+Learn more: [Governance and access control for agents on data](agentic-ai-guide.html#dataagents:2.2)
+
+### Read-only role
+
+A database role that can only run `SELECT` on allowed tables, ideally on a replica. The first and most important guard for any agent that writes SQL.
+
+Learn more: [Data agents on open-source and cloud warehouses](agentic-ai-guide.html#dataagents:0.2)
+
+### Re-embedding
+
+Recomputing all embeddings when you change embedding model or chunking. Build the new index beside the old, backfill from the source, dual-write, evaluate, then switch, with a rollback path.
+
+Learn more: [Embedding pipelines and keeping knowledge fresh](agentic-ai-guide.html#dataagents:2.1)
+
+### Row-level security (RLS)
+
+A database feature that filters rows by who is querying, so an agent acting for a user sees only that user's rows. PostgreSQL supports it natively; Trino uses Ranger or OPA.
+
+Learn more: [Governance and access control for agents on data](agentic-ai-guide.html#dataagents:2.2)
+
+### Schema linking
+
+Finding the tables and columns relevant to a question before writing SQL, by searching descriptions, synonyms and sample values. It keeps the prompt small and the SQL accurate.
+
+Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
+
+### Semantic layer
+
+A layer that defines business metrics and dimensions once, such as "net revenue", so every tool computes them the same way. An agent that calls the semantic layer cannot invent its own formula.
+
+Learn more: [Semantic layers and metadata for agents](agentic-ai-guide.html#dataagents:0.1)
+
+### SQL validation
+
+Checking generated SQL before it runs: one statement, `SELECT` only, allowed tables and columns, parsed with a library such as sqlglot, then `EXPLAIN` under a read-only role.
+
+Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
+
+### sqlglot
+
+An open-source Python SQL parser and transpiler. Data agents use it to check statement type and referenced tables, translate dialects and extract column lineage.
+
+Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
+
+### statement_timeout
+
+A PostgreSQL setting that cancels any query running longer than a limit. Set it per transaction for agent queries so one bad join cannot hold the database.
+
+Learn more: [Data agents on open-source and cloud warehouses](agentic-ai-guide.html#dataagents:0.2)
+
+### Text-to-SQL
+
+Turning a natural-language question into a SQL query. The hard parts are picking the right tables, house conventions and ambiguous questions, not the syntax.
+
+Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
+
+### Verified queries
+
+Reviewed question and SQL pairs stored and retrieved as few-shot examples, so the model copies the house way of computing things. Review them like code.
+
+Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
