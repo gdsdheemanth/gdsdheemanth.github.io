@@ -174,6 +174,48 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Learning Spark, 2nd ed. (free PDF)",
+    "https://pages.databricks.com/rs/094-YMS-629/images/LearningSpark2.0.pdf",
+    "Databricks"
+   ],
+   [
+    "Tuning Spark",
+    "https://spark.apache.org/docs/latest/tuning.html",
+    "official"
+   ],
+   [
+    "Tech Interview Handbook: study plans",
+    "https://www.techinterviewhandbook.org/coding-interview-study-plan/",
+    ""
+   ],
+   [
+    "Data Engineer Handbook",
+    "https://github.com/DataExpert-io/data-engineer-handbook",
+    "free curated resources"
+   ],
+   [
+    "Spark: The Definitive Guide",
+    "",
+    "Chambers and Zaharia"
+   ],
+   [
+    "High Performance Spark, 2nd ed.",
+    "",
+    "Karau and Polak"
+   ],
+   [
+    "Kafka: The Definitive Guide, 2nd ed.",
+    "",
+    ""
+   ],
+   [
+    "Stream Processing with Apache Spark",
+    "",
+    "Maas and Garillot"
+   ]
   ]
  },
  {
@@ -342,6 +384,33 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "MapReduce: Simplified Data Processing on Large Clusters",
+    "https://research.google/pubs/mapreduce-simplified-data-processing-on-large-clusters/",
+    "OSDI 2004"
+   ],
+   [
+    "Resilient Distributed Datasets",
+    "https://www.usenix.org/system/files/conference/nsdi12/nsdi12-final138.pdf",
+    "NSDI 2012, the original Spark paper"
+   ],
+   [
+    "Approximate algorithms in Spark",
+    "https://spark.apache.org/docs/latest/sql-ref-functions-builtin.html#aggregate-functions",
+    "built-in sketch functions"
+   ],
+   [
+    "Fundamentals of Data Engineering",
+    "",
+    "Reis and Housley"
+   ],
+   [
+    "Designing Data-Intensive Applications",
+    "",
+    "Kleppmann: partitioning, replication, consistency"
    ]
   ]
  },
@@ -542,6 +611,48 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Cluster Mode Overview",
+    "https://spark.apache.org/docs/latest/cluster-overview.html",
+    "official"
+   ],
+   [
+    "Submitting Applications",
+    "https://spark.apache.org/docs/latest/submitting-applications.html",
+    "official"
+   ],
+   [
+    "SparkInternals ch. 1: Overview",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/1-Overview.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "Spark Internals stories: The driver, the executors and how a job runs",
+    "https://vinodkc.github.io/sparklearning/execution/driver_executors_and_the_execution_model.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark internals deep dive",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/spark-internals/",
+    "DataVidhya, interview-oriented"
+   ],
+   [
+    "Job scheduling",
+    "https://spark.apache.org/docs/latest/job-scheduling.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: From one action to many tasks",
+    "https://vinodkc.github.io/sparklearning/scheduler/from_action_to_tasks.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark documentation home",
+    "https://spark.apache.org/docs/latest/",
+    "every component's guide"
    ]
   ]
  },
@@ -760,6 +871,68 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "RDD Programming Guide",
+    "https://spark.apache.org/docs/latest/rdd-programming-guide.html",
+    "official"
+   ],
+   [
+    "Resilient Distributed Datasets",
+    "https://www.usenix.org/system/files/conference/nsdi12/nsdi12-final138.pdf",
+    "NSDI 2012"
+   ],
+   [
+    "SparkInternals ch. 2: Job logical plan",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/2-JobLogicalPlan.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "The Internals of Spark Core: RDD",
+    "https://books.japila.pl/apache-spark-internals/rdd/",
+    ""
+   ],
+   [
+    "Spark Succinctly ch. 4: RDDs and pair RDDs",
+    "https://www.syncfusion.com/succinctly-free-ebooks/spark/spark-internals",
+    "2015, pre-Spark 2"
+   ],
+   [
+    "RDD guide: shared variables",
+    "https://spark.apache.org/docs/latest/rdd-programming-guide.html#shared-variables",
+    "official"
+   ],
+   [
+    "SparkInternals ch. 7: Broadcast",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/7-Broadcast.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "The Internals of Spark Core: TorrentBroadcast",
+    "https://books.japila.pl/apache-spark-internals/broadcast-variables/TorrentBroadcast/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Broadcast variables and accumulators",
+    "https://vinodkc.github.io/sparklearning/broadcast/broadcast_variables_and_accumulators.html",
+    "Vinod KC"
+   ],
+   [
+    "RDD persistence",
+    "https://spark.apache.org/docs/latest/rdd-programming-guide.html#rdd-persistence",
+    "official"
+   ],
+   [
+    "SparkInternals ch. 6: Cache and checkpoint",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/6-CacheAndCheckpoint.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "Spark Internals stories: Cache wisely",
+    "https://vinodkc.github.io/sparklearning/memory/caching_strategy.html",
+    "Vinod KC"
+   ]
   ]
  },
  {
@@ -920,6 +1093,48 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "PySpark overview",
+    "https://spark.apache.org/docs/latest/api/python/index.html",
+    "official"
+   ],
+   [
+    "Spark Connect Overview",
+    "https://spark.apache.org/docs/latest/spark-connect-overview.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Two runtimes, one job",
+    "https://vinodkc.github.io/sparklearning/python/pyspark_bridge.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of PySpark",
+    "https://books.japila.pl/pyspark-internals/",
+    ""
+   ],
+   [
+    "The Internals of PySpark: PythonRunner",
+    "https://books.japila.pl/pyspark-internals/PythonRunner/",
+    "documents Spark 3.5"
+   ],
+   [
+    "The Internals of PySpark: Py4JServer",
+    "https://books.japila.pl/pyspark-internals/Py4JServer/",
+    ""
+   ],
+   [
+    "Python package management",
+    "https://spark.apache.org/docs/latest/api/python/tutorial/python_packaging.html",
+    "official"
+   ],
+   [
+    "Getting started: installation",
+    "https://spark.apache.org/docs/latest/api/python/getting_started/install.html",
+    "official"
    ]
   ]
  },
@@ -1139,6 +1354,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "PySpark DataFrame quickstart",
+    "https://spark.apache.org/docs/latest/api/python/getting_started/quickstart_df.html",
+    "official"
+   ],
+   [
+    "Generic load/save functions",
+    "https://spark.apache.org/docs/latest/sql-data-sources-load-save-functions.html",
+    "official"
+   ],
+   [
+    "pyspark.sql.DataFrame API",
+    "https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/dataframe.html",
+    "official"
+   ],
+   [
+    "DataFrameWriter API",
+    "https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrameWriter.html",
+    "official"
+   ],
+   [
+    "Spark SQL guide: Datasets and DataFrames",
+    "https://spark.apache.org/docs/latest/sql-programming-guide.html",
+    "official"
+   ],
+   [
+    "EXPLAIN (SQL reference)",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-explain.html",
+    "official"
+   ]
   ]
  },
  {
@@ -1355,6 +1602,43 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Data types",
+    "https://spark.apache.org/docs/latest/sql-ref-datatypes.html",
+    "official"
+   ],
+   [
+    "Datetime patterns",
+    "https://spark.apache.org/docs/latest/sql-ref-datetime-pattern.html",
+    "official"
+   ],
+   [
+    "Built-in functions",
+    "https://spark.apache.org/docs/latest/api/sql/index.html",
+    "every function with examples"
+   ],
+   [
+    "pyspark.sql.functions",
+    "https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/functions.html",
+    "official"
+   ],
+   [
+    "LATERAL VIEW clause",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-lateral-view.html",
+    "official"
+   ],
+   [
+    "ANSI compliance",
+    "https://spark.apache.org/docs/latest/sql-ref-ansi-compliance.html",
+    "official"
+   ],
+   [
+    "Error conditions",
+    "https://spark.apache.org/docs/latest/sql-error-conditions.html",
+    "official"
+   ]
   ]
  },
  {
@@ -1490,6 +1774,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "JOIN (SQL reference)",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html",
+    "official"
+   ],
+   [
+    "DataFrame.join",
+    "https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrame.join.html",
+    "official"
+   ],
+   [
+    "Join strategy hints",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-hints.html",
+    "official"
    ]
   ]
  },
@@ -1680,6 +1981,33 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "GROUP BY (SQL reference)",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-groupby.html",
+    "official"
+   ],
+   [
+    "Window functions (SQL reference)",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-window.html",
+    "official"
+   ],
+   [
+    "pyspark.sql.Window",
+    "https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/window.html",
+    "official"
+   ],
+   [
+    "The Internals of Spark SQL: window functions",
+    "https://books.japila.pl/spark-sql-internals/window-functions/",
+    ""
+   ],
+   [
+    "StrataScratch",
+    "https://www.stratascratch.com/",
+    "practice these patterns"
    ]
   ]
  },
@@ -1957,6 +2285,68 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "SQL reference",
+    "https://spark.apache.org/docs/latest/sql-ref.html",
+    "official"
+   ],
+   [
+    "SQL pipe syntax",
+    "https://spark.apache.org/docs/latest/sql-pipe-syntax.html",
+    "official"
+   ],
+   [
+    "SELECT (SQL reference)",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select.html",
+    "official"
+   ],
+   [
+    "DataLemur",
+    "https://datalemur.com/",
+    "FAANG-style SQL questions"
+   ],
+   [
+    "SQL scripting",
+    "https://spark.apache.org/docs/latest/sql-ref-scripting.html",
+    "official"
+   ],
+   [
+    "Data definition statements",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax.html#ddl-statements",
+    "official"
+   ],
+   [
+    "Spark Internals stories: What is a table to Spark?",
+    "https://vinodkc.github.io/sparklearning/catalog/what_is_a_table_to_spark.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Unity Catalog",
+    "https://vinodkc.github.io/sparklearning/catalog/unity_catalog.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: Catalog Plugin API",
+    "https://books.japila.pl/spark-sql-internals/connector/catalog/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: Hive integration",
+    "https://books.japila.pl/spark-sql-internals/hive-integration/",
+    ""
+   ],
+   [
+    "Hive tables",
+    "https://spark.apache.org/docs/latest/sql-data-sources-hive-tables.html",
+    "official"
+   ],
+   [
+    "Distributed SQL engine",
+    "https://spark.apache.org/docs/latest/sql-distributed-sql-engine.html",
+    "official"
    ]
   ]
  },
@@ -2278,6 +2668,93 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Parquet files",
+    "https://spark.apache.org/docs/latest/sql-data-sources-parquet.html",
+    "official"
+   ],
+   [
+    "Apache Parquet documentation",
+    "https://parquet.apache.org/docs/",
+    "format spec"
+   ],
+   [
+    "CSV files",
+    "https://spark.apache.org/docs/latest/sql-data-sources-csv.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Inside a Parquet file",
+    "https://vinodkc.github.io/sparklearning/data-sources/inside_a_parquet_file.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: How Spark reads Parquet",
+    "https://vinodkc.github.io/sparklearning/data-sources/spark_parquet_read_path.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: How Spark writes Parquet",
+    "https://vinodkc.github.io/sparklearning/data-sources/writing_parquet_with_spark.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Parquet schema and evolution",
+    "https://vinodkc.github.io/sparklearning/data-sources/parquet_schema_and_evolution.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: vectorized decoding",
+    "https://books.japila.pl/spark-sql-internals/vectorized-decoding/",
+    ""
+   ],
+   [
+    "Partition discovery",
+    "https://spark.apache.org/docs/latest/sql-data-sources-parquet.html#partition-discovery",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Parquet layout and pruning",
+    "https://vinodkc.github.io/sparklearning/data-sources/parquet_layout_and_pruning.html",
+    "Vinod KC"
+   ],
+   [
+    "Generic file source options",
+    "https://spark.apache.org/docs/latest/sql-data-sources-generic-options.html",
+    "official"
+   ],
+   [
+    "XML files",
+    "https://spark.apache.org/docs/latest/sql-data-sources-xml.html",
+    "official"
+   ],
+   [
+    "JDBC to other databases",
+    "https://spark.apache.org/docs/latest/sql-data-sources-jdbc.html",
+    "official"
+   ],
+   [
+    "Cloud integration",
+    "https://spark.apache.org/docs/latest/cloud-integration.html",
+    "official"
+   ],
+   [
+    "Python Data Source API",
+    "https://spark.apache.org/docs/latest/api/python/tutorial/sql/python_data_source.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: The DataSource V2 API",
+    "https://vinodkc.github.io/sparklearning/data-sources/datasource_v2.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: Connector API (DataSource V2)",
+    "https://books.japila.pl/spark-sql-internals/connector/",
+    ""
+   ]
   ]
  },
  {
@@ -2476,6 +2953,58 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Apache Arrow in PySpark",
+    "https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html",
+    "official"
+   ],
+   [
+    "Python UDTFs",
+    "https://spark.apache.org/docs/latest/api/python/tutorial/sql/python_udtf.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Pandas UDFs",
+    "https://vinodkc.github.io/sparklearning/python/pandas_udfs.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: User-defined table functions",
+    "https://vinodkc.github.io/sparklearning/udfs/udtfs.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of PySpark: pandas UDFs",
+    "https://books.japila.pl/pyspark-internals/pandas-udfs/",
+    "documents Spark 3.5"
+   ],
+   [
+    "The Internals of PySpark: Arrow optimization",
+    "https://books.japila.pl/pyspark-internals/arrow-optimization/",
+    ""
+   ],
+   [
+    "New pandas UDFs and Python type hints",
+    "https://www.databricks.com/blog/2020/05/20/new-pandas-udfs-and-python-type-hints-in-the-upcoming-release-of-apache-spark-3-0.html",
+    "Databricks"
+   ],
+   [
+    "Spark Internals stories: The UDF tax",
+    "https://vinodkc.github.io/sparklearning/udfs/udf_tax.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Arrow, the columnar fast lane",
+    "https://vinodkc.github.io/sparklearning/data-sources/arrow_columnar.html",
+    "Vinod KC"
+   ],
+   [
+    "Pandas API on Spark",
+    "https://spark.apache.org/docs/latest/api/python/tutorial/pandas_on_spark/index.html",
+    "official"
    ]
   ]
  },
@@ -2687,6 +3216,68 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Job scheduling",
+    "https://spark.apache.org/docs/latest/job-scheduling.html",
+    "official"
+   ],
+   [
+    "Configuration: scheduling",
+    "https://spark.apache.org/docs/latest/configuration.html#scheduling",
+    "official"
+   ],
+   [
+    "SPARK-23207",
+    "https://issues.apache.org/jira/browse/SPARK-23207",
+    "repartition correctness bug"
+   ],
+   [
+    "SparkInternals ch. 3: Job physical plan",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/3-JobPhysicalPlan.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "SparkInternals ch. 5: Architecture",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/5-Architecture.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "The Internals of Spark Core: DAGScheduler",
+    "https://books.japila.pl/apache-spark-internals/scheduler/DAGScheduler/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Locality and delay scheduling",
+    "https://vinodkc.github.io/sparklearning/scheduler/locality_and_delay_scheduling.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Scheduling pools and fair sharing",
+    "https://vinodkc.github.io/sparklearning/scheduler/scheduling_pools_and_fair_sharing.html",
+    "Vinod KC"
+   ],
+   [
+    "Dynamic resource allocation",
+    "https://spark.apache.org/docs/latest/job-scheduling.html#dynamic-resource-allocation",
+    "official"
+   ],
+   [
+    "The Internals of Apache Spark",
+    "https://books.japila.pl/apache-spark-internals/",
+    "Jacek Laskowski"
+   ],
+   [
+    "The Internals of Spark Core: TaskRunner",
+    "https://books.japila.pl/apache-spark-internals/executor/TaskRunner/",
+    ""
+   ],
+   [
+    "Spark Internals stories: How Spark survives failure",
+    "https://vinodkc.github.io/sparklearning/fault-tolerance/lineage_and_fault_tolerance.html",
+    "Vinod KC"
    ]
   ]
  },
@@ -2962,6 +3553,73 @@
      "uiSql"
     ]
    ]
+  ],
+  "links": [
+   [
+    "Deep Dive into Spark SQL's Catalyst Optimizer",
+    "https://www.databricks.com/blog/2015/04/13/deep-dive-into-spark-sqls-catalyst-optimizer.html",
+    "Databricks"
+   ],
+   [
+    "Spark SQL: Relational Data Processing in Spark",
+    "https://people.csail.mit.edu/matei/papers/2015/sigmod_spark_sql.pdf",
+    "SIGMOD 2015"
+   ],
+   [
+    "Spark Internals stories: From SQL to a running plan",
+    "https://vinodkc.github.io/sparklearning/catalyst/from_sql_to_physical_plan.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: The analyzer's resolution rules",
+    "https://vinodkc.github.io/sparklearning/catalyst/analyzer_rules.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL",
+    "https://books.japila.pl/spark-sql-internals/",
+    "rule-by-rule reference"
+   ],
+   [
+    "Performance tuning",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: The optimizer's rulebook",
+    "https://vinodkc.github.io/sparklearning/catalyst/optimizer_rules.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: SparkOptimizer",
+    "https://books.japila.pl/spark-sql-internals/SparkOptimizer/",
+    ""
+   ],
+   [
+    "ANALYZE TABLE",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-aux-analyze-table.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Statistics and the cost-based optimizer",
+    "https://vinodkc.github.io/sparklearning/catalyst/statistics_and_cbo.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: cost-based optimization",
+    "https://books.japila.pl/spark-sql-internals/cost-based-optimization/",
+    ""
+   ],
+   [
+    "EXPLAIN",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-explain.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: EXPLAIN yourself",
+    "https://vinodkc.github.io/sparklearning/catalyst/explain_output.html",
+    "Vinod KC"
+   ]
   ]
  },
  {
@@ -3116,6 +3774,43 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Project Tungsten",
+    "https://www.databricks.com/blog/2015/04/28/project-tungsten-bringing-spark-closer-to-bare-metal.html",
+    "Databricks"
+   ],
+   [
+    "Spark Internals stories: Tungsten",
+    "https://vinodkc.github.io/sparklearning/tungsten/tungsten_and_binary_rows.html",
+    "Vinod KC"
+   ],
+   [
+    "Apache Spark as a Compiler",
+    "https://www.databricks.com/blog/2016/05/23/apache-spark-as-a-compiler-joining-a-billion-rows-per-second-on-a-laptop.html",
+    "Databricks"
+   ],
+   [
+    "The Internals of Spark SQL: Whole-stage code generation",
+    "https://books.japila.pl/spark-sql-internals/whole-stage-code-generation/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Expressions all the way down",
+    "https://vinodkc.github.io/sparklearning/catalyst/expression_tree.html",
+    "Vinod KC"
+   ],
+   [
+    "Apache DataFusion Comet",
+    "https://datafusion.apache.org/comet/",
+    ""
+   ],
+   [
+    "Apache Gluten",
+    "https://gluten.apache.org/",
+    ""
    ]
   ]
  },
@@ -3285,6 +3980,28 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "AQE (official)",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#adaptive-query-execution",
+    "official"
+   ],
+   [
+    "Adaptive Query Execution: Speeding Up Spark SQL at Runtime",
+    "https://www.databricks.com/blog/2020/05/29/adaptive-query-execution-speeding-up-spark-sql-at-runtime.html",
+    "Databricks"
+   ],
+   [
+    "Spark Internals stories: AQE rewriting plans",
+    "https://vinodkc.github.io/sparklearning/adaptive/aqe_rewriting_plans.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: Adaptive Query Execution",
+    "https://books.japila.pl/spark-sql-internals/adaptive-query-execution/",
+    ""
    ]
   ]
  },
@@ -3518,6 +4235,73 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Configuration: shuffle behavior",
+    "https://spark.apache.org/docs/latest/configuration.html#shuffle-behavior",
+    "official"
+   ],
+   [
+    "The Internals of Apache Spark: shuffle",
+    "https://books.japila.pl/apache-spark-internals/shuffle/",
+    ""
+   ],
+   [
+    "SparkInternals ch. 4: Shuffle details",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/4-shuffleDetails.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "The Internals of Spark Core: SortShuffleManager",
+    "https://books.japila.pl/apache-spark-internals/shuffle/SortShuffleManager/",
+    ""
+   ],
+   [
+    "Spark Internals stories: The journey of a shuffle record",
+    "https://vinodkc.github.io/sparklearning/shuffle/journey_of_a_shuffle_record.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Core: ShuffleBlockFetcherIterator",
+    "https://books.japila.pl/apache-spark-internals/storage/ShuffleBlockFetcherIterator/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: MapOutputTracker",
+    "https://books.japila.pl/apache-spark-internals/scheduler/MapOutputTracker/",
+    ""
+   ],
+   [
+    "Magnet: Push-based Shuffle Service",
+    "https://www.vldb.org/pvldb/vol13/p3382-shen.pdf",
+    "VLDB 2020"
+   ],
+   [
+    "Apache Celeborn",
+    "https://celeborn.apache.org/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: External shuffle service",
+    "https://books.japila.pl/apache-spark-internals/external-shuffle-service/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: Push-based shuffle",
+    "https://books.japila.pl/apache-spark-internals/push-based-shuffle/",
+    ""
+   ],
+   [
+    "Performance tuning",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Taming the shuffle",
+    "https://vinodkc.github.io/sparklearning/shuffle/shuffle_tuning.html",
+    "Vinod KC"
+   ]
   ]
  },
  {
@@ -3683,6 +4467,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Tuning Spark: memory management",
+    "https://spark.apache.org/docs/latest/tuning.html#memory-management-overview",
+    "official"
+   ],
+   [
+    "Spark notes (Luca Canali)",
+    "https://github.com/LucaCanali/Miscellaneous/tree/master/Spark_Notes",
+    "memory deep dives"
+   ],
+   [
+    "Spark Internals stories: The two lives of Spark's memory",
+    "https://vinodkc.github.io/sparklearning/memory/unified_memory_and_block_manager.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Core: UnifiedMemoryManager",
+    "https://books.japila.pl/apache-spark-internals/memory/UnifiedMemoryManager/",
+    ""
+   ],
+   [
+    "Configuration: application properties",
+    "https://spark.apache.org/docs/latest/configuration.html#application-properties",
+    "official"
+   ],
+   [
+    "Web UI: stage metrics",
+    "https://spark.apache.org/docs/latest/web-ui.html#stages-tab",
+    "official"
+   ]
   ]
  },
  {
@@ -3842,6 +4658,53 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Join strategy hints",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints",
+    "official"
+   ],
+   [
+    "Storage partition join",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#storage-partition-join",
+    "official"
+   ],
+   [
+    "Spark Internals stories: How Spark chooses a join",
+    "https://vinodkc.github.io/sparklearning/joins/how_spark_chooses_a_join.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: JoinSelection",
+    "https://books.japila.pl/spark-sql-internals/execution-planning-strategies/JoinSelection/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Join without pain",
+    "https://vinodkc.github.io/sparklearning/joins/join_optimization_patterns.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: join strategy hints",
+    "https://books.japila.pl/spark-sql-internals/hints/join-strategy-hints/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: bucketing",
+    "https://books.japila.pl/spark-sql-internals/bucketing/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: storage-partitioned joins",
+    "https://books.japila.pl/spark-sql-internals/storage-partitioned-joins/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: dynamic partition pruning",
+    "https://books.japila.pl/spark-sql-internals/dynamic-partition-pruning/",
+    ""
    ]
   ]
  },
@@ -4013,6 +4876,33 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Partitioning hints",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-hints.html#partitioning-hints",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Partitions, the grain of parallelism",
+    "https://vinodkc.github.io/sparklearning/partitioning/partitions_coalesce_repartition_pruning.html",
+    "Vinod KC"
+   ],
+   [
+    "Caching data in memory",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#caching-data",
+    "official"
+   ],
+   [
+    "RDD persistence and checkpointing",
+    "https://spark.apache.org/docs/latest/rdd-programming-guide.html#rdd-persistence",
+    "official"
+   ],
+   [
+    "The Internals of Spark Core: RDD checkpointing",
+    "https://books.japila.pl/apache-spark-internals/rdd/checkpointing/",
+    ""
+   ]
   ]
  },
  {
@@ -4132,6 +5022,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Spark Connect overview",
+    "https://spark.apache.org/docs/latest/spark-connect-overview.html",
+    "official"
+   ],
+   [
+    "The Internals of Spark Connect",
+    "https://books.japila.pl/spark-connect-internals/overview/",
+    "documents Spark 4.1"
+   ],
+   [
+    "Spark Release 4.3.0",
+    "https://spark.apache.org/releases/spark-release-4-3-0.html",
+    "official"
    ]
   ]
  },
@@ -4300,6 +5207,48 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Running on YARN",
+    "https://spark.apache.org/docs/latest/running-on-yarn.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Spark on YARN",
+    "https://vinodkc.github.io/sparklearning/cluster/spark_on_yarn.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: From spark-submit to running tasks",
+    "https://vinodkc.github.io/sparklearning/cluster/spark_submit.html",
+    "Vinod KC"
+   ],
+   [
+    "Running on Kubernetes",
+    "https://spark.apache.org/docs/latest/running-on-kubernetes.html",
+    "official"
+   ],
+   [
+    "Apache Spark Kubernetes Operator",
+    "https://github.com/apache/spark-kubernetes-operator",
+    ""
+   ],
+   [
+    "Spark Internals stories: Spark on Kubernetes",
+    "https://vinodkc.github.io/sparklearning/cluster/spark_on_kubernetes.html",
+    "Vinod KC"
+   ],
+   [
+    "Amazon EMR best practices",
+    "https://aws.github.io/aws-emr-best-practices/",
+    "AWS"
+   ],
+   [
+    "Google Dataproc documentation",
+    "https://cloud.google.com/dataproc/docs",
+    ""
    ]
   ]
  },
@@ -4867,6 +5816,223 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "The Internals of Spark Core: Dependency",
+    "https://books.japila.pl/apache-spark-internals/rdd/Dependency/",
+    "NarrowDependency, ShuffleDependency"
+   ],
+   [
+    "SparkInternals ch. 2: Job logical plan",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/2-JobLogicalPlan.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "The Internals of Spark Core: RDD",
+    "https://books.japila.pl/apache-spark-internals/rdd/",
+    "RDD classes, partitioners, checkpointing"
+   ],
+   [
+    "RDD programming guide",
+    "https://spark.apache.org/docs/latest/rdd-programming-guide.html",
+    "official"
+   ],
+   [
+    "SparkInternals ch. 3: Job physical plan",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/3-JobPhysicalPlan.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "SparkInternals ch. 5: Architecture",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/5-Architecture.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "The Internals of Spark Core: DAGScheduler",
+    "https://books.japila.pl/apache-spark-internals/scheduler/DAGScheduler/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: TaskSetManager",
+    "https://books.japila.pl/apache-spark-internals/scheduler/TaskSetManager/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: CoarseGrainedSchedulerBackend",
+    "https://books.japila.pl/apache-spark-internals/scheduler/CoarseGrainedSchedulerBackend/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: TaskRunner",
+    "https://books.japila.pl/apache-spark-internals/executor/TaskRunner/",
+    ""
+   ],
+   [
+    "Spark Internals stories: From one action to many tasks",
+    "https://vinodkc.github.io/sparklearning/scheduler/from_action_to_tasks.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Scheduling pools and fair sharing",
+    "https://vinodkc.github.io/sparklearning/scheduler/scheduling_pools_and_fair_sharing.html",
+    "Vinod KC"
+   ],
+   [
+    "Job scheduling: scheduling within an application",
+    "https://spark.apache.org/docs/latest/job-scheduling.html#scheduling-within-an-application",
+    "official"
+   ],
+   [
+    "SparkInternals ch. 4: Shuffle details",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/4-shuffleDetails.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed; the hash shuffle write path is historical"
+   ],
+   [
+    "The Internals of Spark Core: SortShuffleManager",
+    "https://books.japila.pl/apache-spark-internals/shuffle/SortShuffleManager/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: ExternalSorter",
+    "https://books.japila.pl/apache-spark-internals/shuffle/ExternalSorter/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: ExternalAppendOnlyMap",
+    "https://books.japila.pl/apache-spark-internals/shuffle/ExternalAppendOnlyMap/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: ShuffleBlockFetcherIterator",
+    "https://books.japila.pl/apache-spark-internals/storage/ShuffleBlockFetcherIterator/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: MapStatus",
+    "https://books.japila.pl/apache-spark-internals/scheduler/MapStatus/",
+    ""
+   ],
+   [
+    "Spark Internals stories: The journey of a shuffle record",
+    "https://vinodkc.github.io/sparklearning/shuffle/journey_of_a_shuffle_record.html",
+    "Vinod KC"
+   ],
+   [
+    "SortShuffleManager.scala",
+    "https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/shuffle/sort/SortShuffleManager.scala",
+    "source: writer selection rules"
+   ],
+   [
+    "The Internals of Spark Core: SparkEnv",
+    "https://books.japila.pl/apache-spark-internals/SparkEnv/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: BlockManager",
+    "https://books.japila.pl/apache-spark-internals/storage/BlockManager/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: TaskMemoryManager",
+    "https://books.japila.pl/apache-spark-internals/memory/TaskMemoryManager/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: UnifiedMemoryManager",
+    "https://books.japila.pl/apache-spark-internals/memory/UnifiedMemoryManager/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: ContextCleaner",
+    "https://books.japila.pl/apache-spark-internals/core/ContextCleaner/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: RDD checkpointing",
+    "https://books.japila.pl/apache-spark-internals/rdd/checkpointing/",
+    ""
+   ],
+   [
+    "SparkInternals ch. 6: Cache and checkpoint",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/6-CacheAndCheckpoint.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed"
+   ],
+   [
+    "Spark Internals stories: The two lives of Spark's memory",
+    "https://vinodkc.github.io/sparklearning/memory/unified_memory_and_block_manager.html",
+    "Vinod KC"
+   ],
+   [
+    "SparkInternals ch. 7: Broadcast",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/7-Broadcast.md",
+    "JerryLead, written for Spark 1.0.2: ideas hold, some details changed; HttpBroadcast is gone"
+   ],
+   [
+    "The Internals of Spark Core: TorrentBroadcast",
+    "https://books.japila.pl/apache-spark-internals/broadcast-variables/TorrentBroadcast/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: Accumulators",
+    "https://books.japila.pl/apache-spark-internals/accumulators/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: Barrier execution mode",
+    "https://books.japila.pl/apache-spark-internals/barrier-execution-mode/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: Stage-level scheduling",
+    "https://books.japila.pl/apache-spark-internals/stage-level-scheduling/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: Plugin framework",
+    "https://books.japila.pl/apache-spark-internals/plugins/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Broadcast variables and accumulators",
+    "https://vinodkc.github.io/sparklearning/broadcast/broadcast_variables_and_accumulators.html",
+    "Vinod KC"
+   ],
+   [
+    "Configuration: stage-level scheduling overview",
+    "https://spark.apache.org/docs/latest/configuration.html#stage-level-scheduling-overview",
+    "official"
+   ],
+   [
+    "The Internals of Spark Core: RPC",
+    "https://books.japila.pl/apache-spark-internals/rpc/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: LiveListenerBus",
+    "https://books.japila.pl/apache-spark-internals/scheduler/LiveListenerBus/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: History Server",
+    "https://books.japila.pl/apache-spark-internals/history-server/",
+    ""
+   ],
+   [
+    "The Internals of Spark Core: Metrics",
+    "https://books.japila.pl/apache-spark-internals/metrics/",
+    ""
+   ],
+   [
+    "Monitoring and instrumentation",
+    "https://spark.apache.org/docs/latest/monitoring.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: The event log",
+    "https://vinodkc.github.io/sparklearning/ui-metrics/event_log_and_history_server.html",
+    "Vinod KC"
+   ]
   ]
  },
  {
@@ -5183,6 +6349,133 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "The Internals of Spark SQL: QueryExecution",
+    "https://books.japila.pl/spark-sql-internals/QueryExecution/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: RuleExecutor",
+    "https://books.japila.pl/spark-sql-internals/catalyst/RuleExecutor/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: Analyzer",
+    "https://books.japila.pl/spark-sql-internals/Analyzer/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: SparkOptimizer",
+    "https://books.japila.pl/spark-sql-internals/SparkOptimizer/",
+    ""
+   ],
+   [
+    "Spark Internals stories: The analyzer's resolution rules",
+    "https://vinodkc.github.io/sparklearning/catalyst/analyzer_rules.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: The optimizer's rulebook",
+    "https://vinodkc.github.io/sparklearning/catalyst/optimizer_rules.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: SparkPlanner",
+    "https://books.japila.pl/spark-sql-internals/SparkPlanner/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: JoinSelection",
+    "https://books.japila.pl/spark-sql-internals/execution-planning-strategies/JoinSelection/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: EnsureRequirements",
+    "https://books.japila.pl/spark-sql-internals/physical-optimizations/EnsureRequirements/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: CollapseCodegenStages",
+    "https://books.japila.pl/spark-sql-internals/physical-optimizations/CollapseCodegenStages/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: Adaptive Query Execution",
+    "https://books.japila.pl/spark-sql-internals/adaptive-query-execution/",
+    ""
+   ],
+   [
+    "Spark Internals stories: How Spark picks physical operators",
+    "https://vinodkc.github.io/sparklearning/catalyst/physical_planning_rules.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: How Spark chooses a join",
+    "https://vinodkc.github.io/sparklearning/joins/how_spark_chooses_a_join.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: Expression",
+    "https://books.japila.pl/spark-sql-internals/expressions/Expression/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: Whole-stage code generation",
+    "https://books.japila.pl/spark-sql-internals/whole-stage-code-generation/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: ExpressionEncoder",
+    "https://books.japila.pl/spark-sql-internals/ExpressionEncoder/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Expressions all the way down",
+    "https://vinodkc.github.io/sparklearning/catalyst/expression_tree.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: The encoder contract",
+    "https://vinodkc.github.io/sparklearning/catalyst/encoders_and_datasets.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Subqueries untangled",
+    "https://vinodkc.github.io/sparklearning/catalyst/subqueries_untangled.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Window functions",
+    "https://vinodkc.github.io/sparklearning/catalyst/window_functions.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: WindowExec",
+    "https://books.japila.pl/spark-sql-internals/physical-operators/WindowExec/",
+    ""
+   ],
+   [
+    "Spark Internals stories: EXPLAIN yourself",
+    "https://vinodkc.github.io/sparklearning/catalyst/explain_output.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark SQL: subqueries",
+    "https://books.japila.pl/spark-sql-internals/subqueries/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: logical optimizations (every rule)",
+    "https://books.japila.pl/spark-sql-internals/logical-optimizations/",
+    ""
+   ],
+   [
+    "The Internals of Spark SQL: physical optimizations (every rule)",
+    "https://books.japila.pl/spark-sql-internals/physical-optimizations/",
+    ""
    ]
   ]
  },
@@ -5540,6 +6833,153 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "The Internals of Spark Core",
+    "https://books.japila.pl/apache-spark-internals/",
+    "Spark 4.2"
+   ],
+   [
+    "The Internals of Spark SQL",
+    "https://books.japila.pl/spark-sql-internals/",
+    ""
+   ],
+   [
+    "The Internals of Spark Structured Streaming",
+    "https://books.japila.pl/spark-structured-streaming-internals/",
+    ""
+   ],
+   [
+    "The Internals of PySpark",
+    "https://books.japila.pl/pyspark-internals/",
+    ""
+   ],
+   [
+    "The Internals of Spark Connect",
+    "https://books.japila.pl/spark-connect-internals/",
+    ""
+   ],
+   [
+    "The Internals of Delta Lake",
+    "https://books.japila.pl/delta-lake-internals/",
+    ""
+   ],
+   [
+    "The Internals of Apache Kafka",
+    "https://books.japila.pl/kafka-internals/",
+    ""
+   ],
+   [
+    "All books in the series",
+    "https://books.japila.pl",
+    ""
+   ],
+   [
+    "JerryLead/SparkInternals on GitHub",
+    "https://github.com/JerryLead/SparkInternals",
+    "English, Chinese and Thai versions"
+   ],
+   [
+    "Ch. 1 Overview",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/1-Overview.md",
+    ""
+   ],
+   [
+    "Ch. 2 Job logical plan",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/2-JobLogicalPlan.md",
+    ""
+   ],
+   [
+    "Ch. 3 Job physical plan",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/3-JobPhysicalPlan.md",
+    ""
+   ],
+   [
+    "Ch. 4 Shuffle details",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/4-shuffleDetails.md",
+    ""
+   ],
+   [
+    "Ch. 5 Architecture",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/5-Architecture.md",
+    ""
+   ],
+   [
+    "Ch. 6 Cache and checkpoint",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/6-CacheAndCheckpoint.md",
+    ""
+   ],
+   [
+    "Ch. 7 Broadcast",
+    "https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/7-Broadcast.md",
+    ""
+   ],
+   [
+    "PDF versions of every chapter",
+    "https://github.com/JerryLead/SparkInternals/tree/master/pdf",
+    ""
+   ],
+   [
+    "Spark Internals: Learning Through Stories (index)",
+    "https://vinodkc.github.io/sparklearning/",
+    "Vinod KC"
+   ],
+   [
+    "The driver, the executors and how a job runs",
+    "https://vinodkc.github.io/sparklearning/execution/driver_executors_and_the_execution_model.html",
+    ""
+   ],
+   [
+    "From SQL to a running plan: the Catalyst story",
+    "https://vinodkc.github.io/sparklearning/catalyst/from_sql_to_physical_plan.html",
+    ""
+   ],
+   [
+    "AQE: how Spark rewrites plans after the shuffle",
+    "https://vinodkc.github.io/sparklearning/adaptive/aqe_rewriting_plans.html",
+    ""
+   ],
+   [
+    "Batch by batch: the micro-batch engine",
+    "https://vinodkc.github.io/sparklearning/ss/micro_batch_engine.html",
+    ""
+   ],
+   [
+    "Out of memory: a field guide to Spark OOM errors",
+    "https://vinodkc.github.io/sparklearning/memory/oom_diagnosis.html",
+    ""
+   ],
+   [
+    "Spark internals deep dive",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/spark-internals/",
+    "DataVidhya"
+   ],
+   [
+    "Kafka deep dive",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/kafka-deep-dive/",
+    "DataVidhya"
+   ],
+   [
+    "Airflow deep dive",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/airflow-deep-dive/",
+    "DataVidhya"
+   ],
+   [
+    "Data engineering system design course",
+    "https://datavidhya.com/learn/de-system-design/",
+    ""
+   ],
+   [
+    "Spark Succinctly: Spark internals (chapter 4)",
+    "https://www.syncfusion.com/succinctly-free-ebooks/spark/spark-internals",
+    "Syncfusion, 2015"
+   ],
+   [
+    "Spark Succinctly (whole book)",
+    "https://www.syncfusion.com/succinctly-free-ebooks/spark",
+    ""
+   ]
   ]
  },
  {
@@ -5729,6 +7169,53 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Tuning Spark",
+    "https://spark.apache.org/docs/latest/tuning.html",
+    "official"
+   ],
+   [
+    "Optimize Databricks, Spark and Delta Lake workloads",
+    "https://www.databricks.com/discover/pages/optimize-data-workloads-guide",
+    "Databricks guide"
+   ],
+   [
+    "Running on YARN: configuration",
+    "https://spark.apache.org/docs/latest/running-on-yarn.html#configuration",
+    "official"
+   ],
+   [
+    "Amazon EMR best practices",
+    "https://aws.github.io/aws-emr-best-practices/",
+    "sizing guides"
+   ],
+   [
+    "Spark Internals stories: Dynamic allocation",
+    "https://vinodkc.github.io/sparklearning/execution/dynamic_allocation.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Core: Dynamic resource allocation",
+    "https://books.japila.pl/apache-spark-internals/dynamic-allocation/",
+    ""
+   ],
+   [
+    "Spark configuration",
+    "https://spark.apache.org/docs/latest/configuration.html",
+    "official"
+   ],
+   [
+    "Apache Spark Core: Deep Dive, Proper Optimization",
+    "https://www.youtube.com/results?search_query=Daniel+Tomes+Apache+Spark+Core+Deep+Dive+Proper+Optimization",
+    "Daniel Tomes talk"
+   ],
+   [
+    "Spark Internals stories: SparkConf to code",
+    "https://vinodkc.github.io/sparklearning/config/sparkconf_configuration.html",
+    "Vinod KC"
+   ]
   ]
  },
  {
@@ -5912,6 +7399,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Stage page metrics",
+    "https://spark.apache.org/docs/latest/web-ui.html#stage-detail",
+    "official"
+   ],
+   [
+    "Optimizing skew join (AQE)",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#optimizing-skew-join",
+    "official"
+   ],
+   [
+    "Handling data skew talks",
+    "https://www.youtube.com/results?search_query=handling+data+skew+apache+spark+salting+data+ai+summit",
+    "Data + AI Summit"
+   ],
+   [
+    "Spark Internals stories: The data skew story",
+    "https://vinodkc.github.io/sparklearning/partitioning/data_skew_story.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark internals deep dive: skew and AQE",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/spark-internals/",
+    "DataVidhya"
+   ],
+   [
+    "Kafka integration: minPartitions",
+    "https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html",
+    "official"
+   ]
   ]
  },
  {
@@ -6025,6 +7544,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Delta Lake: optimizations",
+    "https://docs.delta.io/latest/optimizations-oss.html",
+    ""
+   ],
+   [
+    "Iceberg: maintenance",
+    "https://iceberg.apache.org/docs/latest/maintenance/",
+    ""
    ]
   ]
  },
@@ -6214,6 +7745,28 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Performance tuning",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html",
+    "official"
+   ],
+   [
+    "Spark performance talks",
+    "https://www.youtube.com/@Databricks/search?query=performance%20tuning",
+    "Databricks YouTube"
+   ],
+   [
+    "Caching data",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#caching-data",
+    "official"
+   ],
+   [
+    "Apache Spark @Scale: A 60 TB+ production use case",
+    "https://engineering.fb.com/2016/08/31/core-infra/apache-spark-scale-a-60-tb-production-use-case/",
+    "Meta engineering"
+   ]
   ]
  },
  {
@@ -6327,6 +7880,23 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Tuning Spark: garbage collection",
+    "https://spark.apache.org/docs/latest/tuning.html#garbage-collection-tuning",
+    "official"
+   ],
+   [
+    "Tuning Java garbage collection for Spark",
+    "https://www.databricks.com/blog/2015/05/28/tuning-java-garbage-collection-for-spark-applications.html",
+    "Databricks"
+   ],
+   [
+    "Spark Internals stories: Garbage collection in Spark",
+    "https://vinodkc.github.io/sparklearning/tungsten/gc_tuning.html",
+    "Vinod KC; check GC flags against your JDK"
+   ]
   ]
  },
  {
@@ -6432,6 +8002,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "PySpark debugging and profiling",
+    "https://spark.apache.org/docs/latest/api/python/development/debugging.html",
+    "official"
+   ],
+   [
+    "Apache Arrow in PySpark",
+    "https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html",
+    "official"
    ]
   ]
  },
@@ -6660,6 +8242,73 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Delta Lake documentation",
+    "https://docs.delta.io/latest/index.html",
+    ""
+   ],
+   [
+    "Delta Lake: concurrency control",
+    "https://docs.delta.io/latest/concurrency-control.html",
+    ""
+   ],
+   [
+    "Apache Iceberg documentation",
+    "https://iceberg.apache.org/docs/latest/",
+    ""
+   ],
+   [
+    "Iceberg: reliability",
+    "https://iceberg.apache.org/docs/latest/reliability/",
+    ""
+   ],
+   [
+    "Apache Hudi documentation",
+    "https://hudi.apache.org/docs/overview",
+    ""
+   ],
+   [
+    "Delta Lake: High-Performance ACID Table Storage",
+    "https://www.vldb.org/pvldb/vol13/p3411-armbrust.pdf",
+    "VLDB 2020"
+   ],
+   [
+    "Spark Internals stories: The Delta transaction log",
+    "https://vinodkc.github.io/sparklearning/data-sources/delta_lake_transaction_log.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Delta UPDATE, DELETE and MERGE",
+    "https://vinodkc.github.io/sparklearning/data-sources/delta_dml_copy_on_write.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: OPTIMIZE, Z-order and VACUUM",
+    "https://vinodkc.github.io/sparklearning/data-sources/delta_optimize_and_vacuum.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Which files am I reading? (Delta snapshots)",
+    "https://vinodkc.github.io/sparklearning/data-sources/delta_snapshot_read_path.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Deletion vectors, column mapping, liquid clustering",
+    "https://vinodkc.github.io/sparklearning/data-sources/delta_format_features.html",
+    "Vinod KC"
+   ],
+   [
+    "Delta Lake table properties",
+    "https://docs.delta.io/latest/table-properties.html",
+    "official"
+   ],
+   [
+    "Parquet configuration",
+    "https://spark.apache.org/docs/latest/sql-data-sources-parquet.html#configuration",
+    "official"
+   ]
   ]
  },
  {
@@ -6821,6 +8470,23 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Web UI",
+    "https://spark.apache.org/docs/latest/web-ui.html",
+    "official, every tab explained"
+   ],
+   [
+    "Spark Internals stories: Reading the Spark UI",
+    "https://vinodkc.github.io/sparklearning/ui-metrics/reading_the_spark_ui.html",
+    "Vinod KC"
+   ],
+   [
+    "Understanding your Spark application through visualization",
+    "https://www.databricks.com/blog/2015/06/22/understanding-your-spark-application-through-visualization.html",
+    "Databricks"
+   ]
   ]
  },
  {
@@ -6949,6 +8615,33 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Monitoring and instrumentation",
+    "https://spark.apache.org/docs/latest/monitoring.html",
+    "official"
+   ],
+   [
+    "sparkMeasure",
+    "https://github.com/LucaCanali/sparkMeasure",
+    ""
+   ],
+   [
+    "Dataflint",
+    "https://github.com/dataflint/spark",
+    ""
+   ],
+   [
+    "Spark Internals stories: The event log",
+    "https://vinodkc.github.io/sparklearning/ui-metrics/event_log_and_history_server.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Core: Metrics",
+    "https://books.japila.pl/apache-spark-internals/metrics/",
+    ""
    ]
   ]
  },
@@ -7080,6 +8773,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "async-profiler",
+    "https://github.com/async-profiler/async-profiler",
+    ""
+   ],
+   [
+    "PySpark debugging and profiling",
+    "https://spark.apache.org/docs/latest/api/python/development/debugging.html",
+    "official"
    ]
   ]
  },
@@ -7262,6 +8967,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Configuration: driver properties",
+    "https://spark.apache.org/docs/latest/configuration.html#application-properties",
+    "official"
+   ],
+   [
+    "Tuning Spark: memory",
+    "https://spark.apache.org/docs/latest/tuning.html#memory-tuning",
+    "official"
+   ],
+   [
+    "Spark Internals stories: A field guide to OOM errors",
+    "https://vinodkc.github.io/sparklearning/memory/oom_diagnosis.html",
+    "Vinod KC"
+   ],
+   [
+    "Running on YARN",
+    "https://spark.apache.org/docs/latest/running-on-yarn.html",
+    "official"
+   ],
+   [
+    "Running on Kubernetes",
+    "https://spark.apache.org/docs/latest/running-on-kubernetes.html",
+    "official"
+   ],
+   [
+    "PySpark debugging",
+    "https://spark.apache.org/docs/latest/api/python/development/debugging.html",
+    "official"
+   ]
   ]
  },
  {
@@ -7394,6 +9131,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Configuration: shuffle behavior",
+    "https://spark.apache.org/docs/latest/configuration.html#shuffle-behavior",
+    "official"
+   ],
+   [
+    "Configuration: scheduling",
+    "https://spark.apache.org/docs/latest/configuration.html#scheduling",
+    "official"
    ]
   ]
  },
@@ -7582,6 +9331,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Tuning: data serialization",
+    "https://spark.apache.org/docs/latest/tuning.html#data-serialization",
+    "official"
+   ],
+   [
+    "The Internals of Spark Core: Task not serializable",
+    "https://books.japila.pl/apache-spark-internals/tips-and-tricks/sparkexception-task-not-serializable/",
+    ""
+   ],
+   [
+    "Spark Internals stories: Bytes on the wire",
+    "https://vinodkc.github.io/sparklearning/serialization/bytes_on_the_wire.html",
+    "Vinod KC"
+   ],
+   [
+    "Performance tuning: broadcast",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints",
+    "official"
+   ],
+   [
+    "Error conditions reference",
+    "https://spark.apache.org/docs/latest/sql-error-conditions.html",
+    "official"
+   ],
+   [
+    "Structured Streaming + Kafka: deploying",
+    "https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html#deploying",
+    "official"
+   ]
   ]
  },
  {
@@ -7714,6 +9495,23 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Error conditions reference",
+    "https://spark.apache.org/docs/latest/sql-error-conditions.html",
+    "official"
+   ],
+   [
+    "SQL migration guide",
+    "https://spark.apache.org/docs/latest/sql-migration-guide.html",
+    "behaviour changes by version"
+   ],
+   [
+    "Deequ",
+    "https://github.com/awslabs/deequ",
+    "data quality checks on Spark"
+   ]
   ]
  },
  {
@@ -7829,6 +9627,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Committing work into cloud storage",
+    "https://spark.apache.org/docs/latest/cloud-integration.html#committing-work-into-cloud-storage-safely-and-fast",
+    "official"
+   ],
+   [
+    "Great Expectations",
+    "https://docs.greatexpectations.io/",
+    ""
+   ],
+   [
+    "Deequ",
+    "https://github.com/awslabs/deequ",
+    ""
    ]
   ]
  },
@@ -8012,6 +9827,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Uber engineering blog",
+    "https://www.uber.com/blog/engineering/",
+    "platform incident stories"
+   ],
+   [
+    "Spark troubleshooting talks",
+    "https://www.youtube.com/results?search_query=spark+troubleshooting+production+failures+data+ai+summit",
+    "Data + AI Summit"
+   ],
+   [
+    "Recovering from failures with checkpointing",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#recovering-from-failures-with-checkpointing",
+    "official"
    ]
   ]
  },
@@ -8234,6 +10066,58 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Structured Streaming programming guide",
+    "https://spark.apache.org/docs/latest/streaming/index.html",
+    "official"
+   ],
+   [
+    "Getting started",
+    "https://spark.apache.org/docs/latest/streaming/getting-started.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: The micro-batch engine",
+    "https://vinodkc.github.io/sparklearning/ss/micro_batch_engine.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Trigger types",
+    "https://vinodkc.github.io/sparklearning/ss/trigger_types.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Structured Streaming",
+    "https://books.japila.pl/spark-structured-streaming-internals/",
+    ""
+   ],
+   [
+    "The Internals of Spark Structured Streaming: Trigger.AvailableNow",
+    "https://books.japila.pl/spark-structured-streaming-internals/SupportsTriggerAvailableNow/",
+    ""
+   ],
+   [
+    "Structured Streaming (SIGMOD 2018)",
+    "https://cs.stanford.edu/~matei/papers/2018/sigmod_structured_streaming.pdf",
+    "paper"
+   ],
+   [
+    "Flink: stateful stream processing",
+    "https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/stateful-stream-processing/",
+    ""
+   ],
+   [
+    "Lightweight Asynchronous Snapshots for Distributed Dataflows",
+    "https://arxiv.org/abs/1506.08603",
+    "paper"
+   ],
+   [
+    "Streaming Systems",
+    "",
+    "Akidau, Chernyak and Lax"
+   ]
   ]
  },
  {
@@ -8381,6 +10265,38 @@
      "ssWmUpdate",
      "ssWmAppend"
     ]
+   ]
+  ],
+  "links": [
+   [
+    "Window operations on event time",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#window-operations-on-event-time",
+    "official"
+   ],
+   [
+    "Event-time aggregation and watermarking",
+    "https://www.databricks.com/blog/2017/05/08/event-time-aggregation-watermarking-apache-sparks-structured-streaming.html",
+    "Databricks"
+   ],
+   [
+    "The Dataflow Model",
+    "https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf",
+    "VLDB 2015"
+   ],
+   [
+    "Streaming 101",
+    "https://www.oreilly.com/radar/the-world-beyond-batch-streaming-101/",
+    "Tyler Akidau"
+   ],
+   [
+    "Spark Internals stories: Watermarks and late data",
+    "https://vinodkc.github.io/sparklearning/ss/watermarks_and_late_data.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Structured Streaming: watermark",
+    "https://books.japila.pl/spark-structured-streaming-internals/watermark/",
+    ""
    ]
   ]
  },
@@ -8546,6 +10462,43 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Join operations",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#join-operations",
+    "official"
+   ],
+   [
+    "Introducing stream-stream joins",
+    "https://www.databricks.com/blog/2018/03/13/introducing-stream-stream-joins-in-apache-spark-2-3.html",
+    "Databricks"
+   ],
+   [
+    "Spark Internals stories: Keeping score across micro-batches",
+    "https://vinodkc.github.io/sparklearning/ss/stateful_operations.html",
+    "Vinod KC"
+   ],
+   [
+    "transformWithState guide",
+    "https://spark.apache.org/docs/latest/streaming/structured-streaming-transform-with-state.html",
+    "official"
+   ],
+   [
+    "The Internals of Spark Structured Streaming",
+    "https://books.japila.pl/spark-structured-streaming-internals/",
+    ""
+   ],
+   [
+    "The Internals of Spark Structured Streaming: arbitrary stateful aggregation",
+    "https://books.japila.pl/spark-structured-streaming-internals/arbitrary-stateful-streaming-aggregation/",
+    ""
+   ],
+   [
+    "The Internals of Spark Structured Streaming: streaming join",
+    "https://books.japila.pl/spark-structured-streaming-internals/join/",
+    ""
+   ]
   ]
  },
  {
@@ -8676,6 +10629,33 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "State store configuration",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#state-store",
+    "official"
+   ],
+   [
+    "State data source",
+    "https://spark.apache.org/docs/latest/streaming/structured-streaming-state-data-source.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: RocksDB in Structured Streaming",
+    "https://vinodkc.github.io/sparklearning/ss/rocksdb_structured_streaming_story.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Structured Streaming: RocksDB state store",
+    "https://books.japila.pl/spark-structured-streaming-internals/rocksdb/",
+    ""
+   ],
+   [
+    "The Internals of Spark Structured Streaming: stateful stream processing",
+    "https://books.japila.pl/spark-structured-streaming-internals/stateful-stream-processing/",
+    ""
    ]
   ]
  },
@@ -8843,6 +10823,43 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Recovery semantics after changes in a streaming query",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#recovery-semantics-after-changes-in-a-streaming-query",
+    "official"
+   ],
+   [
+    "Fault-tolerance semantics",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#recovering-from-failures-with-checkpointing",
+    "official"
+   ],
+   [
+    "Using foreach and foreachBatch",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#using-foreach-and-foreachbatch",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Exactly once, for real",
+    "https://vinodkc.github.io/sparklearning/ss/exactly_once_delivery.html",
+    "Vinod KC"
+   ],
+   [
+    "Spark Internals stories: Delta in motion",
+    "https://vinodkc.github.io/sparklearning/data-sources/delta_streaming.html",
+    "Vinod KC"
+   ],
+   [
+    "Delta Lake: table streaming reads and writes",
+    "https://docs.delta.io/latest/delta-streaming.html",
+    "official"
+   ],
+   [
+    "The Internals of Spark Structured Streaming: offsets and metadata checkpointing",
+    "https://books.japila.pl/spark-structured-streaming-internals/offsets-and-metadata-checkpointing/",
+    ""
+   ]
   ]
  },
  {
@@ -8969,6 +10986,28 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Real-Time Mode",
+    "https://spark.apache.org/docs/latest/streaming/real-time-mode.html",
+    "official"
+   ],
+   [
+    "Breaking the microbatch barrier",
+    "https://www.databricks.com/blog/breaking-microbatch-barrier-architecture-apache-spark-real-time-mode",
+    "Databricks"
+   ],
+   [
+    "Project Lightspeed",
+    "https://www.databricks.com/blog/2022/06/28/project-lightspeed-faster-and-simpler-stream-processing-with-apache-spark.html",
+    "Databricks"
+   ],
+   [
+    "The Internals of Spark Structured Streaming: Real-Time Mode",
+    "https://books.japila.pl/spark-structured-streaming-internals/real-time-mode/",
+    ""
    ]
   ]
  },
@@ -9129,6 +11168,28 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Monitoring streaming queries",
+    "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#monitoring-streaming-queries",
+    "official"
+   ],
+   [
+    "The Internals of Spark Structured Streaming: StreamingQueryListener",
+    "https://books.japila.pl/spark-structured-streaming-internals/monitoring/StreamingQueryListener/",
+    ""
+   ],
+   [
+    "Performance tips",
+    "https://spark.apache.org/docs/latest/streaming/performance-tips.html",
+    "official"
+   ],
+   [
+    "Structured Streaming migration guide",
+    "https://spark.apache.org/docs/latest/streaming/ss-migration-guide.html",
+    "official"
+   ]
   ]
  },
  {
@@ -9259,6 +11320,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Spark Declarative Pipelines guide",
+    "https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html",
+    "official"
+   ],
+   [
+    "Spark Release 4.3.0",
+    "https://spark.apache.org/releases/spark-release-4-3-0.html",
+    "Auto CDC SCD Type 2"
+   ],
+   [
+    "Discretized Streams",
+    "https://people.csail.mit.edu/matei/papers/2013/sosp_spark_streaming.pdf",
+    "SOSP 2013"
    ]
   ]
  },
@@ -9393,6 +11471,33 @@
     [
      "kLogConsumer"
     ]
+   ]
+  ],
+  "links": [
+   [
+    "Kafka introduction",
+    "https://kafka.apache.org/43/getting-started/introduction/",
+    "official"
+   ],
+   [
+    "Kafka: a Distributed Messaging System for Log Processing",
+    "https://notes.stephenholiday.com/Kafka.pdf",
+    "original 2011 paper"
+   ],
+   [
+    "Kafka in a Nutshell",
+    "https://sookocheff.com/post/kafka/kafka-in-a-nutshell/",
+    "Kevin Sookocheff"
+   ],
+   [
+    "Kafka deep dive: partitions, consumer groups and exactly-once",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/kafka-deep-dive/",
+    "DataVidhya, interview-oriented"
+   ],
+   [
+    "The Log (I Heart Logs)",
+    "",
+    "Jay Kreps"
    ]
   ]
  },
@@ -9579,6 +11684,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Kafka implementation",
+    "https://kafka.apache.org/43/implementation/",
+    "official"
+   ],
+   [
+    "The Internals of Apache Kafka",
+    "https://books.japila.pl/kafka-internals/",
+    ""
+   ],
+   [
+    "The Internals of Apache Kafka: LogSegment",
+    "https://books.japila.pl/kafka-internals/log/LogSegment/",
+    "documents Kafka 3.6 (ZooKeeper era)"
+   ],
+   [
+    "Kafka design: efficiency",
+    "https://kafka.apache.org/43/design/design/",
+    "official"
+   ],
+   [
+    "Benchmarking Apache Kafka",
+    "https://engineering.linkedin.com/kafka/benchmarking-apache-kafka-2-million-writes-second-three-cheap-machines",
+    "LinkedIn"
+   ],
+   [
+    "Kafka Internals course",
+    "https://developer.confluent.io/courses/architecture/get-started/",
+    "Confluent Developer"
+   ]
   ]
  },
  {
@@ -9739,6 +11876,33 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Kafka design: replication",
+    "https://kafka.apache.org/43/design/design/#replication",
+    "official"
+   ],
+   [
+    "Jepsen: Kafka",
+    "https://aphyr.com/posts/293-call-me-maybe-kafka",
+    "classic data-loss analysis"
+   ],
+   [
+    "KIP-500: Replace ZooKeeper",
+    "https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum",
+    "design doc"
+   ],
+   [
+    "KRaft operations",
+    "https://kafka.apache.org/43/operations/",
+    "official"
+   ],
+   [
+    "The Internals of Apache Kafka: KRaft",
+    "https://books.japila.pl/kafka-internals/kraft/",
+    "documents Kafka 3.6"
+   ]
   ]
  },
  {
@@ -9894,6 +12058,28 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Producer configs",
+    "https://kafka.apache.org/43/configuration/producer-configs/",
+    "official"
+   ],
+   [
+    "The Internals of Apache Kafka: RecordAccumulator",
+    "https://books.japila.pl/kafka-internals/clients/producer/RecordAccumulator/",
+    "documents Kafka 3.6"
+   ],
+   [
+    "KIP-679",
+    "https://cwiki.apache.org/confluence/display/KAFKA/KIP-679%3A+Producer+will+enable+the+strongest+delivery+guarantee+by+default",
+    "design doc"
+   ],
+   [
+    "Optimizing your Kafka deployment",
+    "https://docs.confluent.io/cloud/current/client-apps/optimizing/overview.html",
+    "Confluent"
    ]
   ]
  },
@@ -10079,6 +12265,33 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Consumer configs",
+    "https://kafka.apache.org/43/configuration/consumer-configs/",
+    "official"
+   ],
+   [
+    "The Internals of Apache Kafka: consumer groups",
+    "https://books.japila.pl/kafka-internals/consumer-groups/",
+    "documents Kafka 3.6"
+   ],
+   [
+    "KIP-848",
+    "https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol",
+    "design doc"
+   ],
+   [
+    "Incremental cooperative rebalancing",
+    "https://www.confluent.io/blog/cooperative-rebalancing-in-kafka-streams-consumer-ksqldb/",
+    "Confluent"
+   ],
+   [
+    "KIP-932: Queues for Kafka",
+    "https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka",
+    "design doc"
+   ]
   ]
  },
  {
@@ -10201,6 +12414,28 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Exactly-once semantics in Kafka",
+    "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/",
+    "Confluent"
+   ],
+   [
+    "Transactions in Apache Kafka",
+    "https://www.confluent.io/blog/transactions-apache-kafka/",
+    "Confluent"
+   ],
+   [
+    "KIP-98",
+    "https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging",
+    "design doc"
+   ],
+   [
+    "The Internals of Apache Kafka: transactions",
+    "https://books.japila.pl/kafka-internals/transactions/",
+    "documents Kafka 3.6"
    ]
   ]
  },
@@ -10399,6 +12634,38 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Kafka Streams documentation",
+    "https://kafka.apache.org/43/streams/",
+    "official"
+   ],
+   [
+    "Kafka Connect",
+    "https://kafka.apache.org/43/kafka-connect/",
+    "official"
+   ],
+   [
+    "Debezium documentation",
+    "https://debezium.io/documentation/",
+    ""
+   ],
+   [
+    "Schema evolution and compatibility",
+    "https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html",
+    "Confluent"
+   ],
+   [
+    "Confluent Developer courses",
+    "https://developer.confluent.io/courses/",
+    "free courses"
+   ],
+   [
+    "Kafka Streams in Action, 2nd ed.",
+    "",
+    "Bill Bejeck"
    ]
   ]
  },
@@ -10599,6 +12866,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "How to choose the number of partitions",
+    "https://www.confluent.io/blog/how-choose-number-topics-partitions-kafka-cluster/",
+    "Confluent"
+   ],
+   [
+    "Kafka operations",
+    "https://kafka.apache.org/43/operations/",
+    "official"
+   ],
+   [
+    "Cruise Control",
+    "https://github.com/linkedin/cruise-control",
+    ""
+   ],
+   [
+    "Burrow",
+    "https://github.com/linkedin/Burrow",
+    ""
+   ],
+   [
+    "Strimzi",
+    "https://strimzi.io/documentation/",
+    ""
+   ],
+   [
+    "Kafka security",
+    "https://kafka.apache.org/43/security/",
+    "official"
+   ]
   ]
  },
  {
@@ -10795,6 +13094,28 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Kafka design: replication",
+    "https://kafka.apache.org/43/design/design/#replication",
+    "official"
+   ],
+   [
+    "Producer configs",
+    "https://kafka.apache.org/43/configuration/producer-configs/",
+    "official"
+   ],
+   [
+    "Error handling patterns in Kafka",
+    "https://www.confluent.io/blog/error-handling-patterns-in-kafka/",
+    "Confluent"
+   ],
+   [
+    "Kafka Inside Keystone Pipeline",
+    "https://netflixtechblog.com/kafka-inside-keystone-pipeline-dd5aeabaf6bb",
+    "Netflix"
    ]
   ]
  },
@@ -11004,6 +13325,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Structured Streaming + Kafka integration guide",
+    "https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html",
+    "official"
+   ],
+   [
+    "Spark Internals stories: Spark meets Kafka",
+    "https://vinodkc.github.io/sparklearning/ss/kafka_source.html",
+    "Vinod KC"
+   ],
+   [
+    "The Internals of Spark Structured Streaming: Kafka data source",
+    "https://books.japila.pl/spark-structured-streaming-internals/kafka/",
+    ""
+   ],
+   [
+    "Avro data source",
+    "https://spark.apache.org/docs/latest/sql-data-sources-avro.html",
+    "official"
+   ],
+   [
+    "Protobuf data source",
+    "https://spark.apache.org/docs/latest/sql-data-sources-protobuf.html",
+    "official"
+   ],
+   [
+    "Writing data to Kafka",
+    "https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html#writing-data-to-kafka",
+    "official"
+   ]
   ]
  },
  {
@@ -11124,6 +13477,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Uber's Big Data Platform",
+    "https://www.uber.com/blog/uber-big-data-platform/",
+    "Uber"
+   ],
+   [
+    "Real-time exactly-once ad event processing",
+    "https://www.uber.com/blog/real-time-exactly-once-ad-event-processing/",
+    "Uber"
    ]
   ]
  },
@@ -11259,6 +13624,38 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Spark news and release archive",
+    "https://spark.apache.org/news/index.html",
+    "official"
+   ],
+   [
+    "Spark Release 1.6.0",
+    "https://spark.apache.org/releases/spark-release-1-6-0.html",
+    "official"
+   ],
+   [
+    "JerryLead/SparkInternals (Spark 1.0.2 internals)",
+    "https://github.com/JerryLead/SparkInternals",
+    "a snapshot of 1.x design"
+   ],
+   [
+    "Spark Release 2.0.0",
+    "https://spark.apache.org/releases/spark-release-2-0-0.html",
+    "official"
+   ],
+   [
+    "Spark Release 2.3.0",
+    "https://spark.apache.org/releases/spark-release-2-3-0.html",
+    "official"
+   ],
+   [
+    "Spark Release 2.4.0",
+    "https://spark.apache.org/releases/spark-release-2-4-0.html",
+    "official"
+   ]
   ]
  },
  {
@@ -11354,6 +13751,28 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Spark Release 3.0.0",
+    "https://spark.apache.org/releases/spark-release-3-0-0.html",
+    "official"
+   ],
+   [
+    "Spark Release 3.2.0",
+    "https://spark.apache.org/releases/spark-release-3-2-0.html",
+    "official"
+   ],
+   [
+    "Spark Release 3.4.0",
+    "https://spark.apache.org/releases/spark-release-3-4-0.html",
+    "official"
+   ],
+   [
+    "Spark Release 3.5.0",
+    "https://spark.apache.org/releases/spark-release-3-5-0.html",
+    "official"
    ]
   ]
  },
@@ -11612,6 +14031,48 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Spark Release 4.0.0",
+    "https://spark.apache.org/releases/spark-release-4-0-0.html",
+    "official"
+   ],
+   [
+    "Introducing Apache Spark 4.0",
+    "https://www.databricks.com/blog/introducing-apache-spark-40",
+    "Databricks"
+   ],
+   [
+    "Spark Release 4.1.0",
+    "https://spark.apache.org/releases/spark-release-4.1.0.html",
+    "official"
+   ],
+   [
+    "Spark Release 4.2.0",
+    "https://spark.apache.org/releases/spark-release-4-2-0.html",
+    "official"
+   ],
+   [
+    "Introducing Apache Spark 4.2",
+    "https://www.databricks.com/blog/introducing-apache-spark-42",
+    "Databricks"
+   ],
+   [
+    "Spark Release 4.3.0",
+    "https://spark.apache.org/releases/spark-release-4-3-0.html",
+    "official"
+   ],
+   [
+    "Introducing Apache Spark 4.3",
+    "https://www.databricks.com/blog/introducing-apache-spark-43-now-available-databricks-runtime-19",
+    "Databricks"
+   ],
+   [
+    "PySpark migration guide",
+    "https://spark.apache.org/docs/latest/api/python/migration_guide/index.html",
+    "official"
+   ]
   ]
  },
  {
@@ -11757,6 +14218,28 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Kafka Improvement Proposals",
+    "https://cwiki.apache.org/confluence/display/KAFKA/Kafka+Improvement+Proposals",
+    "KIP index with release versions"
+   ],
+   [
+    "Apache Kafka 4.0.0 release announcement",
+    "https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/",
+    "official"
+   ],
+   [
+    "Apache Kafka 4.2.0 release announcement",
+    "https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/",
+    "official"
+   ],
+   [
+    "Apache Kafka 4.3.0 release announcement",
+    "https://kafka.apache.org/blog/2026/05/22/apache-kafka-4.3.0-release-announcement/",
+    "official"
+   ]
   ]
  },
  {
@@ -11864,6 +14347,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Testing PySpark",
+    "https://spark.apache.org/docs/latest/api/python/getting_started/testing_pyspark.html",
+    "official"
+   ],
+   [
+    "pyspark.testing API",
+    "https://spark.apache.org/docs/latest/api/python/reference/pyspark.testing.html",
+    "official"
+   ],
+   [
+    "chispa",
+    "https://github.com/MrPowers/chispa",
+    ""
    ]
   ]
  },
@@ -11981,6 +14481,28 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Apache Airflow documentation",
+    "https://airflow.apache.org/docs/",
+    ""
+   ],
+   [
+    "OpenLineage Spark integration",
+    "https://openlineage.io/docs/integrations/spark/",
+    ""
+   ],
+   [
+    "Airflow deep dive",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/airflow-deep-dive/",
+    "DataVidhya, written for Airflow 2.x"
+   ],
+   [
+    "Airflow release notes",
+    "https://airflow.apache.org/docs/apache-airflow/stable/release_notes.html",
+    "official"
+   ]
   ]
  },
  {
@@ -12078,6 +14600,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "MLlib guide",
+    "https://spark.apache.org/docs/latest/ml-guide.html",
+    "official"
+   ],
+   [
+    "GraphFrames",
+    "https://graphframes.io/",
+    ""
    ]
   ]
  },
@@ -12200,6 +14734,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Spark security",
+    "https://spark.apache.org/docs/latest/security.html",
+    "official"
+   ],
+   [
+    "Kafka security",
+    "https://kafka.apache.org/43/security/",
+    "official"
    ]
   ]
  },
@@ -12466,6 +15012,33 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Learning Spark, 2nd ed. (free PDF)",
+    "https://pages.databricks.com/rs/094-YMS-629/images/LearningSpark2.0.pdf",
+    "Databricks"
+   ],
+   [
+    "The Internals of Spark SQL",
+    "https://books.japila.pl/spark-sql-internals/",
+    ""
+   ],
+   [
+    "Performance tuning",
+    "https://spark.apache.org/docs/latest/sql-performance-tuning.html",
+    "official"
+   ],
+   [
+    "Spark Release 4.3.0",
+    "https://spark.apache.org/releases/spark-release-4-3-0.html",
+    "official"
+   ],
+   [
+    "Designing Data-Intensive Applications",
+    "",
+    "Kleppmann"
+   ]
   ]
  },
  {
@@ -12645,6 +15218,23 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Structured Streaming programming guide",
+    "https://spark.apache.org/docs/latest/streaming/index.html",
+    "official"
+   ],
+   [
+    "Confluent certification",
+    "https://www.confluent.io/certification/",
+    "exam topics"
+   ],
+   [
+    "Kafka: The Definitive Guide, 2nd ed.",
+    "",
+    ""
+   ]
   ]
  },
  {
@@ -12811,6 +15401,18 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "SQL migration guide",
+    "https://spark.apache.org/docs/latest/sql-migration-guide.html",
+    "documented behaviour changes"
+   ],
+   [
+    "Kafka design",
+    "https://kafka.apache.org/43/design/design/",
+    "official"
+   ]
   ]
  },
  {
@@ -12916,6 +15518,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "EXPLAIN",
+    "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-explain.html",
+    "official"
+   ],
+   [
+    "Web UI",
+    "https://spark.apache.org/docs/latest/web-ui.html",
+    "official"
    ]
   ]
  },
@@ -13088,6 +15702,23 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "StrataScratch",
+    "https://www.stratascratch.com/",
+    "company-tagged problems"
+   ],
+   [
+    "DataLemur",
+    "https://datalemur.com/",
+    "FAANG SQL"
+   ],
+   [
+    "LeetCode Top SQL 50",
+    "https://leetcode.com/studyplan/top-sql-50/",
+    ""
+   ]
   ]
  },
  {
@@ -13248,6 +15879,43 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Spark internals deep dive: leveled expectations",
+    "https://datavidhya.com/learn/de-system-design/technology-deep-dives/spark-internals/",
+    "DataVidhya: senior vs staff answers"
+   ],
+   [
+    "Uber engineering blog",
+    "https://www.uber.com/blog/engineering/",
+    ""
+   ],
+   [
+    "Netflix Tech Blog",
+    "https://netflixtechblog.com/",
+    ""
+   ],
+   [
+    "LinkedIn engineering blog",
+    "https://engineering.linkedin.com/blog",
+    ""
+   ],
+   [
+    "Meta engineering blog",
+    "https://engineering.fb.com/",
+    ""
+   ],
+   [
+    "System Design Interview, Vol. 1 and 2",
+    "",
+    "Alex Xu"
+   ],
+   [
+    "Designing Data-Intensive Applications",
+    "",
+    "Kleppmann"
    ]
   ]
  },
@@ -13425,6 +16093,28 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Kimball dimensional modeling techniques",
+    "https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/",
+    ""
+   ],
+   [
+    "DataExpert.io handbook",
+    "https://github.com/DataExpert-io/data-engineer-handbook",
+    ""
+   ],
+   [
+    "The Data Warehouse Toolkit, 3rd ed.",
+    "",
+    "Kimball and Ross"
+   ],
+   [
+    "Fundamentals of Data Engineering",
+    "",
+    "Reis and Housley"
+   ]
   ]
  },
  {
@@ -13518,6 +16208,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Trustworthy Online Controlled Experiments",
+    "",
+    "Kohavi, Tang and Xu"
+   ],
+   [
+    "Lean Analytics",
+    "",
+    "Croll and Yoskovitz"
    ]
   ]
  },
@@ -13637,6 +16339,18 @@
     ],
     []
    ]
+  ],
+  "links": [
+   [
+    "Designing Data-Intensive Applications",
+    "",
+    "chapters 10 to 12"
+   ],
+   [
+    "Streaming Systems",
+    "",
+    "Akidau et al."
+   ]
   ]
  },
  {
@@ -13754,6 +16468,18 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Amazon Leadership Principles",
+    "https://www.amazon.jobs/content/en/our-workplace/leadership-principles",
+    "official"
+   ],
+   [
+    "Tech Interview Handbook",
+    "https://www.techinterviewhandbook.org/",
+    ""
    ]
   ]
  },
@@ -13881,6 +16607,23 @@
      ]
     ],
     []
+   ]
+  ],
+  "links": [
+   [
+    "Tech Interview Handbook: behavioural",
+    "https://www.techinterviewhandbook.org/behavioral-interview/",
+    ""
+   ],
+   [
+    "Spark news",
+    "https://spark.apache.org/news/index.html",
+    "latest releases"
+   ],
+   [
+    "Apache Kafka blog",
+    "https://kafka.apache.org/blog/",
+    "latest releases"
    ]
   ]
  }
