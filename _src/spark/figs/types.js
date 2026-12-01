@@ -57,7 +57,7 @@ types_generate: { t: "A generator multiplies rows", cap: "explode turns one inpu
     T(20, 26, "Input", "b") +
     A("tg1", "M250 88 L330 62") + A("tg1", "M250 126 L330 190") + A("tg1", "M250 164 L330 196", "dash") +
     B(332, 36, 190, 34, "sp", ["Generate explode(tags)"], true) +
-    B(332, 164, 190, 34, "sp", ["Generate explode_outer(tags)"], true) +
+    B(332, 164, 240, 34, "sp", ["Generate explode_outer(tags)"], true) +
     T(332, 26, "Operator in the plan", "b") +
     A("tg1", "M522 53 L552 53") + A("tg1", "M522 181 L552 181") +
     T(554, 26, "Output", "b") +

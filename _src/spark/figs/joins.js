@@ -50,7 +50,7 @@ joins_traps: { t: "Three silent ways a join changes the row count", cap: "Duplic
     B(640, 48, 96, 40, "box", ["id INT", "7"]) +
     A("jtr1", "M576 88 L576 112") +
     A("jtr1", "M688 88 L688 112") +
-    B(528, 114, 208, 40, "pr", ["cast(id as bigint) = cast(id as bigint)"], false) +
+    B(528, 114, 208, 40, "pr", ["cast both sides", "to bigint"], false) +
     T(632, 182, "'007' and '7' both match 7", "sm", "middle") +
     T(632, 202, "cast on the column can block", "sm", "middle") +
     T(632, 220, "pushdown and bucket reuse", "sm", "middle") +

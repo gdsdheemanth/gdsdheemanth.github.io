@@ -36,7 +36,7 @@ resilience_backfill: { t: "Daily run, trailing window and backfill", cap: "Every
   svg: S("rsb1", 270, "Daily run with trailing window and backfill",
     T(20, 24, "event date", "b") +
     (function(){ var s = ""; for (var i = 0; i < 10; i++) { s += B(110 + i * 62, 8, 56, 26, i >= 7 ? "sp" : "okf", ["d" + (i + 1)], false); } return s; })() +
-    B(110 + 7 * 62, 44, 3 * 62 - 6, 30, "box", ["trailing window: re-run d8..d10"], false) +
+    B(480, 44, 260, 30, "box", ["trailing window: re-run d8..d10"], false) +
     T(20, 64, "daily run", "b") +
     T(20, 124, "backfill", "b") +
     B(110, 100, 3 * 62 - 6, 36, "ka", ["d1..d3"], false) + B(110 + 3 * 62, 100, 3 * 62 - 6, 36, "ka", ["d4..d6"], false) +

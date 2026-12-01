@@ -54,7 +54,7 @@ def order_counts():
     return spark.read.table("orders_raw").groupBy((F.col("value") % 3).alias("k")).count()
 ```
 
-The decorated functions are not called by you. Spark imports the file, collects the definitions, then calls each function when it plans the graph. The `spark` session is available inside pipeline files without being created: the framework injects it from Spark 4.2 on, while 4.1 pipeline files had to assign `spark = SparkSession.active()` themselves, and that form still works. Building your own session with `SparkSession.builder...getOrCreate()` is blocked, because it would mutate session configuration.
+The decorated functions are not called by you. Spark imports the file, collects the definitions, then calls each function when it plans the graph. The `spark` session is available inside pipeline files without being created: the framework injects it, and assigning `spark = SparkSession.active()` yourself still works. Building your own session with `SparkSession.builder...getOrCreate()` is blocked, because it would mutate session configuration.
 
 [[fig:sdpGraph]]
 

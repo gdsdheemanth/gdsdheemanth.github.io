@@ -419,7 +419,7 @@ A submitted job starts clean, has explicit arguments and a pinned environment, a
 | When does data cross to Python on the driver? | `collect`, `toPandas`, `createDataFrame(local data)` only |
 | When do Python workers run on executors? | Python UDF, pandas or Arrow UDF, `mapInPandas`, `applyInPandas`, RDD lambdas |
 | Plan operators | `BatchEvalPython` (pickle), `ArrowEvalPython` (Arrow); each splits whole-stage codegen |
-| Arrow settings | `spark.sql.execution.arrow.pyspark.enabled` `true`, `spark.sql.execution.pythonUDF.arrow.enabled` `true` (4.3), `maxRecordsPerBatch` 10000 |
+| Arrow settings | `spark.sql.execution.arrow.pyspark.enabled` `true`, `spark.sql.execution.pythonUDF.arrow.enabled` `true` (since 4.2), `maxRecordsPerBatch` 10000 |
 | Worker process model | `pyspark.daemon` forks `pyspark.worker`; `spark.python.worker.reuse` `true` |
 | Python memory | `spark.executor.pyspark.memory` (unset: comes out of overhead); overhead = max(384 MiB, 10%); 0.4 factor on Kubernetes for PySpark |
 | `spark.python.worker.memory` | 512m, RDD aggregation spill threshold, not a cap |

@@ -51,7 +51,7 @@ tungsten_codegen: { t: "From physical plan to running code", cap: "CollapseCodeg
     A("tgc1", "M556 68 L592 68") +
     B(594, 40, 150, 56, "st", ["Janino compile", "one class per stage"]) +
     A("tgc1", "M670 96 L670 150", "dash") +
-    T(680, 126, "too large or fails", "sm") +
+    T(680, 120, "too large", "sm") + T(680, 134, "or fails", "sm") +
     B(560, 152, 180, 56, "fill", ["Interpreted fallback", "for that subtree"]) +
     A("tgc1", "M668 96 L668 100", "dash") +
     B(20, 152, 330, 56, "box", ["Breaks a stage: Exchange, Window,", "Python eval, unsupported or very wide"]) +

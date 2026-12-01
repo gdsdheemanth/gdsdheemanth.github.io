@@ -98,9 +98,9 @@ arch_submit: { t: "From spark-submit to running executors", cap: "On YARN the Re
     B(150, 34, 130, 44, "pr", ["ResourceManager", "allocates"]) +
     B(306, 34, 150, 44, "sp", ["AM container", "runs the driver"]) +
     B(482, 34, 120, 44, "okf", ["NodeManager", "executor containers"]) +
-    A("ars1", "M124 56 L148 56") + T(136, 30, "1", "sm", "middle") +
-    A("ars1", "M280 56 L304 56") + T(292, 30, "2", "sm", "middle") +
-    A("ars1", "M456 50 L480 50", "dash") + T(468, 30, "3", "sm", "middle") +
+    A("ars1", "M124 56 L148 56") + T(136, 46, "1", "sm", "middle") +
+    A("ars1", "M280 56 L304 56") + T(292, 46, "2", "sm", "middle") +
+    A("ars1", "M456 50 L480 50", "dash") + T(468, 46, "3", "sm", "middle") +
     A("ars1", "M380 78 L380 100 L240 100 L240 80", "dash") +
     T(310, 116, "driver asks the RM for executors", "sm", "middle") +
     A("ars1", "M531 78 L531 134 L420 134 L420 80", "acc") +
@@ -110,9 +110,9 @@ arch_submit: { t: "From spark-submit to running executors", cap: "On YARN the Re
     B(150, 180, 130, 44, "pr", ["API server", "creates pods"]) +
     B(306, 180, 150, 44, "sp", ["Driver pod", "runs main()"]) +
     B(482, 180, 120, 44, "okf", ["Executor pods", "N pods"]) +
-    A("ars1", "M124 202 L148 202") + T(136, 176, "1", "sm", "middle") +
-    A("ars1", "M280 202 L304 202") + T(292, 176, "2", "sm", "middle") +
-    A("ars1", "M456 202 L480 202", "dash") + T(468, 176, "3", "sm", "middle") +
+    A("ars1", "M124 202 L148 202") + T(136, 192, "1", "sm", "middle") +
+    A("ars1", "M280 202 L304 202") + T(292, 192, "2", "sm", "middle") +
+    A("ars1", "M456 202 L480 202", "dash") + T(468, 192, "3", "sm", "middle") +
     A("ars1", "M380 224 L380 262 L215 262 L215 226", "dash") +
     T(298, 278, "driver requests executor pods via the API server", "sm", "middle") +
     A("ars1", "M542 226 L542 300 L400 300 L400 226", "acc") +

@@ -102,7 +102,11 @@ What "static" means matters in practice. The static DataFrame is part of the log
 
 > **Pitfall:** A stream-static join is not a point-in-time join. Each batch sees the dimension as it is when that batch is planned. If an order is reprocessed after a restart, it can pick up a newer dimension row than the first time. Where history matters, join on a slowly-changing-dimension table with validity ranges.
 
-**Stream-stream joins.** Both sides are streams, so an event on one side may meet its partner minutes later. Spark buffers rows from both sides in state and, for each new row, probes the other side's buffer. [[fig:streamJoin]] To let Spark ever forget a buffered row you must give it two things:
+**Stream-stream joins.** Both sides are streams, so an event on one side may meet its partner minutes later. Spark buffers rows from both sides in state and, for each new row, probes the other side's buffer.
+
+[[fig:streamJoin]]
+
+To let Spark ever forget a buffered row you must give it two things:
 
 1. a **watermark on both inputs**, and
 2. a **time-range condition** in the join, which says how far apart matching events can be.

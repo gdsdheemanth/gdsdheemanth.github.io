@@ -73,7 +73,7 @@ dist_ring: { t: "Modulo hashing versus consistent hashing", cap: "With hash(key)
   ) },
 
 dist_skew: { t: "Skew and salting", cap: "A hot key holding most of the rows to one reduce task, which sets the stage time. Salting appends a random suffix so the hot key splits across several tasks; a second small aggregation then merges the partial results. Broadcast joins avoid moving the large side at all.",
-  svg: S("dsk1", 300, "Hot key on one partition and the salted version",
+  svg: S("dsk1", 312, "Hot key on one partition and the salted version",
     T(20, 22, "Before: hash(key) puts the hot key on one task", "b") +
     B(20, 36, 170, 36, "sp", ["Task 0: other keys 12%"]) +
     B(20, 78, 170, 36, "ka", ["Task 1: key 'US' 58%"]) +
@@ -90,6 +90,6 @@ dist_skew: { t: "Skew and salting", cap: "A hot key holding most of the rows to 
     B(590, 212, 150, 40, "pr", ["Merge partials", "tiny, per key"]) +
     T(400, 228, "Salt count is a trade-off: more splits,", "sm") +
     T(400, 244, "more partial rows to merge.", "sm") +
-    T(20, 280, "Measured locally: repartition by a 40%-hot key gave 12000 / 58000 / 15000 / 15000 rows; salting with 8 buckets gave 20402 / 34919 / 24057 / 20622.", "sm")
+    T(20, 280, "Measured locally: repartition by a 40%-hot key gave 12000 / 58000 / 15000 / 15000 rows;", "sm") + T(20, 296, "salting with 8 buckets gave 20402 / 34919 / 24057 / 20622.", "sm")
   ) }
 });

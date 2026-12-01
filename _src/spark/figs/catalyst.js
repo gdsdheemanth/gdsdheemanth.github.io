@@ -91,7 +91,7 @@ catalyst_runtime: { t: "Runtime filters: partitions pruned, rows dropped before 
   ) },
 
 catalyst_stages: { t: "A grouped aggregate, read bottom up", cap: "One Exchange splits the plan into two stages. The partial aggregate runs inside stage 1 (marked *(1)); after the shuffle, AQE coalesces the small reduce partitions and the final aggregate runs in stage 2 (*(2)). The number inside parentheses is the whole-stage codegen id, not the Spark stage id.",
-  svg: S("cst1", 250, "Annotated physical plan with Exchange as stage boundary",
+  svg: S("cst1", 264, "Annotated physical plan with Exchange as stage boundary",
     T(20, 22, "Stage with *(1): map side", "b") +
     B(20, 36, 120, 52, "fill", ["Range / FileScan", "leaf"], false) +
     A("cst1", "M140 62 L160 62") +
@@ -107,6 +107,6 @@ catalyst_stages: { t: "A grouped aggregate, read bottom up", cap: "One Exchange 
     B(252, 156, 190, 52, "sp", ["HashAggregate", "sum(id)"]) +
     A("cst1", "M442 182 L472 182") +
     B(474, 156, 266, 52, "box", ["Result", "AdaptiveSparkPlan isFinalPlan=true"]) +
-    T(20, 236, "ReplaceHashWithSortAgg: when the child is already sorted on k (for example after a sort-merge join on k), HashAggregate becomes SortAggregate.", "sm")
+    T(20, 234, "ReplaceHashWithSortAgg: when the child is already sorted on k (for example after a sort-merge join on k),", "sm") + T(20, 250, "HashAggregate becomes SortAggregate.", "sm")
   ) }
 });

@@ -30,7 +30,7 @@ pipelines_fresh: { t: "Where the end-to-end latency goes", cap: "Freshness is th
     B(610, 30, 140, 56, "st", ["Serving", "cache or sync lag"]) +
     A("pl2", "M130 58 L158 58", "ln") + A("pl2", "M280 58 L308 58", "ln") + A("pl2", "M430 58 L458 58", "ln") + A("pl2", "M580 58 L608 58", "ln") +
     T(10, 120, "Signal:", "b") +
-    T(160, 120, "consumer lag", "sm") + T(310, 120, "batchDuration, triggerExecution", "sm") + T(460, 120, "snapshot timestamp", "sm") + T(610, 120, "sync job age", "sm") +
+    T(160, 120, "consumer lag", "sm") + T(310, 120, "batchDuration,", "sm") + T(310, 136, "triggerExecution", "sm") + T(460, 120, "snapshot timestamp", "sm") + T(610, 120, "sync job age", "sm") +
     T(10, 160, "Example budget for a 1 minute trigger: producer 0.1 s, Kafka 0.1 s, wait for trigger up to 60 s,", "sm") +
     T(10, 180, "run 20 s, commit 3 s, serving sync 10 s. Worst case about 93 s, typical about 63 s.", "sm") +
     T(10, 215, "Measured freshness = now() minus max(event_time) in the gold table, alerted against the budget.", "sm")

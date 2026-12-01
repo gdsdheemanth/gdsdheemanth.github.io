@@ -68,20 +68,22 @@ Brief: SPARK_BRIEF.md. Pilot: shuffle (done, Opus). Others: Sonnet agents, reduc
 64. [done] kver  (Release history: what every version introduced: Kafka release history)
 65. [done] testing  (Engineering practice: Testing PySpark code)
 66. [done] codeorg  (Engineering practice: Code organization, CI/CD and orchestration)
-67. mllib  (Engineering practice: MLlib and ML pipelines for data engineers)
-68. security  (Engineering practice: Security and governance)
-69. qspark  (Interview preparation: Spark conceptual question bank)
-70. qstream  (Interview preparation: Streaming and Kafka question bank)
-71. gotchas  (Interview preparation: Trick and gotcha questions)
-72. predict  (Interview preparation: Predict jobs, stages, tasks and plans)
-73. coding  (Interview preparation: PySpark and SQL coding drills)
-74. design  (Interview preparation: Data system design)
-75. modeling  (Interview preparation: Data modeling for data engineering interviews)
-76. product  (Interview preparation: Product sense and metrics)
-77. compare  (Interview preparation: Technology comparison questions)
-78. loops  (Interview preparation: Know the interview loop)
-79. stories  (Interview preparation: Experience stories and behavioural prep)
+67. [done] mllib  (Engineering practice: MLlib and ML pipelines for data engineers)
+68. [done] security  (Engineering practice: Security and governance)
+69. [done] qspark  (Interview preparation: Spark conceptual question bank)
+70. [done] qstream  (Interview preparation: Streaming and Kafka question bank)
+71. [done] gotchas  (Interview preparation: Trick and gotcha questions)
+72. [done] predict  (Interview preparation: Predict jobs, stages, tasks and plans)
+73. [done] coding  (Interview preparation: PySpark and SQL coding drills)
+74. [done] design  (Interview preparation: Data system design)
+75. [done] modeling  (Interview preparation: Data modeling for data engineering interviews)
+76. [done] product  (Interview preparation: Product sense and metrics)
+77. [done] compare  (Interview preparation: Technology comparison questions)
+78. [done] loops  (Interview preparation: Know the interview loop)
+79. [done] stories  (Interview preparation: Experience stories and behavioural prep)
 
 FINAL TASKS
 - Version-claim pass (also check Delta and Iceberg table properties in storageopt, and the Iceberg epoch-id skip and async progress tracking limits in ft, KIP-966 ELR and KIP-996 pre-vote release versions in krepl, KIP-1023 in kstorage, Iceberg epoch-id commit and write.spark.accept-any-schema in pipelines, Kafka 0.x-3.x release claims in kver, against their docs): check every "Spark 4.x added/introduced" and Kafka version claim against official release notes (connect: GetStatus/REST 4.2-4.3, Connect JDBC driver 4.1, RDD helpers 4.2; sched: pipelined shuffle, Real-Time Mode; types: TIME 4.1, geospatial 4.2, time_bucket 4.2, JSON_TABLE 4.3, variant_set 4.3; udf: transpilePyUDFs 4.3).
-- Render-check every new figure (some were edited after their last render: dist_hdfs, sched_dynalloc, catalyst, ui_shapes, oom, errorsmisc, incidents_slow, ssbasics, ktxn_epoch, v4, kver_path); also check every figure in dark mode (testing agent saw unreadable bold box titles in a dark render). Full decheck, linkcheck all, browser check, commit and push when the user asks.
+- Render-check every new figure (some were edited after their last render: dist_hdfs, sched_dynalloc, catalyst, ui_shapes, oom, errorsmisc, incidents_slow, ssbasics, ktxn_epoch, v4, kver_path, modeling, product_drop); also check every figure in dark mode (testing agent saw unreadable bold box titles in a dark render). Full decheck, linkcheck all, browser check, commit and push when the user asks.
+
+ALL DONE 2026-12-01: 79/79 sections rewritten (444 topics, ~538k words), decheck 0 problems, 990 links (0 bad, 22 blocked), 312 SVG figures pass bbox and dark-mode contrast checks, version claims checked against release notes.
