@@ -469,6 +469,14 @@ $('#resetBtn').addEventListener('click', function () {
   rerender(); compute(); toast('Inputs reset to defaults');
 });
 $('#shareBtn').addEventListener('click', function () { writeHash(true); copyText(location.href, null, 'Link copied'); });
+// A shared link opened in a tab that already shows this page only changes the hash: apply it.
+window.addEventListener('hashchange', function () {
+  var d = decodeState(location.hash.replace(/^#/, ''));
+  if (!d) return;
+  state = d.s; STEPS.forEach(function (st) { touched[st.k] = 1; });
+  syncPlatformButtons(); rerender(); compute();
+  if (d.tab === 'an' && $('#panel-an').hidden) { var b = [].find.call(document.querySelectorAll('button'), function (x) { return x.textContent.trim() === 'Analyze my config'; }); if (b) b.click(); }
+});
 var hashTimer;
 function writeHash(now) {
   clearTimeout(hashTimer);
