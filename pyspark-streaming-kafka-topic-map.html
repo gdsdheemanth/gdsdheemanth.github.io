@@ -419,6 +419,7 @@ footer.foot{ margin-top:56px; padding-top:18px; border-top:1px solid var(--rule)
 }
 @media (max-width:640px){
   .top{ gap:8px; padding:0 10px; }
+  .sizebtn{ display:none; }
   .brand .txt{ display:none; }
   .search kbd{ display:none; }
   .topprog{ display:none; }
@@ -442,6 +443,7 @@ footer.foot{ margin-top:56px; padding-top:18px; border-top:1px solid var(--rule)
   <a class="brand" href="#" aria-label="Home"><span class="logo">⚡</span><span class="txt">PySpark · Streaming · Kafka<small>Explained end to end</small></span></a>
   <label class="search"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="Search topics and explanations" aria-label="Search topics and explanations" autocomplete="off"><kbd>/</kbd></label>
   <a class="iconbtn" href="pyspark-kafka-practice.html#practice" title="SQL lab, flashcards, drills and mock interviews">Practice</a>
+  <a class="iconbtn sizebtn" href="spark-config-calculator.html" title="Size executors from your data and check a Spark config">Sizing</a>
   <button class="iconbtn" id="themeBtn" aria-label="Switch colour theme" title="Theme">◐</button>
   <div class="topprog" title="Overall progress"><span class="ring" id="ring"></span><span class="lbl" id="progLbl">0%</span></div>
 </header>
@@ -42459,7 +42461,7 @@ function renderHome(){
   var nles = SECS.length;
   var h = '<div class="col"><section class="hero"><p class="eyebrow">Complete PySpark and Kafka course · for data engineers</p><h1>PySpark, Streaming and Kafka, <em>explained end to end</em></h1><p>A complete course on Apache Spark and Apache Kafka for data engineering work and interviews: distributed processing fundamentals, the DataFrame API and Spark SQL, Spark internals from the scheduler and Catalyst to shuffle and memory, tuning and troubleshooting, Structured Streaming, Kafka from storage and replication to producers, consumers and transactions, Spark with Kafka, release history, engineering practice and a full interview preparation part. Every section opens in plain words, explains how it really works step by step with code and diagrams, gives the essentials of each area topic by topic, and lets you check yourself before moving on. Mark sections as read as you go; progress is saved in this browser.</p></section>';
   h += '<div class="stats"><div class="stat"><b>' + nles + '</b><span>sections · ' + Math.round(LESSON_WORDS / 1000) + 'k words</span></div><div class="stat"><b>' + TOTAL + '</b><span>topics, each fully explained</span></div><div class="stat"><b>' + nfig + '</b><span>diagrams</span></div><div class="stat"><b id="homePct">0%</b><span><span id="homeDone">0</span> sections read</span></div></div>';
-  h += '<div class="cta">' + (last ? '<a class="btn pri" href="#' + last.id + '">Continue: ' + esc(last.t) + ' →</a><a class="btn" href="#dist">Start from the beginning</a>' : '<a class="btn pri" href="#dist">Start with the foundations →</a><a class="btn" href="#plan">See the 12-week plan</a>') + '<a class="btn" href="pyspark-kafka-practice.html#practice">Practice lab and flashcards</a><a class="btn" href="index.html">Data engineering course</a>' + '</div>';
+  h += '<div class="cta">' + (last ? '<a class="btn pri" href="#' + last.id + '">Continue: ' + esc(last.t) + ' →</a><a class="btn" href="#dist">Start from the beginning</a>' : '<a class="btn pri" href="#dist">Start with the foundations →</a><a class="btn" href="#plan">See the 12-week plan</a>') + '<a class="btn" href="pyspark-kafka-practice.html#practice">Practice lab and flashcards</a><a class="btn" href="spark-config-calculator.html">Spark sizing calculator</a><a class="btn" href="index.html">Data engineering course</a>' + '</div>';
   h += '<div class="howto"><div><b>Read in order</b>Each section builds on the previous ones. Read "In plain words" first, skip "Go deeper" on a first pass, and answer "Check yourself" before moving on.</div><div><b>Search everything</b>Press <code>/</code> and type an error, config or concept: search covers titles and explanations.</div><div><b>Move quickly</b>Use the sidebar, or <code>[</code> and <code>]</code> for the previous and next section. Click any diagram to enlarge it.</div></div>';
   h += '<div class="parts">';
   PARTS.forEach(function(p, pi){
