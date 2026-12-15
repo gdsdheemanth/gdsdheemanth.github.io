@@ -611,6 +611,161 @@
  },
  {
   "part": [
+   "Build real agents",
+   "stream",
+   "Real models end to end, project blueprints across domains, and the AI engineer and forward deployed engineer roles."
+  ],
+  "id": "realmodels",
+  "t": "Building agents with real models",
+  "d": "The same agent built for real with the Claude API, LangChain and LangGraph, Google ADK and the Claude Agent SDK, with Gemini and local open-weight models as free options.",
+  "groups": [
+   {
+    "t": "Calling real models",
+    "topics": [
+     {
+      "t": "Choosing and calling a model: Claude, Gemini and local models",
+      "sub": "model tiers, keys and config files, Messages API vs OpenAI-compatible APIs, cost, rate limits, free options"
+     },
+     {
+      "t": "A tool-using agent with the Claude API",
+      "sub": "messages, tools, tool_use and tool_result, the loop, the tool runner, streaming, structured output, stop reasons, prompt caching"
+     },
+     {
+      "t": "The same agent in LangChain and LangGraph",
+      "sub": "chat models for Claude, Gemini and Ollama, bind_tools, create_agent, StateGraph with a checkpointer, human approval with interrupt"
+     },
+     {
+      "t": "The same agent in Google ADK and the Claude Agent SDK",
+      "sub": "ADK Agent, Runner and sessions with Gemini and with Claude through LiteLLM; Claude Agent SDK query, tools and permissions"
+     }
+    ]
+   },
+   {
+    "t": "From prototype to reliable agent",
+    "topics": [
+     {
+      "t": "Swapping models and running locally",
+      "sub": "a provider-agnostic helper, Ollama and vLLM, fallbacks and retries, keys in .env and settings in config files"
+     },
+     {
+      "t": "Testing agents that call real models",
+      "sub": "recorded responses, mock first then real, small eval sets, cost control, CI"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Build real agents",
+   "stream",
+   "Real models end to end, project blueprints across domains, and the AI engineer and forward deployed engineer roles."
+  ],
+  "id": "projects",
+  "t": "Agent project blueprints across domains",
+  "d": "Nine end-to-end agent projects beyond data engineering, each with an architecture diagram, a build plan, real-model code, evaluation and deployment notes.",
+  "groups": [
+   {
+    "t": "Assistants and knowledge",
+    "topics": [
+     {
+      "t": "Customer support agent with tools and human handoff",
+      "sub": "order and refund tools, policy grounding, escalation, guardrails"
+     },
+     {
+      "t": "Document question answering with RAG and citations",
+      "sub": "ingestion, chunking, hybrid search, reranking, cited answers, evaluation"
+     },
+     {
+      "t": "Research agent that searches, reads and writes a report",
+      "sub": "web search and fetch, planning, note taking, synthesis, source checking"
+     }
+    ]
+   },
+   {
+    "t": "Engineering and operations",
+    "topics": [
+     {
+      "t": "Coding agent that reads a repository and opens a pull request",
+      "sub": "file tools, tests as feedback, sandboxing, review"
+     },
+     {
+      "t": "SQL analyst agent over PostgreSQL and DuckDB",
+      "sub": "schema discovery, safe read-only SQL, charts, answer checking"
+     },
+     {
+      "t": "Incident triage agent for logs and metrics",
+      "sub": "alerts in, log and metric tools, runbooks, suggested fix, human approval"
+     }
+    ]
+   },
+   {
+    "t": "Automation and multi-agent",
+    "topics": [
+     {
+      "t": "Browser and computer-use automation agent",
+      "sub": "when to use it, screenshots and actions, reliability, safety"
+     },
+     {
+      "t": "Back-office workflow agent with human approval",
+      "sub": "email and document intake, extraction, system updates, approvals, audit"
+     },
+     {
+      "t": "Multi-agent content pipeline with a reviewer",
+      "sub": "planner, writer and reviewer roles, handoffs, quality gates"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Build real agents",
+   "stream",
+   "Real models end to end, project blueprints across domains, and the AI engineer and forward deployed engineer roles."
+  ],
+  "id": "roles",
+  "t": "Roles: AI engineer and forward deployed engineer",
+  "d": "What AI engineers and forward deployed engineers do, the skills behind them, how customer agent projects run from discovery to production, and how to build a portfolio.",
+  "groups": [
+   {
+    "t": "The roles",
+    "topics": [
+     {
+      "t": "What an AI engineer does",
+      "sub": "building LLM features and agents, evals, data, deployment, how it differs from ML engineering"
+     },
+     {
+      "t": "What a forward deployed engineer does",
+      "sub": "embedded with customers, discovery, prototypes, integration, production rollout"
+     },
+     {
+      "t": "Skills map and learning path",
+      "sub": "core skills by level, how this course maps to them, a 12-week plan"
+     }
+    ]
+   },
+   {
+    "t": "Delivering agent projects",
+    "topics": [
+     {
+      "t": "Discovery and scoping an agent project",
+      "sub": "finding the right problem, success metrics, data and access, risks"
+     },
+     {
+      "t": "From prototype to production at a customer",
+      "sub": "pilot design, evals with real users, security review, rollout, handover"
+     },
+     {
+      "t": "Portfolio, interviews and case studies",
+      "sub": "portfolio projects, take-home and onsite rounds, three worked case studies"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
    "Interview preparation",
    "prep",
    "Getting ready for a data engineering + agentic AI interview."
