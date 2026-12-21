@@ -151,7 +151,7 @@ You do not need to train models to build agents, but five ideas from the inside 
 
 **Next-token prediction.** At its core the model is a function: given the tokens so far, it outputs a score (a **logit**) for every token in the vocabulary. A softmax turns the scores into probabilities. One token is picked, appended, and the whole thing runs again. A 500-token answer is 500 forward passes. Three consequences follow:
 
-- Output is produced left to right, and **earlier tokens cannot be revised**. If the model commits to a wrong first step, the rest is built on it. This is one reason "think before you answer" helps (see the topic "Reasoning models and extended thinking" below).
+- Output is produced left to right, and **earlier tokens cannot be revised**. If the model commits to a wrong first step, the rest is built on it. This is one reason "think before you answer" helps (see the topic "Reasoning models and adaptive thinking" below).
 - **Output tokens are slower and more expensive than input tokens**, because input is processed in parallel but output is produced one token at a time. Providers price output several times higher than input.
 - The model is trained on text, so it continues text in the style of what it has seen. Clear, structured input produces clear, structured output.
 
@@ -587,7 +587,7 @@ The next section, [Tool use and function calling](#tools), goes deep on tool des
 
 **Prompting current models.** Older guidance (shouting in capitals, "you MUST", threats, long lists of prohibitions) was written for weaker models and now often backfires: current models over-apply heavy emphasis and become rigid or overcautious. Prefer calm, specific instructions with reasons. Similarly, many tricks for older models, such as prefilling the start of the assistant's answer to force a format, are no longer supported on some current models; use structured outputs instead.
 
-**Chain of thought.** Asking a model to reason step by step before answering improves accuracy on multi-step problems (Wei et al., 2022). With reasoning models this happens natively in a separate thinking phase, so explicit "think step by step" instructions matter less; what matters is giving the model the information and the success criteria. See "Reasoning models and extended thinking".
+**Chain of thought.** Asking a model to reason step by step before answering improves accuracy on multi-step problems (Wei et al., 2022). With reasoning models this happens natively in a separate thinking phase, so explicit "think step by step" instructions matter less; what matters is giving the model the information and the success criteria. See "Reasoning models and adaptive thinking".
 
 **Prompt optimisation tools.** Frameworks such as DSPy treat prompts as parameters to optimise against an evaluation metric, and provider consoles offer prompt generators and improvers. They work best once you have an evaluation set, which is the real asset: a prompt without tests is a guess.
 
@@ -1023,13 +1023,13 @@ Output is generated in order, so the model writes its justification first and th
 - Docs: [Instructor](https://python.useinstructor.com/) · a popular validate-and-retry library for structured extraction
 :::
 
-### Reasoning models and extended thinking
+### Reasoning models and adaptive thinking
 
 ::: plain
 Some questions you can answer on the spot; others need scrap paper. Reasoning models get a scrap-paper phase: before writing the answer, the model writes out its working (its "thinking"), which you usually do not show the user. For hard, multi-step problems this produces much better answers. But scrap paper is not free: every line of working costs time and money, so you give the model more of it for hard problems and less for easy ones.
 :::
 
-A **reasoning model** is a model trained (with reinforcement learning on problems that have checkable answers, such as maths, code and tool tasks) to produce a long internal chain of reasoning before its final answer. The reasoning is generated as tokens like any other output, but returned separately: as `thinking` blocks on Claude, in a separate reasoning field on open-weight models such as Qwen3 or DeepSeek-R1 served by vLLM or Ollama, and as reasoning items (usually summarised or hidden) on OpenAI. Providers call this **extended thinking** or simply **thinking**.
+A **reasoning model** is a model trained (with reinforcement learning on problems that have checkable answers, such as maths, code and tool tasks) to produce a long internal chain of reasoning before its final answer. The reasoning is generated as tokens like any other output, but returned separately: as `thinking` blocks on Claude, in a separate reasoning field on open-weight models such as Qwen3 or DeepSeek-R1 served by vLLM or Ollama, and as reasoning items (usually summarised or hidden) on OpenAI. Providers call this **thinking** or **reasoning**. On Claude the current feature is **adaptive thinking**; "extended thinking" is the older manual mode (`thinking={"type": "enabled", "budget_tokens": ...}`), deprecated on Opus 4.6 and Sonnet 4.6 and not accepted on later models.
 
 Why it works follows from the previous topics. The model generates left to right and cannot revise earlier tokens. Thinking gives it room to try an approach, notice a problem and switch, *before* committing to the answer. Spending more computation at answer time, called **test-time compute**, turns out to be a strong lever: on hard problems, a model that thinks longer often beats a larger model that does not.
 
@@ -1037,9 +1037,11 @@ Why it works follows from the previous topics. The model generates left to right
 
 | Provider | Control | Notes |
 |---|---|---|
-| Claude (current models) | `thinking={"type": "adaptive"}` plus `output_config={"effort": "low" ... "max"}` | The model decides how much to think per request; effort sets how much it is willing to spend. Older models used a fixed `budget_tokens` instead |
+| Claude (current models) | `thinking={"type": "adaptive"}` plus `output_config={"effort": ...}` (`low`, `medium`, `high`, `xhigh` or `max`) | The model decides how much to think per request; effort sets how much it is willing to spend. Older models used a fixed `budget_tokens` instead |
 | Open-weight (vLLM, Ollama) | vLLM: start the server with `--reasoning-parser`; Ollama: `think=True` per request | The reasoning comes back in its own field instead of mixed into the answer; some models let you turn thinking off per request |
 | OpenAI | `reasoning={"effort": ...}` | Reasoning tokens are billed but hidden; summaries are optional |
+
+**Effort defaults differ per model.** Per the effort docs, Opus 5.5 and Haiku 5.5 default to `medium`; Sonnet 5.5 and Fable 5.2 default to `high`. A request that omits `effort` therefore runs one level lower on Opus 5.5 than on Opus 5, so set it explicitly in cost sweeps. Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2 also accept a per-message effort change that keeps the prompt cache. On Sonnet 5.5, `thinking={"type": "between_tools"}` skips up-front thinking (it works at `low`, `medium` and `high`; `xhigh` and `max` return a 400 error). Adaptive thinking cannot be turned off on Opus 5.5 or Fable 5.2.
 
 On Claude:
 
@@ -1129,7 +1131,7 @@ Heavy thinking nearly triples the cost of this run. Whether that is worth it dep
 
 **Thinking and caching.** Changing thinking settings mid-conversation can invalidate cached prefixes on some providers, and thinking blocks are part of the history you resend. Decide thinking settings per run, not per turn, unless the provider documents a per-turn control.
 
-> **Interview:** "When would you use a reasoning model or turn on extended thinking in an agent?" For steps with several dependent decisions where an early mistake is costly: planning, root-cause analysis, SQL generation over a complex schema, choosing among many tools. Not for classification, simple extraction or formatting, where it adds cost and latency for no gain. I tune the effort level per step against an evaluation set, keep in mind that thinking tokens are billed as output tokens and multiply by the number of agent steps, and I pass thinking blocks back unchanged in tool loops.
+> **Interview:** "When would you use a reasoning model or turn on thinking in an agent?" For steps with several dependent decisions where an early mistake is costly: planning, root-cause analysis, SQL generation over a complex schema, choosing among many tools. Not for classification, simple extraction or formatting, where it adds cost and latency for no gain. I tune the effort level per step against an evaluation set, keep in mind that thinking tokens are billed as output tokens and multiply by the number of agent steps, and I pass thinking blocks back unchanged in tool loops.
 
 > **Interview:** "What is test-time compute?" Spending more computation when answering, rather than when training: longer reasoning, several sampled answers with a vote, or search over candidate solutions. Accuracy on hard problems rises with it, which is what reasoning models exploit.
 :::
@@ -1146,7 +1148,7 @@ Any two of: classification or routing, simple extraction into a schema, summaris
 :::
 
 ::: resources
-- Docs: [Building with extended thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking) · thinking blocks, interleaved thinking and tool use
+- Docs: [Thinking](https://platform.claude.com/docs/en/build-with-claude/thinking) · adaptive thinking, thinking blocks, interleaved thinking and tool use (the older manual mode is on the [extended thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking) page)
 - Docs: [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) · trading thoroughness for tokens on current Claude models
 - Docs: [Reasoning outputs in vLLM](https://docs.vllm.ai/en/latest/features/reasoning_outputs.html) · reasoning parsers for open-weight models
 - Docs: [Thinking in Ollama](https://docs.ollama.com/capabilities/thinking) · the `think` option and the separate thinking field

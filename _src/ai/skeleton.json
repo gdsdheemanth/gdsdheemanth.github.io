@@ -42,7 +42,7 @@
       "sub": "schema-constrained output, Pydantic models, validation and repair"
      },
      {
-      "t": "Reasoning models and extended thinking",
+      "t": "Reasoning models and adaptive thinking",
       "sub": "thinking budgets, interleaved thinking, when reasoning helps and what it costs"
      },
      {
@@ -604,6 +604,93 @@
      {
       "t": "Responsible AI and compliance for agents",
       "sub": "safety, privacy, EU AI Act basics, documentation"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Claude and the model ecosystem",
+   "stream",
+   "Claude first, then every other model and provider an agent builder meets."
+  ],
+  "id": "claudeplatform",
+  "t": "The Claude platform for agent builders",
+  "d": "The Claude API and its agent features with real code, then Managed Agents, the Agent SDK and Claude Code.",
+  "groups": [
+   {
+    "t": "The Messages API in depth",
+    "topics": [
+     {
+      "t": "Models, ids and the model lifecycle",
+      "sub": "Fable, Opus, Sonnet, Haiku tiers, pinned ids, context and output limits, pricing, deprecations and retirement dates, the Models API capabilities object, choosing a tier"
+     },
+     {
+      "t": "Messages, blocks and stop reasons",
+      "sub": "content block types, stop_reason values including tool_use and refusal, streaming events, token counting, errors, the anthropic-version header, SDK retries"
+     },
+     {
+      "t": "Thinking, effort and task budgets",
+      "sub": "adaptive thinking, thinking display, between_tools, effort levels and per-model defaults, per-message effort, fast mode, task budgets, cost of thinking"
+     },
+     {
+      "t": "Prompt caching in practice",
+      "sub": "cache_control breakpoints, TTLs, prefix rules, tool and thinking interactions, reading usage fields, cache-aware rate limits, a measured before and after"
+     },
+     {
+      "t": "Batch, Files and the usage and cost APIs",
+      "sub": "Message Batches, 50% discount, batch limits, Files API upload and reuse, usage and cost reporting, workspaces and spend limits, ramp limits and 429 handling"
+     }
+    ]
+   },
+   {
+    "t": "Tools and features Claude brings",
+    "topics": [
+     {
+      "t": "Client tools and the tool runner",
+      "sub": "tool definitions, strict tool use, tool_choice, parallel calls, input examples, the SDK tool runner, async tools and the wait tool"
+     },
+     {
+      "t": "Server tools: search, fetch and code execution",
+      "sub": "web search and web fetch versions and filters, code execution container and files, citations and search results, pricing of server tools, which models accept which"
+     },
+     {
+      "t": "Scaling tool use: tool search and programmatic tool calling",
+      "sub": "defer_loading, regex and BM25 search, allowed_callers, calling tools from code, token savings, cache interaction"
+     },
+     {
+      "t": "Anthropic-schema client tools",
+      "sub": "memory, bash, text editor, computer use and browser use toolsets, what you must implement, safety limits, the advisor tool for executor and advisor pairs"
+     },
+     {
+      "t": "Structured outputs, context editing and compaction",
+      "sub": "JSON schema outputs, tool result clearing, thinking block clearing, server-side compaction, the memory tool together with them"
+     },
+     {
+      "t": "The MCP connector and Agent Skills",
+      "sub": "mcp_toolset and its beta header, remote servers from the Messages API, Agent Skills format and loading, when to use skills, MCP or tools"
+     }
+    ]
+   },
+   {
+    "t": "Managed Agents, the Agent SDK and Claude Code",
+    "topics": [
+     {
+      "t": "Claude Managed Agents",
+      "sub": "agents, environments, sessions and events, built-in tools, cloud and self-hosted sandboxes, scheduled deployments, rate limits, beta header, data retention limits, when to choose it over your own loop"
+     },
+     {
+      "t": "The Claude Agent SDK",
+      "sub": "query and client APIs, tools and in-process MCP servers, permissions, hooks, subagents, sessions, cost and token tracking"
+     },
+     {
+      "t": "Claude Code as an agent platform",
+      "sub": "settings and permissions, hooks, subagents, slash commands and skills, plugins and marketplaces, MCP servers, headless mode, CI use, the Agent SDK relation"
+     },
+     {
+      "t": "Claude on Bedrock, Google Cloud, Microsoft Foundry and AWS",
+      "sub": "which platform serves which models and features, model id differences, beta feature gaps, Managed Agents on each, picking a platform and compliance"
      }
     ]
    }

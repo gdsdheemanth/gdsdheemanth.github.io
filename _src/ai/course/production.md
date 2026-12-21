@@ -19,7 +19,7 @@ A production agent is a distributed system with an unreliable, manipulable compo
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and the standard library, with scripted mock models in a simplified provider message shape, so you see the real control flow without an API key. Library snippets were checked in separate virtual environments: temporalio 1.37.0, guardrails-ai 0.10.2, presidio-analyzer and presidio-anonymizer 2.2.366 on Python 3.14, and nemoguardrails 0.17.0 on Python 3.12 (its LangChain 0.3 dependency does not import on 3.14). The Anthropic and OpenAI snippets match anthropic 2.13.0 and openai 3.58.0.
+> **Tip:** From-scratch examples run with plain `python3` and the standard library, with scripted mock models in a simplified provider message shape, so you see the real control flow without an API key. Library snippets were checked in separate virtual environments: temporalio 1.37.0, guardrails-ai 0.10.2, presidio-analyzer and presidio-anonymizer 2.2.366 on Python 3.14, and nemoguardrails 0.17.0 on Python 3.12 (its LangChain 0.3 dependency does not import on 3.14). The Anthropic and OpenAI snippets match anthropic 2.13.0 and openai 3.58.0. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
 ## Reliability
 
@@ -775,7 +775,8 @@ No. Llama Guard classifies harmful content; it does not know who may see which d
 :::
 
 ::: resources
-- Docs: [Guardrails AI documentation](https://docs.guardrailsai.com/) · guards, validators, the hub and on-fail actions
+- Repo: [Guardrails AI on GitHub](https://github.com/guardrails-ai/guardrails) · guards, validators and on-fail actions, with the README and docs links
+- Docs: [Guardrails Hub](https://hub.guardrailsai.com/) · the catalogue of ready-made validators
 - Repo: [NVIDIA NeMo Guardrails](https://github.com/NVIDIA/NeMo-Guardrails) · rails, Colang and configuration examples
 - Paper: [Llama Guard: LLM-based input-output safeguard for human-AI conversations](https://arxiv.org/abs/2312.06674) · the original Llama Guard paper
 - Docs: [Llama Guard 4 model card](https://huggingface.co/meta-llama/Llama-Guard-4-12B) · categories, prompt format and usage

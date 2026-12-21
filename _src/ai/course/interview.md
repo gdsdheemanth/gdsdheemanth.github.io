@@ -1014,7 +1014,7 @@ Errors compound: if each step is right 95% of the time, twenty steps are all rig
 ?? How do structured outputs work, and are they guaranteed?
 You give a JSON schema and the provider or server constrains decoding so that only tokens forming valid JSON for that schema can be generated (vLLM does this with structured output backends). The structure is then guaranteed, but the content is not: values can still be wrong, so validate meaning in code.
 
-?? When would you use a reasoning model or extended thinking?
+?? When would you use a reasoning model or adaptive thinking?
 For hard multi-step planning, tricky SQL or code, and decisions where a few extra seconds and tokens buy accuracy. Not for simple routing, extraction or chat, where it adds latency and cost. In agents, a common split is a reasoning model for planning and a fast model for routine steps.
 
 #### Tools and MCP

@@ -1063,7 +1063,7 @@ AIMessage The source file was empty (0 bytes); ask for a re-delivery.
 
 **Variants.** ReWOO (Xu et al., 2023) plans all tool calls up front with placeholders for results, runs them, then answers, using fewer tokens than ReAct; it is a plan-and-execute pattern. LATS (Language Agent Tree Search) explores several ReAct branches with search, at much higher cost. Reflexion adds memory of failed attempts (see the reflection topic).
 
-**ReAct and thinking.** With extended thinking and interleaved thinking (thinking between tool calls), current models do ReAct natively. You no longer prompt "Thought:"; you pass the thinking blocks back unchanged and let the model reason between calls.
+**ReAct and thinking.** With adaptive thinking and interleaved thinking (thinking between tool calls), current models do ReAct natively. You no longer prompt "Thought:"; you pass the thinking blocks back unchanged and let the model reason between calls.
 
 > **Interview:** "Explain ReAct." A pattern where the model alternates reasoning, actions (tool calls) and observations (tool results) in a loop until it answers. Reasoning decides the next action and tracks progress; actions fetch real information, which reduces hallucination. The original paper parsed "Thought / Action / Observation" text; today the same loop runs on native tool calling, with `tool_use` and `tool_result` blocks and thinking blocks. Its weaknesses are step-by-step myopia, cost that grows with history, repeated actions and injection through observations, so it needs a step limit, budgets, loop detection and permissions.
 

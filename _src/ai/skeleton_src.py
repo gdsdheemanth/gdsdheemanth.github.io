@@ -9,7 +9,7 @@ sec(P1,"foundations","Agentic AI foundations","What an AI agent is, how large la
    "Prompting for agents | clear instructions, examples, XML tags and structure, prompting for tool use, prompt versioning"]),
  ("The agent loop",["The agent loop: observe, think, act | the core loop in code, stop conditions, max steps, state",
    "Structured outputs and JSON schemas | schema-constrained output, Pydantic models, validation and repair",
-   "Reasoning models and extended thinking | thinking budgets, interleaved thinking, when reasoning helps and what it costs",
+   "Reasoning models and adaptive thinking | thinking budgets, interleaved thinking, when reasoning helps and what it costs",
    "Workflows vs agents: when not to build an agent | deterministic workflows first, cost of autonomy, decision checklist"])])
 sec(P1,"tools","Tool use and function calling","How models call tools, how to design tools agents can use well, and how to keep tool use safe.",[
  ("Function calling",["How function calling works | tool schemas, tool_use and tool_result blocks, the request-response cycle across providers",

@@ -20,7 +20,7 @@ One rule runs through the whole section: **a protocol moves capability across a 
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and a scripted mock model. The MCP server examples were built and run with the official SDK (`mcp` 2.3.0, which speaks protocol revision 2026-07-28) against SQLite, both in-process and over stdio. Framework snippets were checked against the installed versions named next to them.
+> **Tip:** From-scratch examples run with plain `python3` and a scripted mock model. The MCP server examples were built and run with the official SDK (`mcp` 2.3.0, which speaks protocol revision 2026-07-28) against SQLite, both in-process and over stdio. Framework snippets were checked against the installed versions named next to them. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
 ## Model Context Protocol
 

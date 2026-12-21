@@ -21,7 +21,7 @@ If you run data platforms, you know these trade-offs already. A supervisor is an
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and a scripted **mock model** in the Messages API shape, as in earlier sections, so you see the real control flow without an API key. Framework examples were checked offline against the installed packages: `langgraph` 1.2.24 and `langchain` 1.5.2 graphs were built and run with a fake chat model, while `openai-agents` 0.26.0, `google-adk` 2.15.0 and `claude-agent-sdk` 0.2.188 objects were constructed but not run, since running them calls a model. The model behind any example can be a hosted API such as Claude or an open-weight model you serve yourself with vLLM or Ollama; no example depends on a cloud data service.
+> **Tip:** From-scratch examples run with plain `python3` and a scripted **mock model** in the Messages API shape, as in earlier sections, so you see the real control flow without an API key. Framework examples were checked offline against the installed packages: `langgraph` 1.2.24 and `langchain` 1.5.2 graphs were built and run with a fake chat model, while `openai-agents` 0.26.0, `google-adk` 2.15.0 and `claude-agent-sdk` 0.2.188 objects were constructed but not run, since running them calls a model. The model behind any example can be a hosted API such as Claude or an open-weight model you serve yourself with vLLM or Ollama; no example depends on a cloud data service. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
 ## Architectures
 

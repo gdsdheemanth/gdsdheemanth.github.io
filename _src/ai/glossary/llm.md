@@ -22,11 +22,11 @@ Training a smaller "student" model to imitate the outputs of a larger "teacher" 
 
 Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0)
 
-### Extended thinking
+### Adaptive thinking
 
 A mode in which the model writes hidden or summarised reasoning before its answer, billed as output tokens. On current Claude models it is adaptive: the model decides how much to think, within an effort setting you choose.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Fine-tuning
 
@@ -62,7 +62,7 @@ Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundati
 
 Reasoning that happens between tool calls, not only at the start of a turn: the model looks at a tool result, thinks, then picks the next action. The client must pass thinking blocks back unchanged so the model keeps its reasoning.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Knowledge cutoff
 
@@ -140,7 +140,7 @@ Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundati
 
 A model trained to produce a chain of reasoning before answering, which improves multi-step tasks such as planning, maths and debugging at the cost of more output tokens and latency.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Reinforcement learning from human feedback (RLHF)
 
@@ -170,7 +170,7 @@ Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundati
 
 Controls on how much a model may reason before answering. Older Claude models took a fixed `budget_tokens`; current ones use adaptive thinking with an effort level from low to max. More effort helps hard steps and costs tokens and time.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Token
 
