@@ -532,3 +532,16 @@ Each 2.1 row was re-checked against the official page before editing. Rows 1 to 
 - `course/memory.md`: context editing default trigger (100,000) and keep (3), `clear_thinking_20251015` listed first when combined, `clear_tool_inputs` default, `compaction_control` deprecation.
 - Version pins: sentence "Checked with these versions; newer releases exist, so read the changelog before upgrading." added to the tip in `realmodels.md`, `memory.md`, `multiagent.md`, `projects.md`, `mcp.md`, `production.md`. Numbers unchanged.
 - Not changed: 2.3 items (not verified), compaction status, Bedrock/Vertex ids in `platforms.md`. `production.md` has an existing dead link (`https://docs.guardrailsai.com/`, 404) not touched in this pass.
+
+## Progress log (updated 2026-12-21)
+
+Done and pushed (commit 973ef34): P1 fixes (section 2.1); new section `claudeplatform` (15 topics, 21 figures, checked 2026-12-21).
+Done, built locally, not yet pushed: group "Evaluation tools and benchmarks" in `eval` (5 topics, 5 figures; promptfoo, DeepEval, Ragas, Inspect, Braintrust, Weave, Langfuse, Phoenix, LangSmith, benchmarks, Anthropic eval guidance); 10 glossary terms. Suite code lives in `/Users/dheemanth/Desktop/code/agentic_ai/evalsuite`.
+
+Still to do, in this order (each: skeleton entry, section text written one group at a time, figures rendered in light and dark, decheck 0, linkcheck once, then a bounding-box figure check in the browser):
+1. P1: convert the 10 mock-model examples in section 3.1 to real Claude code (keep logic, add free-model path).
+2. P2: `models` (N2), `agentbuilders` (N3), `codingagents` (N4), memory additions (A2: vector stores and rerankers).
+3. P3: `multimodal` (N5), `tuning` (N6), protocols (A3), guardrail services (A4).
+4. Final pass: home page text, glossary terms for every new tool, version-claim spot check, link check, push.
+
+Reminders for whoever continues: copy identifiers from the official docs (no guessing); tip "Checked against the official documentation on <date>" in each topic; Claude-first code with a free-model path (Gemini free tier or Ollama via the router in `#realmodels`); never print keys; the user is on the Pro plan, so write one group at a time and check usage between pieces.

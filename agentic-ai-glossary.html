@@ -479,11 +479,11 @@ Training a smaller "student" model to imitate the outputs of a larger "teacher" 
 
 Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0)
 
-### Extended thinking
+### Adaptive thinking
 
 A mode in which the model writes hidden or summarised reasoning before its answer, billed as output tokens. On current Claude models it is adaptive: the model decides how much to think, within an effort setting you choose.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Fine-tuning
 
@@ -519,7 +519,7 @@ Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundati
 
 Reasoning that happens between tool calls, not only at the start of a turn: the model looks at a tool result, thinks, then picks the next action. The client must pass thinking blocks back unchanged so the model keeps its reasoning.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Knowledge cutoff
 
@@ -597,7 +597,7 @@ Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundati
 
 A model trained to produce a chain of reasoning before answering, which improves multi-step tasks such as planning, maths and debugging at the cost of more output tokens and latency.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Reinforcement learning from human feedback (RLHF)
 
@@ -627,7 +627,7 @@ Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundati
 
 Controls on how much a model may reason before answering. Older Claude models took a fixed `budget_tokens`; current ones use adaptive thinking with an effort level from low to max. More effort helps hard steps and costs tokens and time.
 
-Learn more: [Reasoning models and extended thinking](agentic-ai-guide.html#foundations:1.2)
+Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
 ### Token
 
@@ -2055,6 +2055,12 @@ How to tell whether an agent works and keeps working: evaluation datasets and gr
 
 ## A to Z
 
+### AgentBench
+
+A benchmark that tests one model as an agent in several environments such as an operating system shell, a database, a knowledge graph and web shopping. The newer FC version uses function calling and runs in Docker.
+
+Learn more: [More agent benchmarks: GAIA, BFCL, AgentBench, WebArena, tau-bench in practice](agentic-ai-guide.html#eval:2.3)
+
 ### Annotation queue
 
 A list of sampled production traces waiting for a person to label them. Labels feed judge calibration and new evaluation cases.
@@ -2085,6 +2091,18 @@ A text-to-SQL benchmark over large, dirty databases where questions need outside
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 
+### Braintrust
+
+A commercial platform for evaluations, experiments, datasets, tracing and online scoring. In Python an evaluation is an `Eval(...)` call with data, a task and scorers, run with the `bt eval` command.
+
+Learn more: [Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith](agentic-ai-guide.html#eval:2.2)
+
+### Capability eval and regression eval
+
+A capability eval asks what an agent can do and starts with a low pass rate, giving room to improve. A regression eval asks whether it still handles old tasks and should sit near 100 percent. Reliable capability tasks graduate into the regression suite.
+
+Learn more: [Anthropic's agent-eval guidance](agentic-ai-guide.html#eval:2.4)
+
 ### Cohen's kappa
 
 A measure of agreement between two raters that corrects for chance. Used to check how well an LLM judge agrees with expert labels.
@@ -2096,6 +2114,12 @@ Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 Benchmark tasks or answers leaking into a model's training data, which inflates its score. Prefer fresh, private or held-out tests.
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### DeepEval
+
+An open-source Python evaluation library (Apache-2.0) that works like pytest. You build an `LLMTestCase`, apply metrics such as `GEval` or `ToolCorrectnessMetric`, and run `deepeval test run`.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
 
 ### Eval (evaluation)
 
@@ -2133,6 +2157,12 @@ A curated set of cases with expert-approved answers that the system must get rig
 
 Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
 
+### Inspect (inspect-ai)
+
+An open-source evaluation framework from the UK AI Security Institute (MIT). A `Task` combines a dataset, a solver that drives the model and scorers. It writes a log for each run and has a viewer, `inspect view`.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
 ### Jaeger and Grafana Tempo
 
 Open-source tracing backends that store and display spans from an OpenTelemetry Collector. Tempo can store traces on MinIO or other object storage.
@@ -2169,6 +2199,12 @@ Being able to see what a system did and why, from its traces, logs and metrics. 
 
 Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
 
+### OpenAI Evals
+
+OpenAI's evaluation product. Its hosted API and dashboard shut down on 30 November 2026, and OpenAI's guide recommends promptfoo as the migration target. The open-source `openai/evals` repository remains online.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
 ### OpenTelemetry (OTel)
 
 The open standard and toolkit for traces, metrics and logs. Agents emit spans to an OTel Collector, which can redact data and forward it to Jaeger, Tempo, Langfuse or Phoenix.
@@ -2186,6 +2222,18 @@ Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 pass@k is the chance that at least one of k attempts succeeds; pass^k (from tau-bench) is the chance that all k succeed. pass@1 measures typical success, pass^k measures consistency.
 
 Learn more: [Why agent evaluation is hard](agentic-ai-guide.html#eval:0.0)
+
+### promptfoo
+
+An open-source command line tool and library (MIT) that runs evaluations from a YAML config with prompts, providers, tests and assertions. A provider can be a model or your own Python or JavaScript code.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
+### Ragas
+
+An open-source Python library (Apache-2.0) of evaluation metrics, first for retrieval-augmented generation and now also for agents, for example `ToolCallAccuracy`. It has no runner of its own.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
 
 ### Rubric
 
@@ -2228,6 +2276,18 @@ Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 Grading the path an agent took, not only its final answer: which tools it chose, with what arguments, in what order, whether it made forbidden calls, and how many steps it used.
 
 Learn more: [Trajectory and tool-call evaluation](agentic-ai-guide.html#eval:0.3)
+
+### Trial
+
+One attempt at a task. Because agent outputs vary, a task is run in several trials, and results are reported as pass@k and pass^k.
+
+Learn more: [Anthropic's agent-eval guidance](agentic-ai-guide.html#eval:2.4)
+
+### W&B Weave
+
+The tracing and evaluation toolkit of Weights & Biases. A `weave.Evaluation` combines a dataset and scorers and runs a `weave.Model`. Its documentation now lives on the CoreWeave site.
+
+Learn more: [Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith](agentic-ai-guide.html#eval:2.2)
 
 ### WebArena and OSWorld
 
@@ -2668,7 +2728,7 @@ function S(id, h, label, body){ return '<svg class="dg" viewBox="0 0 760 ' + h +
 
 /* figs2: Part I (the language) diagrams, original drawings */
 
-var PARTS = [{"n": "Glossary", "k": "kafka", "i": "Every agentic AI term, explained in plain words.", "s": [{"id": "llm", "t": "Models and LLM basics", "lv": ["Glossary"], "d": "Tokens, context windows, sampling, model types and the vocabulary of language models.", "f": [], "g": [["A to Z", [["Attention", ""], ["Context window", ""], ["Distillation", ""], ["Extended thinking", ""], ["Fine-tuning", ""], ["Foundation model", ""], ["Greedy decoding", ""], ["Hallucination", ""], ["Instruction tuning", ""], ["Interleaved thinking", ""], ["Knowledge cutoff", ""], ["Large language model (LLM)", ""], ["Logits", ""], ["Low-rank adaptation (LoRA)", ""], ["Max tokens", ""], ["Mixture of experts (MoE)", ""], ["Model card", ""], ["Multimodal model", ""], ["Next-token prediction", ""], ["Open-weight model", ""], ["Parameters", ""], ["Pretraining", ""], ["Reasoning model", ""], ["Reinforcement learning from human feedback (RLHF)", ""], ["Small language model (SLM)", ""], ["Stop reason", ""], ["Temperature", ""], ["Thinking budget and effort", ""], ["Token", ""], ["Tokenizer", ""], ["Top-p (nucleus sampling)", ""], ["Transformer", ""]], [], []]], "r": []}, {"id": "prompting", "t": "Prompting and model outputs", "lv": ["Glossary"], "d": "Prompts, instructions, examples, reasoning and structured output.", "f": [], "g": [["A to Z", [["Chain-of-thought (CoT)", ""], ["Constrained decoding", ""], ["Few-shot prompting", ""], ["In-context learning", ""], ["JSON mode", ""], ["JSON Schema", ""], ["Messages and roles", ""], ["Prefill", ""], ["Prompt", ""], ["Prompt engineering", ""], ["Prompt template", ""], ["Prompt versioning", ""], ["Pydantic model", ""], ["Refusal", ""], ["Repair loop", ""], ["Role prompting", ""], ["Stop sequence", ""], ["Structured output", ""], ["System prompt", ""], ["Tree of Thoughts (ToT)", ""], ["XML tags", ""], ["Zero-shot prompting", ""]], [], []]], "r": []}, {"id": "tools", "t": "Tools and function calling", "lv": ["Glossary"], "d": "How models call tools, and the kinds of tools agents use.", "f": [], "g": [["A to Z", [["Agent-computer interface (ACI)", ""], ["Browser agent", ""], ["Chat Completions API", ""], ["Citations", ""], ["Code execution tool", ""], ["Computer use", ""], ["Function calling", ""], ["gVisor", ""], ["Idempotent tool", ""], ["is_error", ""], ["MicroVM", ""], ["Parallel tool calls", ""], ["Programmatic tool calling", ""], ["Responses API", ""], ["Sandbox", ""], ["Server tool", ""], ["Strict mode", ""], ["Tool", ""], ["Tool definition", ""], ["Tool result", ""], ["Tool search", ""], ["tool_choice", ""], ["Toolformer", ""], ["tool_use block", ""], ["Web search and fetch tools", ""]], [], []]], "r": []}, {"id": "protocols", "t": "Protocols and interoperability", "lv": ["Glossary"], "d": "MCP, A2A and the other standards that connect agents, tools and data.", "f": [], "g": [["A to Z", [["A2A artifact", ""], ["A2A task", ""], ["Agent Card", ""], ["Agent Communication Protocol (ACP)", ""], ["Agent Skills", ""], ["Agent2Agent protocol (A2A)", ""], ["AGENTS.md", ""], ["AG-UI", ""], ["Capability negotiation", ""], ["Client ID Metadata Document", ""], ["Elicitation", ""], ["JSON-RPC 2.0", ""], ["MCP Apps", ""], ["MCP client", ""], ["MCP host", ""], ["MCP Inspector", ""], ["MCP prompt", ""], ["MCP Registry", ""], ["MCP resource", ""], ["MCP server", ""], ["MCP tool", ""], ["MCPServer (FastMCP)", ""], ["Model Context Protocol (MCP)", ""], ["Multi round-trip request", ""], ["OAuth 2.1", ""], ["OpenAPI tools", ""], ["Proof Key for Code Exchange (PKCE)", ""], ["Protected Resource Metadata", ""], ["Roots", ""], ["Sampling", ""], ["stdio transport", ""], ["Streamable HTTP", ""], ["Token passthrough", ""], ["Tool annotations", ""]], [], []]], "r": []}, {"id": "patterns", "t": "Agent patterns and architectures", "lv": ["Glossary"], "d": "The design patterns and loop structures agents are built from.", "f": [], "g": [["A to Z", [["Agent", ""], ["Agent loop", ""], ["Agentic system", ""], ["Approval fatigue", ""], ["Augmented LLM", ""], ["Autonomy spectrum", ""], ["Evaluator-optimizer", ""], ["Gate", ""], ["Human-in-the-loop (HITL)", ""], ["Interrupt", ""], ["Loop detection", ""], ["Model cascade", ""], ["Orchestrator-workers", ""], ["Parallelization", ""], ["Plan-and-execute", ""], ["Prompt chaining", ""], ["ReAct", ""], ["Reflection", ""], ["Reflexion", ""], ["Replanning", ""], ["Routing", ""], ["Sectioning", ""], ["Self-consistency", ""], ["Stop condition", ""], ["Voting", ""], ["Workflow", ""]], [], []]], "r": []}, {"id": "memory", "t": "Context, memory and retrieval", "lv": ["Glossary"], "d": "Context engineering, memory types, RAG, embeddings and vector search.", "f": [], "g": [["A to Z", [["Agentic RAG", ""], ["Approximate nearest neighbour (ANN) search", ""], ["BM25", ""], ["Checkpoint", ""], ["Chunking", ""], ["ColBERT", ""], ["Compaction", ""], ["Context engineering", ""], ["Context rot", ""], ["Contextual retrieval", ""], ["Corrective RAG (CRAG)", ""], ["Cosine similarity", ""], ["Cross-encoder reranker", ""], ["Embedding", ""], ["Episodic memory", ""], ["Forgetting", ""], ["GraphRAG", ""], ["Grounding", ""], ["Hierarchical navigable small world (HNSW)", ""], ["Hybrid search", ""], ["Hypothetical document embeddings (HyDE)", ""], ["Inverted file index (IVF)", ""], ["Knowledge graph", ""], ["Long-term memory", ""], ["Lost in the middle", ""], ["Mem0", ""], ["Memory consolidation", ""], ["Memory tool", ""], ["pgvector", ""], ["Procedural memory", ""], ["Prompt caching", ""], ["Recall@k", ""], ["Reciprocal rank fusion (RRF)", ""], ["Retrieval-augmented generation (RAG)", ""], ["Self-RAG", ""], ["Semantic memory", ""], ["Short-term memory", ""], ["Thread", ""], ["Tool result clearing", ""], ["Vector database", ""]], [], []]], "r": []}, {"id": "multiagent", "t": "Multi-agent systems", "lv": ["Glossary"], "d": "Terms for systems of several cooperating agents.", "f": [], "g": [["A to Z", [["Agent as a tool", ""], ["Blackboard architecture", ""], ["Context isolation", ""], ["Correlation id", ""], ["Dead letter queue", ""], ["Effort scaling", ""], ["Error compounding", ""], ["Group chat", ""], ["Handoff", ""], ["Hierarchical agents", ""], ["Message passing", ""], ["Multi-agent debate", ""], ["Multi-agent system", ""], ["Multi-Agent System Failure Taxonomy (MAST)", ""], ["Separation of duties", ""], ["Shared state", ""], ["Subagent", ""], ["Supervisor", ""], ["Swarm", ""], ["Sycophancy and conformity", ""]], [], []]], "r": []}, {"id": "frameworks", "t": "Frameworks, SDKs and platforms", "lv": ["Glossary"], "d": "Agent frameworks, SDKs and managed platforms, including Google Cloud.", "f": [], "g": [["A to Z", [["Agent framework", ""], ["Agent harness", ""], ["Agent Platform Memory Bank", ""], ["Agent Platform Sessions", ""], ["Agent Runtime", ""], ["Agent Search", ""], ["AutoGen", ""], ["Checkpointer", ""], ["Claude Agent SDK", ""], ["Claude Code", ""], ["CrewAI", ""], ["DSPy", ""], ["Gemini Enterprise Agent Platform", ""], ["Google Agent Development Kit (ADK)", ""], ["Google Kubernetes Engine (GKE)", ""], ["Hooks", ""], ["LangChain", ""], ["LangGraph", ""], ["LiteLlm (ADK)", ""], ["LlamaIndex", ""], ["Microsoft Agent Framework", ""], ["Middleware", ""], ["OpenAI Agents SDK", ""], ["Permission mode", ""], ["PydanticAI", ""], ["Reducer", ""], ["Runner", ""], ["Semantic Kernel", ""], ["Send (LangGraph)", ""], ["StateGraph", ""], ["Time travel", ""]], [], []]], "r": []}, {"id": "data", "t": "Agents and data", "lv": ["Glossary"], "d": "Text-to-SQL, data agents, semantic layers and data pipelines for AI.", "f": [], "g": [["A to Z", [["Auto-remediation", ""], ["Change data capture (CDC)", ""], ["Column masking", ""], ["Data agent", ""], ["Data analyst agent", ""], ["Data catalog", ""], ["Data contract", ""], ["Data profiling", ""], ["Database MCP server", ""], ["Debezium", ""], ["Document parsing", ""], ["EXPLAIN check", ""], ["MCP Toolbox for Databases", ""], ["MetricFlow", ""], ["OpenLineage", ""], ["Personally identifiable information (PII)", ""], ["Read-only role", ""], ["Re-embedding", ""], ["Row-level security (RLS)", ""], ["Schema linking", ""], ["Semantic layer", ""], ["SQL validation", ""], ["sqlglot", ""], ["statement_timeout", ""], ["Text-to-SQL", ""], ["Verified queries", ""]], [], []]], "r": []}, {"id": "eval", "t": "Evaluation and observability", "lv": ["Glossary"], "d": "Benchmarks, evals, judges, tracing and monitoring.", "f": [], "g": [["A to Z", [["Annotation queue", ""], ["Arize Phoenix", ""], ["Benchmark", ""], ["Berkeley Function Calling Leaderboard (BFCL)", ""], ["BIRD", ""], ["Cohen's kappa", ""], ["Contamination", ""], ["Eval (evaluation)", ""], ["Evaluation dataset", ""], ["Execution accuracy", ""], ["GAIA", ""], ["GenAI semantic conventions", ""], ["Golden set", ""], ["Jaeger and Grafana Tempo", ""], ["Langfuse", ""], ["LangSmith", ""], ["LLM-as-a-judge", ""], ["McNemar's test", ""], ["Observability", ""], ["OpenTelemetry (OTel)", ""], ["Pairwise comparison", ""], ["pass@k and pass^k", ""], ["Rubric", ""], ["Span", ""], ["Spider and Spider 2.0", ""], ["SWE-bench", ""], ["Tau-bench", ""], ["Terminal-Bench", ""], ["Trajectory evaluation", ""], ["WebArena and OSWorld", ""]], [], []]], "r": []}, {"id": "safety", "t": "Safety, security and governance", "lv": ["Glossary"], "d": "Prompt injection, guardrails, permissions, alignment and regulation.", "f": [], "g": [["A to Z", [["AI literacy", ""], ["Alignment", ""], ["Allowlist", ""], ["Approval gate", ""], ["Audit log", ""], ["CaMeL", ""], ["Confused deputy", ""], ["Data exfiltration", ""], ["Direct prompt injection", ""], ["Dual LLM pattern", ""], ["Egress control", ""], ["EU AI Act", ""], ["Excessive agency", ""], ["General-purpose AI (GPAI) model", ""], ["Guardrails", ""], ["High-risk AI system", ""], ["Indirect prompt injection", ""], ["Jailbreak", ""], ["Least privilege", ""], ["Lethal trifecta", ""], ["Llama Guard", ""], ["Memory poisoning", ""], ["Model Armor", ""], ["NeMo Guardrails", ""], ["On-behalf-of access", ""], ["OWASP Top 10 for LLM Applications", ""], ["Presidio", ""], ["Prompt injection", ""], ["Provider and deployer", ""], ["Red teaming", ""], ["Rug pull", ""], ["Token exchange (RFC 8693)", ""], ["Tool poisoning", ""], ["Workload identity", ""]], [], []]], "r": []}, {"id": "ops", "t": "Production, cost and operations", "lv": ["Glossary"], "d": "Serving, latency, caching, cost, reliability and deployment.", "f": [], "g": [["A to Z", [["Air-gapped deployment", ""], ["Batch API", ""], ["Circuit breaker", ""], ["Continuous batching", ""], ["Cost per successful task", ""], ["Durable execution", ""], ["Exponential backoff with jitter", ""], ["Fallback", ""], ["GGUF", ""], ["Idempotency key", ""], ["Inference", ""], ["KV cache", ""], ["LiteLLM", ""], ["llama.cpp", ""], ["LLM gateway", ""], ["Ollama", ""], ["OpenAI-compatible endpoint", ""], ["PagedAttention", ""], ["Prefill and decode", ""], ["Prefix caching", ""], ["Quantisation", ""], ["Rate limit", ""], ["Retry budget", ""], ["SGLang", ""], ["Speculative decoding", ""], ["Step limit", ""], ["Streaming", ""], ["Temporal", ""], ["Tensor parallelism", ""], ["Text Generation Inference (TGI)", ""], ["Time to first token (TTFT)", ""], ["Token budget", ""], ["vLLM", ""]], [], []]], "r": []}]}];
+var PARTS = [{"n": "Glossary", "k": "kafka", "i": "Every agentic AI term, explained in plain words.", "s": [{"id": "llm", "t": "Models and LLM basics", "lv": ["Glossary"], "d": "Tokens, context windows, sampling, model types and the vocabulary of language models.", "f": [], "g": [["A to Z", [["Attention", ""], ["Context window", ""], ["Distillation", ""], ["Adaptive thinking", ""], ["Fine-tuning", ""], ["Foundation model", ""], ["Greedy decoding", ""], ["Hallucination", ""], ["Instruction tuning", ""], ["Interleaved thinking", ""], ["Knowledge cutoff", ""], ["Large language model (LLM)", ""], ["Logits", ""], ["Low-rank adaptation (LoRA)", ""], ["Max tokens", ""], ["Mixture of experts (MoE)", ""], ["Model card", ""], ["Multimodal model", ""], ["Next-token prediction", ""], ["Open-weight model", ""], ["Parameters", ""], ["Pretraining", ""], ["Reasoning model", ""], ["Reinforcement learning from human feedback (RLHF)", ""], ["Small language model (SLM)", ""], ["Stop reason", ""], ["Temperature", ""], ["Thinking budget and effort", ""], ["Token", ""], ["Tokenizer", ""], ["Top-p (nucleus sampling)", ""], ["Transformer", ""]], [], []]], "r": []}, {"id": "prompting", "t": "Prompting and model outputs", "lv": ["Glossary"], "d": "Prompts, instructions, examples, reasoning and structured output.", "f": [], "g": [["A to Z", [["Chain-of-thought (CoT)", ""], ["Constrained decoding", ""], ["Few-shot prompting", ""], ["In-context learning", ""], ["JSON mode", ""], ["JSON Schema", ""], ["Messages and roles", ""], ["Prefill", ""], ["Prompt", ""], ["Prompt engineering", ""], ["Prompt template", ""], ["Prompt versioning", ""], ["Pydantic model", ""], ["Refusal", ""], ["Repair loop", ""], ["Role prompting", ""], ["Stop sequence", ""], ["Structured output", ""], ["System prompt", ""], ["Tree of Thoughts (ToT)", ""], ["XML tags", ""], ["Zero-shot prompting", ""]], [], []]], "r": []}, {"id": "tools", "t": "Tools and function calling", "lv": ["Glossary"], "d": "How models call tools, and the kinds of tools agents use.", "f": [], "g": [["A to Z", [["Agent-computer interface (ACI)", ""], ["Browser agent", ""], ["Chat Completions API", ""], ["Citations", ""], ["Code execution tool", ""], ["Computer use", ""], ["Function calling", ""], ["gVisor", ""], ["Idempotent tool", ""], ["is_error", ""], ["MicroVM", ""], ["Parallel tool calls", ""], ["Programmatic tool calling", ""], ["Responses API", ""], ["Sandbox", ""], ["Server tool", ""], ["Strict mode", ""], ["Tool", ""], ["Tool definition", ""], ["Tool result", ""], ["Tool search", ""], ["tool_choice", ""], ["Toolformer", ""], ["tool_use block", ""], ["Web search and fetch tools", ""]], [], []]], "r": []}, {"id": "protocols", "t": "Protocols and interoperability", "lv": ["Glossary"], "d": "MCP, A2A and the other standards that connect agents, tools and data.", "f": [], "g": [["A to Z", [["A2A artifact", ""], ["A2A task", ""], ["Agent Card", ""], ["Agent Communication Protocol (ACP)", ""], ["Agent Skills", ""], ["Agent2Agent protocol (A2A)", ""], ["AGENTS.md", ""], ["AG-UI", ""], ["Capability negotiation", ""], ["Client ID Metadata Document", ""], ["Elicitation", ""], ["JSON-RPC 2.0", ""], ["MCP Apps", ""], ["MCP client", ""], ["MCP host", ""], ["MCP Inspector", ""], ["MCP prompt", ""], ["MCP Registry", ""], ["MCP resource", ""], ["MCP server", ""], ["MCP tool", ""], ["MCPServer (FastMCP)", ""], ["Model Context Protocol (MCP)", ""], ["Multi round-trip request", ""], ["OAuth 2.1", ""], ["OpenAPI tools", ""], ["Proof Key for Code Exchange (PKCE)", ""], ["Protected Resource Metadata", ""], ["Roots", ""], ["Sampling", ""], ["stdio transport", ""], ["Streamable HTTP", ""], ["Token passthrough", ""], ["Tool annotations", ""]], [], []]], "r": []}, {"id": "patterns", "t": "Agent patterns and architectures", "lv": ["Glossary"], "d": "The design patterns and loop structures agents are built from.", "f": [], "g": [["A to Z", [["Agent", ""], ["Agent loop", ""], ["Agentic system", ""], ["Approval fatigue", ""], ["Augmented LLM", ""], ["Autonomy spectrum", ""], ["Evaluator-optimizer", ""], ["Gate", ""], ["Human-in-the-loop (HITL)", ""], ["Interrupt", ""], ["Loop detection", ""], ["Model cascade", ""], ["Orchestrator-workers", ""], ["Parallelization", ""], ["Plan-and-execute", ""], ["Prompt chaining", ""], ["ReAct", ""], ["Reflection", ""], ["Reflexion", ""], ["Replanning", ""], ["Routing", ""], ["Sectioning", ""], ["Self-consistency", ""], ["Stop condition", ""], ["Voting", ""], ["Workflow", ""]], [], []]], "r": []}, {"id": "memory", "t": "Context, memory and retrieval", "lv": ["Glossary"], "d": "Context engineering, memory types, RAG, embeddings and vector search.", "f": [], "g": [["A to Z", [["Agentic RAG", ""], ["Approximate nearest neighbour (ANN) search", ""], ["BM25", ""], ["Checkpoint", ""], ["Chunking", ""], ["ColBERT", ""], ["Compaction", ""], ["Context engineering", ""], ["Context rot", ""], ["Contextual retrieval", ""], ["Corrective RAG (CRAG)", ""], ["Cosine similarity", ""], ["Cross-encoder reranker", ""], ["Embedding", ""], ["Episodic memory", ""], ["Forgetting", ""], ["GraphRAG", ""], ["Grounding", ""], ["Hierarchical navigable small world (HNSW)", ""], ["Hybrid search", ""], ["Hypothetical document embeddings (HyDE)", ""], ["Inverted file index (IVF)", ""], ["Knowledge graph", ""], ["Long-term memory", ""], ["Lost in the middle", ""], ["Mem0", ""], ["Memory consolidation", ""], ["Memory tool", ""], ["pgvector", ""], ["Procedural memory", ""], ["Prompt caching", ""], ["Recall@k", ""], ["Reciprocal rank fusion (RRF)", ""], ["Retrieval-augmented generation (RAG)", ""], ["Self-RAG", ""], ["Semantic memory", ""], ["Short-term memory", ""], ["Thread", ""], ["Tool result clearing", ""], ["Vector database", ""]], [], []]], "r": []}, {"id": "multiagent", "t": "Multi-agent systems", "lv": ["Glossary"], "d": "Terms for systems of several cooperating agents.", "f": [], "g": [["A to Z", [["Agent as a tool", ""], ["Blackboard architecture", ""], ["Context isolation", ""], ["Correlation id", ""], ["Dead letter queue", ""], ["Effort scaling", ""], ["Error compounding", ""], ["Group chat", ""], ["Handoff", ""], ["Hierarchical agents", ""], ["Message passing", ""], ["Multi-agent debate", ""], ["Multi-agent system", ""], ["Multi-Agent System Failure Taxonomy (MAST)", ""], ["Separation of duties", ""], ["Shared state", ""], ["Subagent", ""], ["Supervisor", ""], ["Swarm", ""], ["Sycophancy and conformity", ""]], [], []]], "r": []}, {"id": "frameworks", "t": "Frameworks, SDKs and platforms", "lv": ["Glossary"], "d": "Agent frameworks, SDKs and managed platforms, including Google Cloud.", "f": [], "g": [["A to Z", [["Agent framework", ""], ["Agent harness", ""], ["Agent Platform Memory Bank", ""], ["Agent Platform Sessions", ""], ["Agent Runtime", ""], ["Agent Search", ""], ["AutoGen", ""], ["Checkpointer", ""], ["Claude Agent SDK", ""], ["Claude Code", ""], ["CrewAI", ""], ["DSPy", ""], ["Gemini Enterprise Agent Platform", ""], ["Google Agent Development Kit (ADK)", ""], ["Google Kubernetes Engine (GKE)", ""], ["Hooks", ""], ["LangChain", ""], ["LangGraph", ""], ["LiteLlm (ADK)", ""], ["LlamaIndex", ""], ["Microsoft Agent Framework", ""], ["Middleware", ""], ["OpenAI Agents SDK", ""], ["Permission mode", ""], ["PydanticAI", ""], ["Reducer", ""], ["Runner", ""], ["Semantic Kernel", ""], ["Send (LangGraph)", ""], ["StateGraph", ""], ["Time travel", ""]], [], []]], "r": []}, {"id": "data", "t": "Agents and data", "lv": ["Glossary"], "d": "Text-to-SQL, data agents, semantic layers and data pipelines for AI.", "f": [], "g": [["A to Z", [["Auto-remediation", ""], ["Change data capture (CDC)", ""], ["Column masking", ""], ["Data agent", ""], ["Data analyst agent", ""], ["Data catalog", ""], ["Data contract", ""], ["Data profiling", ""], ["Database MCP server", ""], ["Debezium", ""], ["Document parsing", ""], ["EXPLAIN check", ""], ["MCP Toolbox for Databases", ""], ["MetricFlow", ""], ["OpenLineage", ""], ["Personally identifiable information (PII)", ""], ["Read-only role", ""], ["Re-embedding", ""], ["Row-level security (RLS)", ""], ["Schema linking", ""], ["Semantic layer", ""], ["SQL validation", ""], ["sqlglot", ""], ["statement_timeout", ""], ["Text-to-SQL", ""], ["Verified queries", ""]], [], []]], "r": []}, {"id": "eval", "t": "Evaluation and observability", "lv": ["Glossary"], "d": "Benchmarks, evals, judges, tracing and monitoring.", "f": [], "g": [["A to Z", [["AgentBench", ""], ["Annotation queue", ""], ["Arize Phoenix", ""], ["Benchmark", ""], ["Berkeley Function Calling Leaderboard (BFCL)", ""], ["BIRD", ""], ["Braintrust", ""], ["Capability eval and regression eval", ""], ["Cohen's kappa", ""], ["Contamination", ""], ["DeepEval", ""], ["Eval (evaluation)", ""], ["Evaluation dataset", ""], ["Execution accuracy", ""], ["GAIA", ""], ["GenAI semantic conventions", ""], ["Golden set", ""], ["Inspect (inspect-ai)", ""], ["Jaeger and Grafana Tempo", ""], ["Langfuse", ""], ["LangSmith", ""], ["LLM-as-a-judge", ""], ["McNemar's test", ""], ["Observability", ""], ["OpenAI Evals", ""], ["OpenTelemetry (OTel)", ""], ["Pairwise comparison", ""], ["pass@k and pass^k", ""], ["promptfoo", ""], ["Ragas", ""], ["Rubric", ""], ["Span", ""], ["Spider and Spider 2.0", ""], ["SWE-bench", ""], ["Tau-bench", ""], ["Terminal-Bench", ""], ["Trajectory evaluation", ""], ["Trial", ""], ["W&B Weave", ""], ["WebArena and OSWorld", ""]], [], []]], "r": []}, {"id": "safety", "t": "Safety, security and governance", "lv": ["Glossary"], "d": "Prompt injection, guardrails, permissions, alignment and regulation.", "f": [], "g": [["A to Z", [["AI literacy", ""], ["Alignment", ""], ["Allowlist", ""], ["Approval gate", ""], ["Audit log", ""], ["CaMeL", ""], ["Confused deputy", ""], ["Data exfiltration", ""], ["Direct prompt injection", ""], ["Dual LLM pattern", ""], ["Egress control", ""], ["EU AI Act", ""], ["Excessive agency", ""], ["General-purpose AI (GPAI) model", ""], ["Guardrails", ""], ["High-risk AI system", ""], ["Indirect prompt injection", ""], ["Jailbreak", ""], ["Least privilege", ""], ["Lethal trifecta", ""], ["Llama Guard", ""], ["Memory poisoning", ""], ["Model Armor", ""], ["NeMo Guardrails", ""], ["On-behalf-of access", ""], ["OWASP Top 10 for LLM Applications", ""], ["Presidio", ""], ["Prompt injection", ""], ["Provider and deployer", ""], ["Red teaming", ""], ["Rug pull", ""], ["Token exchange (RFC 8693)", ""], ["Tool poisoning", ""], ["Workload identity", ""]], [], []]], "r": []}, {"id": "ops", "t": "Production, cost and operations", "lv": ["Glossary"], "d": "Serving, latency, caching, cost, reliability and deployment.", "f": [], "g": [["A to Z", [["Air-gapped deployment", ""], ["Batch API", ""], ["Circuit breaker", ""], ["Continuous batching", ""], ["Cost per successful task", ""], ["Durable execution", ""], ["Exponential backoff with jitter", ""], ["Fallback", ""], ["GGUF", ""], ["Idempotency key", ""], ["Inference", ""], ["KV cache", ""], ["LiteLLM", ""], ["llama.cpp", ""], ["LLM gateway", ""], ["Ollama", ""], ["OpenAI-compatible endpoint", ""], ["PagedAttention", ""], ["Prefill and decode", ""], ["Prefix caching", ""], ["Quantisation", ""], ["Rate limit", ""], ["Retry budget", ""], ["SGLang", ""], ["Speculative decoding", ""], ["Step limit", ""], ["Streaming", ""], ["Temporal", ""], ["Tensor parallelism", ""], ["Text Generation Inference (TGI)", ""], ["Time to first token (TTFT)", ""], ["Token budget", ""], ["vLLM", ""]], [], []]], "r": []}]}];
 (function(){
 "use strict";
 var KEY = "agentic-ai-glossary-v1";

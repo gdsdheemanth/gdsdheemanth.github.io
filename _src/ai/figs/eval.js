@@ -66,6 +66,54 @@ eval_stack:{ t:"An on-premises observability stack for agents", cap:"Agent servi
   A("ev4", "M365 120 L390 120 L390 45 L414 45") + A("ev4", "M365 135 L414 135") + A("ev4", "M365 170 L390 170 L390 225 L414 225") +
   A("ev4", "M570 50 L604 50") + A("ev4", "M570 115 L604 115") +
   A("ev4", "M570 214 L604 214") + A("ev4", "M610 238 L576 238", "acc dash") +
-  T(380, 284, "One instrumentation, several backends; content goes only to the access-controlled LLM store", "sm", "middle")) }
+  T(380, 284, "One instrumentation, several backends; content goes only to the access-controlled LLM store", "sm", "middle")) },
+
+eval_suite_frameworks:{ t:"One suite, four frameworks", cap:"The same 20 cases and the same agent function feed promptfoo, DeepEval, Ragas and Inspect. Each framework applies its own graders to the answer and the tool calls, and all four report the same three failures: c07, c15 and c17.", svg:S("ev11", 250, "A box for cases.jsonl leads to run_agent, which leads to four framework boxes (promptfoo, DeepEval, Ragas, Inspect), which all lead to one result box: 17 of 20 passed.",
+  B(20, 95, 110, 56, "pr", ["cases.jsonl", "20 cases"]) +
+  B(160, 95, 130, 56, "box", ["run_agent", "answer + tool calls"]) +
+  B(345, 14, 150, 46, "ka", ["promptfoo", "YAML + provider"]) +
+  B(345, 72, 150, 46, "ka", ["DeepEval", "pytest metrics"]) +
+  B(345, 130, 150, 46, "ka", ["Ragas", "message metrics"]) +
+  B(345, 188, 150, 46, "ka", ["Inspect", "task + scorers"]) +
+  B(570, 85, 170, 76, "okf", ["Same result", "17 of 20 pass", "c07, c15, c17 fail"]) +
+  A("ev11", "M130 123 L154 123") +
+  A("ev11", "M290 123 L318 123 L318 37 L339 37") + A("ev11", "M318 95 L339 95") + A("ev11", "M318 153 L339 153") + A("ev11", "M318 123 L318 211 L339 211") +
+  A("ev11", "M495 37 L532 37 L532 110 L564 110") + A("ev11", "M495 95 L520 95 L520 120 L564 120") + A("ev11", "M495 153 L520 153 L520 130 L564 130") + A("ev11", "M495 211 L532 211 L532 140 L564 140")) },
+
+eval_exit_codes:{ t:"What each framework does when cases fail", cap:"In these runs promptfoo exited with 100 and deepeval test run with 1, so a CI job fails by itself. Inspect exited with 0 even though cases failed, and Ragas has no runner. For those two, and as a rule, a gate step reads the scores and fails below a threshold.", svg:S("ev12", 250, "Four boxes for promptfoo, DeepEval, Ragas and Inspect with their exit behaviour on failures. All lead to a pass-rate gate step that reads the results and exits non-zero below a threshold.",
+  B(20, 20, 160, 36, "ka", ["promptfoo"]) + B(205, 20, 160, 36, "ka", ["DeepEval"]) + B(390, 20, 160, 36, "ka", ["Ragas"]) + B(575, 20, 165, 36, "ka", ["Inspect"]) +
+  B(20, 82, 160, 50, "okf", ["exit 100", "fails the job"]) + B(205, 82, 160, 50, "okf", ["exit 1", "fails the job"]) +
+  B(390, 82, 160, 50, "st", ["no runner", "your script exits"]) + B(575, 82, 165, 50, "st", ["exit 0", "even with failures"]) +
+  A("ev12", "M100 56 L100 80") + A("ev12", "M285 56 L285 80") + A("ev12", "M470 56 L470 80") + A("ev12", "M657 56 L657 80") +
+  B(20, 178, 720, 50, "sp", ["Pass-rate gate in CI", "read results.json, the log or your scores, compare per tag with main, exit non-zero below the threshold"]) +
+  A("ev12", "M470 132 L470 176") + A("ev12", "M657 132 L657 176") + A("ev12", "M100 132 L100 176", "ln dash") + A("ev12", "M285 132 L285 176", "ln dash")) },
+
+eval_platform_layers:{ t:"Framework and platform do different jobs", cap:"A framework runs and scores the suite in CI. A platform keeps what comes out: experiment history, datasets, traces linked to scores and online evaluation of sampled production traffic. Reviewers read failures there, and confirmed failures go back into the dataset.", svg:S("ev13", 270, "A framework run in CI sends results to a platform that holds experiment history, datasets, traces with scores and online evals. Production traffic sends traces into the platform. Reviewers read from it and add failures to datasets.",
+  B(20, 40, 150, 56, "ka", ["Framework run", "in CI, per commit"]) +
+  B(20, 175, 150, 56, "okf", ["Production", "sampled traces"]) +
+  B(225, 14, 515, 232, "fill", [""]) + T(240, 38, "Platform", "b") +
+  B(250, 55, 215, 56, "box", ["Experiment history", "compare with baseline"]) +
+  B(500, 55, 215, 56, "pr", ["Datasets", "versioned cases"]) +
+  B(250, 130, 215, 56, "sp", ["Traces + scores", "open a failing case"]) +
+  B(500, 130, 215, 56, "st", ["Online evals", "judge a sample"]) +
+  T(482, 222, "Reviewers read failures; confirmed ones become new cases", "sm", "middle") +
+  A("ev13", "M170 68 L219 68") + A("ev13", "M170 203 L219 203")) },
+
+eval_read_leaderboard:{ t:"Reading a leaderboard row", cap:"A score belongs to the whole system and to one version of the benchmark. Check the system, the mode, the version and date, who ran it and the noise before you trust a row, use it to shortlist models, and decide on your own cases.", svg:S("ev14", 235, "A leaderboard row is checked on five points: system, mode, version and date, who ran it, and noise. The result shortlists candidates, and the decision is made on your own suite.",
+  B(300, 8, 160, 40, "box", ["Leaderboard row"]) +
+  B(20, 82, 136, 52, "sp", ["System", "model + scaffold"]) + B(166, 82, 136, 52, "sp", ["Mode", "FC or prompt"]) + B(312, 82, 136, 52, "sp", ["Version", "tasks and date"]) +
+  B(458, 82, 136, 52, "sp", ["Who ran it", "vendor or team"]) + B(604, 82, 136, 52, "sp", ["Noise", "interval, trials"]) +
+  A("ev14", "M300 38 L88 38 L88 80") + A("ev14", "M340 48 L234 48 L234 80") + A("ev14", "M380 48 L380 80") + A("ev14", "M420 48 L526 48 L526 80") + A("ev14", "M460 38 L672 38 L672 80") +
+  B(110, 178, 230, 46, "pr", ["Shortlist candidates"]) + B(420, 178, 230, 46, "okf", ["Decide on your own cases"]) +
+  A("ev14", "M380 134 L380 156 L225 156 L225 176") + A("ev14", "M340 201 L414 201")) },
+
+eval_trial_triage:{ t:"From trials to suites", cap:"Each case runs several times. A case that never passes is inspected first, because the task or the grader may be broken. A case that always passes joins the regression suite. A case in between stays in the capability suite. Report pass@k and pass^k together.", svg:S("ev15", 235, "Twenty cases run five trials each. Cases with zero passes go to inspection, cases with all passes go to the regression suite, and cases in between stay in the capability suite. All three feed a report with pass at k and pass hat k.",
+  B(20, 82, 150, 56, "pr", ["20 cases", "5 trials each"]) +
+  B(280, 14, 240, 50, "st", ["0 of 5 passes", "inspect task and grader"]) +
+  B(280, 92, 240, 50, "okf", ["5 of 5 passes", "regression suite"]) +
+  B(280, 170, 240, 50, "ka", ["1 to 4 of 5", "capability suite"]) +
+  B(590, 82, 150, 56, "box", ["Report", "pass@5 and pass^5"]) +
+  A("ev15", "M170 110 L225 110 L225 39 L274 39") + A("ev15", "M225 110 L225 117 L274 117") + A("ev15", "M225 110 L225 195 L274 195") +
+  A("ev15", "M520 39 L555 39 L555 100 L584 100") + A("ev15", "M520 117 L584 117") + A("ev15", "M520 195 L555 195 L555 130 L584 130")) }
 
 });

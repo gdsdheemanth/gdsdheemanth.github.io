@@ -95,7 +95,12 @@ sec(P6,"eval","Evaluation and observability","How to measure whether an agent wo
    "Trajectory and tool-call evaluation | step-level metrics, tool selection accuracy, efficiency",
    "Agent benchmarks | SWE-bench, tau-bench, GAIA, WebArena, BIRD and Spider for text-to-SQL, what benchmarks miss"]),
  ("Observability",["Tracing agents with OpenTelemetry | spans for LLM and tool calls, GenAI semantic conventions, Jaeger and Grafana Tempo",
-   "Observability platforms | Langfuse, Arize Phoenix and LangSmith (self-hosted vs SaaS), Prometheus and Grafana, what to monitor"])])
+   "Observability platforms | Langfuse, Arize Phoenix and LangSmith (self-hosted vs SaaS), Prometheus and Grafana, what to monitor"]),
+ ("Evaluation tools and benchmarks",["Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals | the same 20-case suite for a tool-using agent in each framework, scoring types, CI use, hosting and licences, comparison table",
+   "One 20-case suite in promptfoo, DeepEval, Ragas and Inspect | the same tool-using agent scored in each framework, results, setup effort, scoring types, CI use, hosting, licences, comparison table",
+   "Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith | comparison table, tracing, datasets, experiments, online evals, self-hosting and licences",
+   "More agent benchmarks: GAIA, BFCL, AgentBench, WebArena, tau-bench in practice | what each measures, how to read a leaderboard, contamination, running a benchmark on your own agent",
+   "Anthropic's agent-eval guidance | graders, capability versus regression evals, non-determinism, reading transcripts, how the guidance maps to the course"])])
 sec(P6,"production","Production engineering, security and cost","Reliability, security, guardrails, cost and latency for agents in production.",[
  ("Reliability",["Reliability patterns for agents | timeouts, retries, idempotent tools, fallbacks, step limits",
    "Durable execution and long-running agents | checkpoints, resumability, Temporal and workflow engines",

@@ -547,6 +547,36 @@
       "sub": "Langfuse, Arize Phoenix and LangSmith (self-hosted vs SaaS), Prometheus and Grafana, what to monitor"
      }
     ]
+   },
+   {
+    "t": "Evaluation tools and benchmarks",
+    "topics": [
+     {
+      "t": "Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals",
+      "sub": "the same 20-case suite for a tool-using agent in each framework, scoring types, CI use, hosting and licences, comparison table",
+      "new": true
+     },
+     {
+      "t": "One 20-case suite in promptfoo, DeepEval, Ragas and Inspect",
+      "sub": "the same tool-using agent scored in each framework, results, setup effort, scoring types, CI use, hosting, licences, comparison table",
+      "new": true
+     },
+     {
+      "t": "Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith",
+      "sub": "comparison table, tracing, datasets, experiments, online evals, self-hosting and licences",
+      "new": true
+     },
+     {
+      "t": "More agent benchmarks: GAIA, BFCL, AgentBench, WebArena, tau-bench in practice",
+      "sub": "what each measures, how to read a leaderboard, contamination, running a benchmark on your own agent",
+      "new": true
+     },
+     {
+      "t": "Anthropic's agent-eval guidance",
+      "sub": "graders, capability versus regression evals, non-determinism, reading transcripts, how the guidance maps to the course",
+      "new": true
+     }
+    ]
    }
   ]
  },

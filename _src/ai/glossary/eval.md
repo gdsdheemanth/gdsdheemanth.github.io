@@ -2,6 +2,12 @@ How to tell whether an agent works and keeps working: evaluation datasets and gr
 
 ## A to Z
 
+### AgentBench
+
+A benchmark that tests one model as an agent in several environments such as an operating system shell, a database, a knowledge graph and web shopping. The newer FC version uses function calling and runs in Docker.
+
+Learn more: [More agent benchmarks: GAIA, BFCL, AgentBench, WebArena, tau-bench in practice](agentic-ai-guide.html#eval:2.3)
+
 ### Annotation queue
 
 A list of sampled production traces waiting for a person to label them. Labels feed judge calibration and new evaluation cases.
@@ -32,6 +38,18 @@ A text-to-SQL benchmark over large, dirty databases where questions need outside
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 
+### Braintrust
+
+A commercial platform for evaluations, experiments, datasets, tracing and online scoring. In Python an evaluation is an `Eval(...)` call with data, a task and scorers, run with the `bt eval` command.
+
+Learn more: [Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith](agentic-ai-guide.html#eval:2.2)
+
+### Capability eval and regression eval
+
+A capability eval asks what an agent can do and starts with a low pass rate, giving room to improve. A regression eval asks whether it still handles old tasks and should sit near 100 percent. Reliable capability tasks graduate into the regression suite.
+
+Learn more: [Anthropic's agent-eval guidance](agentic-ai-guide.html#eval:2.4)
+
 ### Cohen's kappa
 
 A measure of agreement between two raters that corrects for chance. Used to check how well an LLM judge agrees with expert labels.
@@ -43,6 +61,12 @@ Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 Benchmark tasks or answers leaking into a model's training data, which inflates its score. Prefer fresh, private or held-out tests.
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### DeepEval
+
+An open-source Python evaluation library (Apache-2.0) that works like pytest. You build an `LLMTestCase`, apply metrics such as `GEval` or `ToolCorrectnessMetric`, and run `deepeval test run`.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
 
 ### Eval (evaluation)
 
@@ -80,6 +104,12 @@ A curated set of cases with expert-approved answers that the system must get rig
 
 Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
 
+### Inspect (inspect-ai)
+
+An open-source evaluation framework from the UK AI Security Institute (MIT). A `Task` combines a dataset, a solver that drives the model and scorers. It writes a log for each run and has a viewer, `inspect view`.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
 ### Jaeger and Grafana Tempo
 
 Open-source tracing backends that store and display spans from an OpenTelemetry Collector. Tempo can store traces on MinIO or other object storage.
@@ -116,6 +146,12 @@ Being able to see what a system did and why, from its traces, logs and metrics. 
 
 Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
 
+### OpenAI Evals
+
+OpenAI's evaluation product. Its hosted API and dashboard shut down on 30 November 2026, and OpenAI's guide recommends promptfoo as the migration target. The open-source `openai/evals` repository remains online.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
 ### OpenTelemetry (OTel)
 
 The open standard and toolkit for traces, metrics and logs. Agents emit spans to an OTel Collector, which can redact data and forward it to Jaeger, Tempo, Langfuse or Phoenix.
@@ -133,6 +169,18 @@ Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 pass@k is the chance that at least one of k attempts succeeds; pass^k (from tau-bench) is the chance that all k succeed. pass@1 measures typical success, pass^k measures consistency.
 
 Learn more: [Why agent evaluation is hard](agentic-ai-guide.html#eval:0.0)
+
+### promptfoo
+
+An open-source command line tool and library (MIT) that runs evaluations from a YAML config with prompts, providers, tests and assertions. A provider can be a model or your own Python or JavaScript code.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
+### Ragas
+
+An open-source Python library (Apache-2.0) of evaluation metrics, first for retrieval-augmented generation and now also for agents, for example `ToolCallAccuracy`. It has no runner of its own.
+
+Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
 
 ### Rubric
 
@@ -175,6 +223,18 @@ Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 Grading the path an agent took, not only its final answer: which tools it chose, with what arguments, in what order, whether it made forbidden calls, and how many steps it used.
 
 Learn more: [Trajectory and tool-call evaluation](agentic-ai-guide.html#eval:0.3)
+
+### Trial
+
+One attempt at a task. Because agent outputs vary, a task is run in several trials, and results are reported as pass@k and pass^k.
+
+Learn more: [Anthropic's agent-eval guidance](agentic-ai-guide.html#eval:2.4)
+
+### W&B Weave
+
+The tracing and evaluation toolkit of Weights & Biases. A `weave.Evaluation` combines a dataset and scorers and runs a `weave.Model`. Its documentation now lives on the CoreWeave site.
+
+Learn more: [Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith](agentic-ai-guide.html#eval:2.2)
 
 ### WebArena and OSWorld
 
