@@ -570,3 +570,6 @@ All run with `anthropic` 2.14.0 against a scripted HTTP transport (no key, no pa
 | 10 | `dataagents.md`, `run_agent` | Claude tool loop with `TOOL_SPECS` over the same SQLite fixture; read-only guard and row cap kept (tool names unchanged: `search_schema`, `run_sql`, `make_chart`, no new `describe_table`) |
 
 Printed outputs come from scripted replies (examples 2, 3, 4, 5, 6, 8, 9, 10 mirror the old mock behaviour). Not verified live: model wording, whether Claude makes the same mistakes, beta header acceptance for examples 7.
+
+### Progress update 2026-12-21 (evening)
+Pushed (15f8ff0): mock-example conversion, PROJECT_MAP.md. In `course/projects.md` (written, built locally, NOT yet pushed because decheck fails until all groups exist): groups "Claude platform projects" (4) and "Memory, retrieval and multi-agent projects" (3). Still to write: "Data, evaluation and cost projects" (3), "Security and production capstone" (2). After that: update the intro table and "nine" wording and cross-links in `course/projects.md` (Wrap-up too), run decheck, linkcheck, build, figure bounding-box check, then push. Then P2/P3 sections from section 4 of this file.

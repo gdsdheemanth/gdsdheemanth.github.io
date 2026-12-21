@@ -780,7 +780,7 @@
   ],
   "id": "projects",
   "t": "Agent project blueprints across domains",
-  "d": "Nine end-to-end agent projects beyond data engineering, each with an architecture diagram, a build plan, real-model code, evaluation and deployment notes.",
+  "d": "Twenty-one end-to-end agent projects across domains, each with an architecture diagram, a build plan, real-model code, evaluation and deployment notes.",
   "groups": [
    {
     "t": "Assistants and knowledge",
@@ -830,6 +830,74 @@
      {
       "t": "Multi-agent content pipeline with a reviewer",
       "sub": "planner, writer and reviewer roles, handoffs, quality gates"
+     }
+    ]
+   },
+   {
+    "t": "Claude platform projects",
+    "topics": [
+     {
+      "t": "Claims intake pipeline with the Batch and Files APIs",
+      "sub": "Files API upload, Message Batches at half price, prompt caching, structured extraction, PII masking, reviewer queue"
+     },
+     {
+      "t": "Finance ledger MCP server with Agent Skills",
+      "sub": "FastMCP tools, resources and prompts, Streamable HTTP with OAuth, Inspector tests, MCP connector, a month-end Skill, AGENTS.md"
+     },
+     {
+      "t": "Release engineer on Claude Managed Agents",
+      "sub": "agent and environment setup, sessions and events, server tools, tool search, programmatic tool calling, sandboxed checks"
+     },
+     {
+      "t": "Pull-request reviewer with Claude Code headless, hooks and subagents",
+      "sub": "headless runs in CI, permission hooks, a security subagent, slash commands, Agent SDK, structured review output"
+     }
+    ]
+   },
+   {
+    "t": "Memory, retrieval and multi-agent projects",
+    "topics": [
+     {
+      "t": "Personal chief-of-staff agent with long-term memory",
+      "sub": "memory tool, Mem0 and Qdrant, compaction, context editing, preferences across sessions, streamed web UI"
+     },
+     {
+      "t": "Contract review agent with agentic RAG and GraphRAG",
+      "sub": "when to retrieve, hybrid search and rerank, clause graph, parallel reviewers with voting, cited findings"
+     },
+     {
+      "t": "Study-coach squad in four agent frameworks",
+      "sub": "supervisor, swarm handoffs, shared blackboard, debate grader, OpenAI Agents SDK, CrewAI, Microsoft Agent Framework, LangGraph, failure log"
+     }
+    ]
+   },
+   {
+    "t": "Data, evaluation and cost projects",
+    "topics": [
+     {
+      "t": "Data platform agent suite: semantic layer, pipeline ops and data quality",
+      "sub": "metric-aware SQL, Airflow and dbt helper, test generation and lineage, embedding refresh from CDC, BIRD or Spider scoring"
+     },
+     {
+      "t": "Agent evaluation lab with CI gates and observability",
+      "sub": "20-case suite in four frameworks, calibrated LLM judge, OpenTelemetry traces, Langfuse and Phoenix, regression gate in GitHub Actions"
+     },
+     {
+      "t": "Sales call-prep agent with routing, caching and a cost dashboard",
+      "sub": "model tiers, adaptive thinking and effort, LiteLLM gateway, Bedrock or Vertex ids, vLLM or Ollama fallback, cost per task"
+     }
+    ]
+   },
+   {
+    "t": "Security and production capstone",
+    "topics": [
+     {
+      "t": "Prompt-injection red team and guardrail lab",
+      "sub": "attack suite, layered guardrails, scoped tokens and allowlists, measured attack success, compliance notes"
+     },
+     {
+      "t": "Capstone: smart-building operations desk",
+      "sub": "sensor MCP server, A2A specialists, Google ADK on Cloud Run, Temporal durability, eval gate, OpenTelemetry, Docker and Kubernetes with Vault"
      }
     ]
    }
