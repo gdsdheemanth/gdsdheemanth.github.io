@@ -174,6 +174,7 @@ The first two are nearly free and deterministic, so apply them first. Summarisat
 
 ```python
 import json
+import anthropic
 
 def tokens(msg):
     return max(1, len(json.dumps(msg)) // 4)
@@ -201,17 +202,23 @@ def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-ru
         out[i] = {"role": "user", "content": [block]}
     return out
 
-def mock_summarize(messages):
-    """Stand-in for a model call that summarises older turns."""
-    return ("Summary of earlier work: ran run_sql for 2026-11-17..20; PSP rows fell "
-            "from 1000 to 730 per PSP; no failed DAG runs found so far.")
+client = anthropic.Anthropic()
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns."""
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=400,
+        system="Summarise this agent transcript for the agent's own later use. Keep facts, "
+               "numbers and what was ruled out. Under 80 words.",
+        messages=[{"role": "user", "content": json.dumps(messages)}])
+    return resp.content[0].text
 
 def compact(messages, budget, keep_last=4):
     """Step 2: if still over budget, summarise everything except the goal and the last turns."""
     if total(messages) <= budget:
         return messages
     goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
-    first = {"role": "user", "content": goal["content"] + "\n\n" + mock_summarize(middle)}
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
     return [first] + recent          # recent starts with an assistant turn, so roles still alternate
 
 print("raw:", total(history))
@@ -223,6 +230,8 @@ step2 = compact(step1, budget=500)
 print("after compaction:", total(step2), "messages:", len(step2))
 # after compaction: 413 messages: 5
 ```
+
+This example needs `ANTHROPIC_API_KEY` for the summary call; the tests inject a scripted client that returns a fixed summary ("Summary of earlier work: ran run_sql for 2026-11-17..20; PSP rows fell from 1000 to 730 per PSP; no failed DAG runs found so far."), so the clearing and size numbers above are real output of this code and the compaction number depends on the length of the summary. A live Haiku writes its own summary, so expect a slightly different size. The free path is the same function pointed at a Gemini or Ollama model through the router in [Building agents with real models](#realmodels).
 
 Three details carry over to real systems:
 
@@ -238,17 +247,37 @@ Three details carry over to real systems:
 - **ADK** compacts session events with `EventsCompactionConfig` on the `App`, by a sliding window of invocations or a token threshold.
 
 ```python
-# Claude context editing: clear old tool results on the server (anthropic 2.13.0, beta)
-context_management = {"edits": [{
+# Claude context editing: clear old tool results on the server (anthropic 2.14.0, beta)
+CONTEXT = {"edits": [{
     "type": "clear_tool_uses_20250919",
     "trigger": {"type": "input_tokens", "value": 30_000},   # start clearing past 30k input tokens
     "keep": {"type": "tool_uses", "value": 3},                # keep the 3 most recent results
     "clear_at_least": {"type": "input_tokens", "value": 5_000},
     "exclude_tools": ["memory"],                               # never clear memory reads
 }]}
-# client.beta.messages.create(model=..., max_tokens=..., messages=..., tools=...,
-#                             betas=["context-management-2025-06-27"],
-#                             context_management=context_management)
+
+def managed_step(client, messages, tools=None):
+    r = client.beta.messages.create(
+        model="claude-sonnet-5-5", max_tokens=4096, messages=messages, tools=tools or [],
+        betas=["context-management-2025-06-27"], context_management=CONTEXT)
+    cm = r.context_management                                 # what the API cleared on this request
+    return r, [e.type for e in (cm.applied_edits if cm else [])]
+
+# Claude compaction, on demand: the API writes the summary, you put the block first
+def compact_on_demand(client, messages):
+    r = client.beta.messages.create(
+        model="claude-sonnet-5-5", max_tokens=16000, betas=["compact-2026-09-04"],
+        messages=messages, compaction={"type": "summarize"})
+    assert r.stop_reason == "compaction"                      # the whole reply is one compaction block
+    return [{"role": "assistant", "content": r.content}]
+
+# Claude compaction at a token threshold: the API decides when
+def threshold_request(client, messages):
+    return client.beta.messages.create(
+        model="claude-sonnet-5-5", max_tokens=4096, messages=messages,
+        betas=["compact-2026-01-12"],
+        context_management={"edits": [{"type": "compact_20260112",
+                                       "trigger": {"type": "input_tokens", "value": 150_000}}]})
 
 # LangChain 1.5: the same ideas as agent middleware
 from langchain.agents.middleware import (SummarizationMiddleware, ContextEditingMiddleware,
@@ -269,6 +298,8 @@ from google.adk.apps.app import EventsCompactionConfig
 compaction = EventsCompactionConfig(compaction_interval=5, overlap_size=1)
 # app = App(name="oncall", root_agent=root_agent, events_compaction_config=compaction)
 ```
+
+I ran the three Claude functions against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform).
 
 **Prompt caching.** Clearing and compaction reduce the tokens you send. Prompt caching reduces what you pay for the tokens you keep sending. The provider stores the processed state of a request's prefix; a later request with a byte-identical prefix reuses it at a fraction of the price and with lower latency. On Claude you mark cache breakpoints with `cache_control` on a block (or set a top-level `cache_control` that marks the last cacheable block automatically); cache writes cost more than normal input (1.25 times base for the default five-minute lifetime, more for one hour) and cache reads much less (about a tenth). The response's `usage` reports `cache_creation_input_tokens` and `cache_read_input_tokens`, which you should log. Self-hosted models get the same benefit from the inference server: vLLM's automatic prefix caching keeps the KV cache (the model's processed state for each token) of recent prefixes in GPU memory and reuses it for any request that starts the same way, which cuts latency and raises throughput rather than a bill. Hosted Gemini models offer implicit caching and explicit context caches with a TTL.
 
@@ -1001,7 +1032,7 @@ An open-book exam. The student does not need to have memorised the textbook; the
 | Embed | Embedding model and dimensions | Same model for documents and queries; re-embed on change |
 | Index | Exact or approximate (ANN), filters | Exact below about 100k chunks; ANN above ([AI and ML](index.html#aiml)) |
 | Retrieve | Top-k, filters, hybrid | Retrieve 20 to 50 candidates, keep 3 to 8 after reranking |
-| Assemble | Order, numbering, budget | Numbered sources with IDs, best first, question last |
+| Assemble | Order, source ids, budget | Sources with stable IDs (Claude: `search_result` blocks), best first, question last |
 | Generate | Instructions | Answer only from sources, cite each claim, say when unknown |
 | Check | Citation validation, groundedness | Every citation exists; claims supported |
 
@@ -1009,6 +1040,7 @@ An open-book exam. The student does not need to have memorised the textbook; the
 
 ```python
 import hashlib, math, re
+import anthropic
 
 DOCS = {   # small Markdown documents; "\n## " starts a section
     "runbook/orders_daily.md": "# orders_daily\n"
@@ -1054,38 +1086,50 @@ def retrieve(query, k=2):
     q = embed(query)
     return sorted(INDEX, key=lambda c: cosine(q, c["vec"]), reverse=True)[:k]
 
-def build_prompt(question, hits):
-    sources = "\n".join(f"[{i}] ({h['doc']}) {h['text']}" for i, h in enumerate(hits, 1))
-    return ("Answer only from the sources. Cite each claim as [n]. "
-            "If the sources do not contain the answer, say so.\n\n"
-            f"Sources:\n{sources}\n\nQuestion: {question}")
+SYSTEM = ("Answer only from the search results. If they do not contain the answer, say "
+          "'The sources do not say.'")
 
-def mock_model(prompt):
-    if "arrives after 06:00" in prompt:
-        return "The load waits up to two hours for a late PSP file, then the sensor fails [1]."
-    return "The sources do not say."
+def build_message(question, hits):
+    """Each retrieved chunk becomes a search_result block, so citations come back structured."""
+    results = [{"type": "search_result", "source": h["id"], "title": h["doc"],
+                "content": [{"type": "text", "text": h["text"]}],
+                "citations": {"enabled": True}} for h in hits]
+    return {"role": "user", "content": results + [{"type": "text", "text": question}]}
 
-def check_citations(answer, hits):
-    cited = {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
-    return {"cited": sorted(cited), "valid": all(1 <= n <= len(hits) for n in cited),
-            "grounded": bool(cited) or "do not say" in answer}
+def answer_question(client, question, hits):
+    resp = client.messages.create(model="claude-sonnet-5-5", max_tokens=1024, system=SYSTEM,
+                                  messages=[build_message(question, hits)])
+    text, cites = "", []
+    for block in resp.content:
+        if block.type == "text":
+            text += block.text
+            cites += [c for c in (block.citations or []) if c.type == "search_result_location"]
+    return text, cites
+
+def check_citations(text, cites, hits):
+    pairs = {(c.search_result_index, c.source) for c in cites}     # which result, which source id
+    return {"cited": sorted(src for _, src in pairs),
+            "valid": all(i < len(hits) and src == hits[i]["id"] for i, src in pairs),
+            "grounded": bool(cites) or "do not say" in text}
 
 question = "What happens when the PSP file for orders_daily is late?"
 hits = retrieve(question)
 print([h["id"] for h in hits])
 # ['runbook/orders_daily.md#1', 'runbook/orders_daily.md#0']
-answer = mock_model(build_prompt(question, hits))
-print(answer)
-# The load waits up to two hours for a late PSP file, then the sensor fails [1].
-print(check_citations(answer, hits))
-# {'cited': [1], 'valid': True, 'grounded': True}
+text, cites = answer_question(anthropic.Anthropic(), question, hits)
+print(text)
+# The load waits up to two hours for a late PSP file, then the sensor fails.
+print(check_citations(text, cites, hits))
+# {'cited': ['runbook/orders_daily.md#1'], 'valid': True, 'grounded': True}
 ```
+
+The retrieval half runs offline with no key. The generation half needs `ANTHROPIC_API_KEY`; the tests inject a scripted client whose reply is the sentence above with one `search_result_location` citation (fields `source`, `title`, `cited_text`, `search_result_index`, `start_block_index`, `end_block_index`) pointing at the first result, so the three printed lines are real output of this code. A live model words the answer itself and may cite more than one result. Citations are on for every result in the request or for none, and they cannot be combined with `output_config.format` (the API returns a 400); the details are in [The Claude platform for agent builders](#claudeplatform). Without Claude, use the numbered-sources prompt with `[n]` markers on a free Gemini or Ollama model (see the deeper notes below) and check the numbers in code.
 
 Three habits to copy:
 
 - **Chunks carry their context.** "Owner: Payments data team" is useless without "orders_daily". Prefixing the title (or a model-written one-line context, as Anthropic's contextual retrieval does) fixes the most common RAG failure: the right fact in a chunk that does not look relevant.
-- **Sources are numbered and the model must cite them.** That turns "is this answer right?" into a checkable question: does source [1] say this?
-- **Citations are checked in code.** A citation to a source that was not retrieved is a hallucination by definition. The groundedness check here is minimal; production systems add a model-based check that each sentence is supported by its cited passage.
+- **Sources have ids and the model must cite them.** With Claude, each chunk is a `search_result` block with a `source` and `title`, and the API returns citations pointing at the exact result and span. That turns "is this answer right?" into a checkable question: does the cited text say this?
+- **Citations are checked in code.** A citation to a source that was not retrieved is a hallucination by definition (the API's own citations are tied to the results you sent, but the check also catches code bugs such as a wrong index). The groundedness check here is minimal; production systems add a model-based check that each sentence is supported by its cited passage.
 
 **RAG as a tool.** In an agent, retrieval is usually not a fixed step before the model call but a tool the model calls: `search_docs(query)` ([Tool use and function calling](#tools) covers the tool interface and citations in provider APIs). The next topic is about that shift. The fundamentals above do not change: the tool runs the same pipeline and returns numbered, attributed passages.
 

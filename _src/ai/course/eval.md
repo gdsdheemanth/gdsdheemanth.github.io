@@ -371,11 +371,12 @@ Some answers cannot be checked by code: is this explanation faithful to the data
 
 The formula is kappa = (p_o - p_e) / (1 - p_e), where p_o is observed agreement and p_e is the agreement two raters would reach by chance given how often each says "pass" and "fail". Common rough guides: above 0.8 is strong, 0.6 to 0.8 substantial, below 0.4 weak.
 
-The program builds a judge for one criterion, runs it as a scripted mock in the Messages API response shape (a real model call returns the same shape), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap.
+The program builds a judge for one criterion with a real Claude call (Sonnet 5.5, a structured `pass` or `fail` verdict through `output_config.format`), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap. Use a judge from a different model family than the agent being tested: here the agent is a Gemini or open-weight model, so Claude judges it. If your agent is Claude, change `JUDGE_MODEL` to a Gemini model through the router in [Building agents with real models](#realmodels). The code needs `ANTHROPIC_API_KEY`. The tests inject a scripted client whose replies follow a fixed rule with two flaws on purpose (it ignores unsupported claims and is impressed by long answers), so the output below is real output of this code but it shows the method, not how Sonnet 5.5 grades; your live judge will make different mistakes, and finding them is the point of the calibration set.
 
 ```python
 import json, re
 from collections import Counter
+import anthropic
 
 # ======== 1. the judge prompt: one criterion, a binary verdict, reasoning first ========
 JUDGE_PROMPT = """You grade answers from a data analyst agent.
@@ -384,29 +385,23 @@ and makes no claim the reference does not support.
 Question: {question}
 Reference: {reference}
 Answer: {answer}
-Reply with JSON only: {{"reasoning": "<one sentence>", "verdict": "pass" or "fail"}}"""
+Give one sentence of reasoning first, then the verdict."""
 
-# ======== 2. a scripted judge in the Messages API response shape ========
-def mock_judge(messages):
-    """Plays the LLM. Mostly right, with one realistic flaw: long answers impress it."""
-    p = messages[0]["content"]
-    ref = re.search(r"Reference: (.*)", p).group(1)
-    ans = re.search(r"Answer: (.*)", p).group(1)
-    ref_nums = set(re.findall(r"\d+", ref))
-    ok = bool(ref_nums & set(re.findall(r"\d+", ans))) and "EUR" in ans
-    if len(ans.split()) > 18:                     # verbosity bias
-        ok = True
-    verdict = {"reasoning": "number and unit match" if ok else "number or unit missing",
-               "verdict": "pass" if ok else "fail"}
-    return {"role": "assistant", "stop_reason": "end_turn",
-            "content": [{"type": "text", "text": json.dumps(verdict)}]}
+# ======== 2. the judge: a real model call that returns a structured verdict ========
+JUDGE_MODEL = "claude-sonnet-5-5"
+VERDICT = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"reasoning": {"type": "string"},
+                   "verdict": {"type": "string", "enum": ["pass", "fail"]}},
+    "required": ["reasoning", "verdict"]}}}
 
-def judge(question, reference, answer, model=mock_judge):
+def judge(client, question, reference, answer, model=JUDGE_MODEL):
     prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer)
-    resp = model([{"role": "user", "content": prompt}])
+    resp = client.messages.create(model=model, max_tokens=300, output_config=VERDICT,
+                                  messages=[{"role": "user", "content": prompt}])
     try:
-        return json.loads(resp["content"][0]["text"])["verdict"]
-    except (json.JSONDecodeError, KeyError):
+        return json.loads(resp.content[0].text)["verdict"]
+    except (json.JSONDecodeError, KeyError, IndexError):
         return "fail"                              # unparseable verdicts count as fail, and are logged
 
 # ======== 3. a calibration set: answers labelled by a domain expert ========
@@ -428,7 +423,8 @@ LABELLED = [   # (answer, human label)
    "as defined by the finance revenue metric.", "pass"),
 ]
 human = [h for _, h in LABELLED]
-model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+client = anthropic.Anthropic()
+model = [judge(client, "Revenue in October 2026?", REF, a) for a, _ in LABELLED]
 
 # ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
 def cohen_kappa(a, b):
@@ -449,22 +445,25 @@ for (a, h), m in zip(LABELLED, model):
         print(f"  disagree: human={h} judge={m}  {a[:50]}")
 
 # ======== 5. pairwise comparison with a position swap ========
-def mock_pairwise(prompt):
-    """Prefers the answer with the reference number; on a tie, prefers whatever came first."""
-    a = re.search(r"Answer A: (.*)", prompt).group(1)
-    b = re.search(r"Answer B: (.*)", prompt).group(1)
-    sa, sb = ("200 EUR" in a), ("200 EUR" in b)
-    return "A" if sa > sb else "B" if sb > sa else "A"           # position bias on ties
+PAIR = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"better": {"type": "string", "enum": ["A", "B"]}}, "required": ["better"]}}}
 
-def compare(x, y):
-    first = mock_pairwise(f"Answer A: {x}\nAnswer B: {y}")
-    second = mock_pairwise(f"Answer A: {y}\nAnswer B: {x}")
+def pairwise(client, prompt, model=JUDGE_MODEL):
+    resp = client.messages.create(model=model, max_tokens=50, output_config=PAIR,
+        messages=[{"role": "user", "content":
+                   "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt}])
+    return json.loads(resp.content[0].text)["better"]
+
+def compare(client, x, y):
+    first = pairwise(client, f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(client, f"Answer A: {y}\nAnswer B: {x}")
     if first == "A" and second == "B": return "x"
     if first == "B" and second == "A": return "y"
     return "tie (position-dependent)"
 
-print(compare("200 EUR.", "290 EUR."))
-print(compare("200 EUR.", "October revenue was 200 EUR."))
+print(compare(client, "200 EUR.", "290 EUR."))
+print(compare(client, "200 EUR.", "October revenue was 200 EUR."))
 ```
 
 Output:
@@ -478,9 +477,9 @@ x
 tie (position-dependent)
 ```
 
-The judge agrees with the expert on 10 of 12 answers, but kappa is 0.67, not 0.83, because both raters say "pass" often enough that some agreement is expected by chance. The per-class rates show where the problem is: the judge never fails a good answer (TPR 1.00) but lets a third of the bad ones through (TNR 0.67). The two disagreements are its two real flaws. It missed an **unsupported claim** ("up 10% on last year" appears nowhere in the reference), and it passed a **long, confident, wrong** answer. Both are well-documented judge biases. The fix is in the rubric and the evidence, not in more runs: add "every number and comparison must appear in the reference" with an example of a failing answer, and include a short wrong-but-long example in the prompt.
+The scripted judge agrees with the expert on 10 of 12 answers, but kappa is 0.67, not 0.83, because both raters say "pass" often enough that some agreement is expected by chance. The per-class rates show where the problem is: the judge never fails a good answer (TPR 1.00) but lets a third of the bad ones through (TNR 0.67). The two disagreements are its two built-in flaws, and a live judge shows the same kinds of flaw in its own way. It missed an **unsupported claim** ("up 10% on last year" appears nowhere in the reference), and it passed a **long, confident, wrong** answer. Both are well-documented judge biases. The fix is in the rubric and the evidence, not in more runs: add "every number and comparison must appear in the reference" with an example of a failing answer, and include a short wrong-but-long example in the prompt.
 
-The pairwise part shows **position bias**. When both answers contain the right number, the scripted judge prefers whichever comes first, so the verdict flips when the order is swapped. Running both orders and counting only consistent wins turns a hidden bias into a visible tie.
+The pairwise part shows **position bias**. When both answers contain the right number, the scripted judge prefers whichever comes first (live models show a milder version of the same habit), so the verdict flips when the order is swapped. Running both orders and counting only consistent wins turns a hidden bias into a visible tie.
 
 > **Pitfall:** Using a judge without measuring it. "We use GPT as a judge" is not an evaluation method until you can say "it agrees with our analysts at kappa 0.8 on 150 labelled answers, and we recheck monthly". An unmeasured judge can make every prompt change look like an improvement.
 

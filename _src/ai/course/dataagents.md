@@ -622,11 +622,12 @@ Now put the pieces together into one assistant: an analyst asks a question, the 
 
 Tool errors go back as `tool_result` blocks with `is_error: true`, so the model sees the database's message and can correct itself. The final answer must be **grounded**: every number in it must appear in a query result. And the whole agent runs over an evaluation set on every change.
 
-**The complete program.** It runs with `python3` alone. The mock model plays the role of the LLM: it reads the conversation in the Anthropic Messages shape (`tool_use` and `tool_result` blocks), calls `search_schema` first, then tries scripted SQL for each question (some first attempts are wrong on purpose), charts multi-row results and writes the answer. With a real model, only `mock_model` changes.
+**The complete program.** The SQLite warehouse, the guarded tools, the grounding check and the evaluation run locally; the model is Claude Sonnet 5.5 through the Messages API (`tools=`, `tool_use` and `tool_result` blocks), so running it live needs `ANTHROPIC_API_KEY` and a few cents. The tests inject a scripted client so the program runs offline. Its script calls `search_schema` first, then sends fixed SQL for each question (some first attempts are wrong on purpose, and the October query forgets the `status` filter), charts multi-row results and writes the answer. That is why the output below is exactly reproducible, and why a live model will score differently: expect it to avoid the first mistake and perhaps the second, and measure it with this same evaluation. For a free run, swap in a Gemini or Ollama model through the router in [Building agents with real models](#realmodels); the loop and the guards do not change.
 
 ```python
 import json, re, sqlite3
 from collections import Counter
+import anthropic
 
 # ======== 1. the warehouse (a PostgreSQL mart in production) ========
 db = sqlite3.connect(":memory:")
@@ -684,70 +685,47 @@ def make_chart(title, labels, values):
 TOOLS = {"search_schema": search_schema, "run_sql": run_sql, "make_chart": make_chart}
 CHARTS = []
 
-# ======== 3. the mock model: scripted SQL per question, provider message shape ========
-PLANS = {   # what a real model would write; some first attempts are wrong on purpose
-  "Revenue by region": ["SELECT c.region, SUM(o.amount) FROM orders o JOIN customers c USING (customer_id) GROUP BY 1",
-                        "SELECT c.region, SUM(o.amount_eur) AS revenue FROM orders o JOIN customers c "
-                        "USING (customer_id) WHERE o.status = 'completed' GROUP BY 1 ORDER BY 2 DESC"],
-  "How many orders were refunded?": ["SELECT COUNT(*) FROM orders WHERE status = 'refunded'"],
-  "Revenue in October 2026": ["SELECT SUM(amount_eur) FROM orders WHERE order_date LIKE '2026-10%'"],
-  "Top customer by revenue": ["SELECT c.name, SUM(o.amount_eur) FROM orders o JOIN customers c USING (customer_id) "
-                              "WHERE o.status = 'completed' GROUP BY c.name ORDER BY 2 DESC LIMIT 1"],
-  "Software revenue per month": ["SELECT substr(o.order_date, 1, 7) AS month, SUM(o.amount_eur) FROM orders o "
-                                 "JOIN products p USING (product_id) WHERE p.category = 'software' "
-                                 "AND o.status = 'completed' GROUP BY 1 ORDER BY 1"],
-  "Average completed order value": ["SELECT ROUND(AVG(amount_eur), 2) FROM orders WHERE status = 'completed'"],
-}
-
-def mock_model(messages, tools):
-    question = messages[0]["content"]
-    results = [b for m in messages if m["role"] == "user" and isinstance(m["content"], list)
-               for b in m["content"] if b["type"] == "tool_result"]
-    sql_tries = sum(1 for m in messages if m["role"] == "assistant"
-                    for b in m["content"] if b["type"] == "tool_use" and b["name"] == "run_sql")
-    def call(name, **inp):
-        return {"stop_reason": "tool_use", "content": [
-            {"type": "tool_use", "id": f"tu_{len(messages)}", "name": name, "input": inp}]}
-    if not results:
-        return call("search_schema", query=question)
-    last = results[-1]
-    if last["is_error"] or sql_tries == 0:                 # read the error, try the next query
-        plan = PLANS[question]
-        return call("run_sql", sql=plan[min(sql_tries, len(plan) - 1)])
-    data = json.loads(last["content"]) if last["content"].startswith("{") else None
-    if data and len(data["rows"]) > 1 and len(data["columns"]) == 2 and not CHARTS_FOR.get(question):
-        CHARTS_FOR[question] = True
-        rows = data["rows"]
-        return call("make_chart", title=question, labels=[r[0] for r in rows], values=[r[1] for r in rows])
-    rows = data["rows"] if data else json.loads(results[-2]["content"])["rows"]
-    answer = "; ".join(" ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in r) for r in rows)
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text": f"{question}: {answer}"}]}
-CHARTS_FOR = {}
+# ======== 3. tool definitions the model sees, and the real model call ========
+TOOL_SPECS = [
+  {"name": "search_schema", "description": "Describe the tables relevant to a question. Call this first.",
+   "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+  {"name": "run_sql", "description": "Run ONE read-only SELECT on the warehouse (SQLite dialect). "
+   "Returns columns and rows, or an error message you can fix.",
+   "input_schema": {"type": "object", "properties": {"sql": {"type": "string"}}, "required": ["sql"]}},
+  {"name": "make_chart", "description": "Draw a bar chart of values already returned by run_sql.",
+   "input_schema": {"type": "object", "properties": {"title": {"type": "string"},
+       "labels": {"type": "array", "items": {"type": "string"}},
+       "values": {"type": "array", "items": {"type": "number"}}}, "required": ["title", "labels", "values"]}},
+]
+SYSTEM = ("You are a data analyst agent. Use search_schema first, then run_sql. Revenue means completed "
+          "orders only. Chart multi-row results with make_chart. Answer in one line that starts with "
+          "the question, then a colon, then the numbers, and use only numbers from query results.")
 
 # ======== 4. the agent loop ========
-def run_agent(question, model=mock_model, max_steps=8, verbose=False):
+def run_agent(question, client, model="claude-sonnet-5-5", max_steps=8, verbose=False):
     messages = [{"role": "user", "content": question}]
     trace = {"sql": None, "rows": None, "retries": 0}
     for _ in range(max_steps):
-        resp = model(messages, TOOLS)
-        messages.append({"role": "assistant", "content": resp["content"]})
-        if resp["stop_reason"] != "tool_use":
-            return resp["content"][0]["text"], trace
+        resp = client.messages.create(model=model, max_tokens=2048, system=SYSTEM,
+                                      tools=TOOL_SPECS, messages=messages)
+        messages.append({"role": "assistant", "content": resp.content})
+        if resp.stop_reason != "tool_use":
+            return "".join(b.text for b in resp.content if b.type == "text"), trace
         results = []
-        for block in resp["content"]:
-            if block["type"] != "tool_use":
+        for block in resp.content:
+            if block.type != "tool_use":
                 continue
             try:
-                out = TOOLS[block["name"]](**block["input"])
-                if block["name"] == "run_sql":
-                    trace.update(sql=block["input"]["sql"], rows=out["rows"])
+                out = TOOLS[block.name](**block.input)
+                if block.name == "run_sql":
+                    trace.update(sql=block.input["sql"], rows=out["rows"])
                 content, err = (json.dumps(out) if isinstance(out, dict) else out), False
             except ValueError as e:
                 content, err = f"Error: {e}", True
                 trace["retries"] += 1
             if verbose:
-                print(f"  {block['name']} -> {content.replace(chr(10), ' | ')[:72]}")
-            results.append({"type": "tool_result", "tool_use_id": block["id"],
+                print(f"  {block.name} -> {content.replace(chr(10), ' | ')[:72]}")
+            results.append({"type": "tool_result", "tool_use_id": block.id,
                             "content": content, "is_error": err})
         messages.append({"role": "user", "content": results})
     raise RuntimeError("step budget exhausted")
@@ -759,7 +737,8 @@ def grounded(answer, rows):
     allowed |= {float(x) for r in rows for v in r if isinstance(v, str) for x in re.findall(r"\d+", v)}
     return found <= allowed
 
-answer, trace = run_agent("Revenue by region", verbose=True)
+client = anthropic.Anthropic()
+answer, trace = run_agent("Revenue by region", client, verbose=True)
 print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
 print(json.dumps(CHARTS[-1]["data"]["values"]))      # what the UI renders as a bar chart
 
@@ -788,7 +767,7 @@ def evaluate():
     for q, gold_sql in GOLD.items():
         gold_rows = db.execute(gold_sql).fetchall()
         try:
-            answer, trace = run_agent(q)
+            answer, trace = run_agent(q, client)
             ok = same_result(trace["rows"], gold_rows, ordered="order by" in gold_sql.lower())
             ok_ground = grounded(answer, trace["rows"])
         except Exception as e:
@@ -800,7 +779,6 @@ def evaluate():
     ex = sum(s[1] for s in scores) / len(scores)
     print(f"execution accuracy: {ex:.0%} ({sum(s[1] for s in scores)}/{len(scores)})")
 
-CHARTS_FOR.clear()
 evaluate()
 ```
 
@@ -841,7 +819,7 @@ Three lessons are in that output. First, **self-correction worked**: the first q
 
 **Answer quality beyond the number.** A good answer states the interpretation ("revenue means completed orders, in EUR, by order date"), shows the SQL, gives the number with its unit and period, and adds a caveat when data is incomplete (today's partition still loading). Put these rules in the system prompt and check them with a rubric in evaluation.
 
-**Charts.** Let the model choose the chart type from a short list (bar for categories, line for time, table for many columns) and produce a Vega-Lite spec, which the UI renders. Never let it invent data for the chart: the chart tool should take a result handle from `run_sql`, not raw numbers typed by the model. In the example the mock passes values, which keeps it short; a real system passes the handle.
+**Charts.** Let the model choose the chart type from a short list (bar for categories, line for time, table for many columns) and produce a Vega-Lite spec, which the UI renders. Never let it invent data for the chart: the chart tool should take a result handle from `run_sql`, not raw numbers typed by the model. In the example the model passes the values, which keeps it short; a real system passes the handle.
 
 **Clarifying questions.** "Who are our best customers?" has no single SQL. A good agent asks one short question ("by revenue or by order count, and over what period?") or states a default and its assumption. Include such questions in the evaluation set with the expected behaviour.
 

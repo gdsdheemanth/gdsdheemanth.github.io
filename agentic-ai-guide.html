@@ -2957,11 +2957,12 @@ Now put the pieces together into one assistant: an analyst asks a question, the 
 
 Tool errors go back as `tool_result` blocks with `is_error: true`, so the model sees the database's message and can correct itself. The final answer must be **grounded**: every number in it must appear in a query result. And the whole agent runs over an evaluation set on every change.
 
-**The complete program.** It runs with `python3` alone. The mock model plays the role of the LLM: it reads the conversation in the Anthropic Messages shape (`tool_use` and `tool_result` blocks), calls `search_schema` first, then tries scripted SQL for each question (some first attempts are wrong on purpose), charts multi-row results and writes the answer. With a real model, only `mock_model` changes.
+**The complete program.** The SQLite warehouse, the guarded tools, the grounding check and the evaluation run locally; the model is Claude Sonnet 5.5 through the Messages API (`tools=`, `tool_use` and `tool_result` blocks), so running it live needs `ANTHROPIC_API_KEY` and a few cents. The tests inject a scripted client so the program runs offline. Its script calls `search_schema` first, then sends fixed SQL for each question (some first attempts are wrong on purpose, and the October query forgets the `status` filter), charts multi-row results and writes the answer. That is why the output below is exactly reproducible, and why a live model will score differently: expect it to avoid the first mistake and perhaps the second, and measure it with this same evaluation. For a free run, swap in a Gemini or Ollama model through the router in [Building agents with real models](#realmodels); the loop and the guards do not change.
 
 ```python
 import json, re, sqlite3
 from collections import Counter
+import anthropic
 
 # ======== 1. the warehouse (a PostgreSQL mart in production) ========
 db = sqlite3.connect(":memory:")
@@ -3019,70 +3020,47 @@ def make_chart(title, labels, values):
 TOOLS = {"search_schema": search_schema, "run_sql": run_sql, "make_chart": make_chart}
 CHARTS = []
 
-# ======== 3. the mock model: scripted SQL per question, provider message shape ========
-PLANS = {   # what a real model would write; some first attempts are wrong on purpose
-  "Revenue by region": ["SELECT c.region, SUM(o.amount) FROM orders o JOIN customers c USING (customer_id) GROUP BY 1",
-                        "SELECT c.region, SUM(o.amount_eur) AS revenue FROM orders o JOIN customers c "
-                        "USING (customer_id) WHERE o.status = 'completed' GROUP BY 1 ORDER BY 2 DESC"],
-  "How many orders were refunded?": ["SELECT COUNT(*) FROM orders WHERE status = 'refunded'"],
-  "Revenue in October 2026": ["SELECT SUM(amount_eur) FROM orders WHERE order_date LIKE '2026-10%'"],
-  "Top customer by revenue": ["SELECT c.name, SUM(o.amount_eur) FROM orders o JOIN customers c USING (customer_id) "
-                              "WHERE o.status = 'completed' GROUP BY c.name ORDER BY 2 DESC LIMIT 1"],
-  "Software revenue per month": ["SELECT substr(o.order_date, 1, 7) AS month, SUM(o.amount_eur) FROM orders o "
-                                 "JOIN products p USING (product_id) WHERE p.category = 'software' "
-                                 "AND o.status = 'completed' GROUP BY 1 ORDER BY 1"],
-  "Average completed order value": ["SELECT ROUND(AVG(amount_eur), 2) FROM orders WHERE status = 'completed'"],
-}
-
-def mock_model(messages, tools):
-    question = messages[0]["content"]
-    results = [b for m in messages if m["role"] == "user" and isinstance(m["content"], list)
-               for b in m["content"] if b["type"] == "tool_result"]
-    sql_tries = sum(1 for m in messages if m["role"] == "assistant"
-                    for b in m["content"] if b["type"] == "tool_use" and b["name"] == "run_sql")
-    def call(name, **inp):
-        return {"stop_reason": "tool_use", "content": [
-            {"type": "tool_use", "id": f"tu_{len(messages)}", "name": name, "input": inp}]}
-    if not results:
-        return call("search_schema", query=question)
-    last = results[-1]
-    if last["is_error"] or sql_tries == 0:                 # read the error, try the next query
-        plan = PLANS[question]
-        return call("run_sql", sql=plan[min(sql_tries, len(plan) - 1)])
-    data = json.loads(last["content"]) if last["content"].startswith("{") else None
-    if data and len(data["rows"]) > 1 and len(data["columns"]) == 2 and not CHARTS_FOR.get(question):
-        CHARTS_FOR[question] = True
-        rows = data["rows"]
-        return call("make_chart", title=question, labels=[r[0] for r in rows], values=[r[1] for r in rows])
-    rows = data["rows"] if data else json.loads(results[-2]["content"])["rows"]
-    answer = "; ".join(" ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in r) for r in rows)
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text": f"{question}: {answer}"}]}
-CHARTS_FOR = {}
+# ======== 3. tool definitions the model sees, and the real model call ========
+TOOL_SPECS = [
+  {"name": "search_schema", "description": "Describe the tables relevant to a question. Call this first.",
+   "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+  {"name": "run_sql", "description": "Run ONE read-only SELECT on the warehouse (SQLite dialect). "
+   "Returns columns and rows, or an error message you can fix.",
+   "input_schema": {"type": "object", "properties": {"sql": {"type": "string"}}, "required": ["sql"]}},
+  {"name": "make_chart", "description": "Draw a bar chart of values already returned by run_sql.",
+   "input_schema": {"type": "object", "properties": {"title": {"type": "string"},
+       "labels": {"type": "array", "items": {"type": "string"}},
+       "values": {"type": "array", "items": {"type": "number"}}}, "required": ["title", "labels", "values"]}},
+]
+SYSTEM = ("You are a data analyst agent. Use search_schema first, then run_sql. Revenue means completed "
+          "orders only. Chart multi-row results with make_chart. Answer in one line that starts with "
+          "the question, then a colon, then the numbers, and use only numbers from query results.")
 
 # ======== 4. the agent loop ========
-def run_agent(question, model=mock_model, max_steps=8, verbose=False):
+def run_agent(question, client, model="claude-sonnet-5-5", max_steps=8, verbose=False):
     messages = [{"role": "user", "content": question}]
     trace = {"sql": None, "rows": None, "retries": 0}
     for _ in range(max_steps):
-        resp = model(messages, TOOLS)
-        messages.append({"role": "assistant", "content": resp["content"]})
-        if resp["stop_reason"] != "tool_use":
-            return resp["content"][0]["text"], trace
+        resp = client.messages.create(model=model, max_tokens=2048, system=SYSTEM,
+                                      tools=TOOL_SPECS, messages=messages)
+        messages.append({"role": "assistant", "content": resp.content})
+        if resp.stop_reason != "tool_use":
+            return "".join(b.text for b in resp.content if b.type == "text"), trace
         results = []
-        for block in resp["content"]:
-            if block["type"] != "tool_use":
+        for block in resp.content:
+            if block.type != "tool_use":
                 continue
             try:
-                out = TOOLS[block["name"]](**block["input"])
-                if block["name"] == "run_sql":
-                    trace.update(sql=block["input"]["sql"], rows=out["rows"])
+                out = TOOLS[block.name](**block.input)
+                if block.name == "run_sql":
+                    trace.update(sql=block.input["sql"], rows=out["rows"])
                 content, err = (json.dumps(out) if isinstance(out, dict) else out), False
             except ValueError as e:
                 content, err = f"Error: {e}", True
                 trace["retries"] += 1
             if verbose:
-                print(f"  {block['name']} -> {content.replace(chr(10), ' | ')[:72]}")
-            results.append({"type": "tool_result", "tool_use_id": block["id"],
+                print(f"  {block.name} -> {content.replace(chr(10), ' | ')[:72]}")
+            results.append({"type": "tool_result", "tool_use_id": block.id,
                             "content": content, "is_error": err})
         messages.append({"role": "user", "content": results})
     raise RuntimeError("step budget exhausted")
@@ -3094,7 +3072,8 @@ def grounded(answer, rows):
     allowed |= {float(x) for r in rows for v in r if isinstance(v, str) for x in re.findall(r"\d+", v)}
     return found <= allowed
 
-answer, trace = run_agent("Revenue by region", verbose=True)
+client = anthropic.Anthropic()
+answer, trace = run_agent("Revenue by region", client, verbose=True)
 print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
 print(json.dumps(CHARTS[-1]["data"]["values"]))      # what the UI renders as a bar chart
 
@@ -3123,7 +3102,7 @@ def evaluate():
     for q, gold_sql in GOLD.items():
         gold_rows = db.execute(gold_sql).fetchall()
         try:
-            answer, trace = run_agent(q)
+            answer, trace = run_agent(q, client)
             ok = same_result(trace["rows"], gold_rows, ordered="order by" in gold_sql.lower())
             ok_ground = grounded(answer, trace["rows"])
         except Exception as e:
@@ -3135,7 +3114,6 @@ def evaluate():
     ex = sum(s[1] for s in scores) / len(scores)
     print(f"execution accuracy: {ex:.0%} ({sum(s[1] for s in scores)}/{len(scores)})")
 
-CHARTS_FOR.clear()
 evaluate()
 ```
 
@@ -3176,7 +3154,7 @@ Three lessons are in that output. First, **self-correction worked**: the first q
 
 **Answer quality beyond the number.** A good answer states the interpretation ("revenue means completed orders, in EUR, by order date"), shows the SQL, gives the number with its unit and period, and adds a caveat when data is incomplete (today's partition still loading). Put these rules in the system prompt and check them with a rubric in evaluation.
 
-**Charts.** Let the model choose the chart type from a short list (bar for categories, line for time, table for many columns) and produce a Vega-Lite spec, which the UI renders. Never let it invent data for the chart: the chart tool should take a result handle from `run_sql`, not raw numbers typed by the model. In the example the mock passes values, which keeps it short; a real system passes the handle.
+**Charts.** Let the model choose the chart type from a short list (bar for categories, line for time, table for many columns) and produce a Vega-Lite spec, which the UI renders. Never let it invent data for the chart: the chart tool should take a result handle from `run_sql`, not raw numbers typed by the model. In the example the model passes the values, which keeps it short; a real system passes the handle.
 
 **Clarifying questions.** "Who are our best customers?" has no single SQL. A good agent asks one short question ("by revenue or by order count, and over what period?") or states a default and its assumption. Include such questions in the evaluation set with the expected behaviour.
 
@@ -4517,11 +4495,12 @@ Some answers cannot be checked by code: is this explanation faithful to the data
 
 The formula is kappa = (p_o - p_e) / (1 - p_e), where p_o is observed agreement and p_e is the agreement two raters would reach by chance given how often each says "pass" and "fail". Common rough guides: above 0.8 is strong, 0.6 to 0.8 substantial, below 0.4 weak.
 
-The program builds a judge for one criterion, runs it as a scripted mock in the Messages API response shape (a real model call returns the same shape), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap.
+The program builds a judge for one criterion with a real Claude call (Sonnet 5.5, a structured `pass` or `fail` verdict through `output_config.format`), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap. Use a judge from a different model family than the agent being tested: here the agent is a Gemini or open-weight model, so Claude judges it. If your agent is Claude, change `JUDGE_MODEL` to a Gemini model through the router in [Building agents with real models](#realmodels). The code needs `ANTHROPIC_API_KEY`. The tests inject a scripted client whose replies follow a fixed rule with two flaws on purpose (it ignores unsupported claims and is impressed by long answers), so the output below is real output of this code but it shows the method, not how Sonnet 5.5 grades; your live judge will make different mistakes, and finding them is the point of the calibration set.
 
 ```python
 import json, re
 from collections import Counter
+import anthropic
 
 # ======== 1. the judge prompt: one criterion, a binary verdict, reasoning first ========
 JUDGE_PROMPT = """You grade answers from a data analyst agent.
@@ -4530,29 +4509,23 @@ and makes no claim the reference does not support.
 Question: {question}
 Reference: {reference}
 Answer: {answer}
-Reply with JSON only: {{"reasoning": "<one sentence>", "verdict": "pass" or "fail"}}"""
+Give one sentence of reasoning first, then the verdict."""
 
-# ======== 2. a scripted judge in the Messages API response shape ========
-def mock_judge(messages):
-    """Plays the LLM. Mostly right, with one realistic flaw: long answers impress it."""
-    p = messages[0]["content"]
-    ref = re.search(r"Reference: (.*)", p).group(1)
-    ans = re.search(r"Answer: (.*)", p).group(1)
-    ref_nums = set(re.findall(r"\d+", ref))
-    ok = bool(ref_nums & set(re.findall(r"\d+", ans))) and "EUR" in ans
-    if len(ans.split()) > 18:                     # verbosity bias
-        ok = True
-    verdict = {"reasoning": "number and unit match" if ok else "number or unit missing",
-               "verdict": "pass" if ok else "fail"}
-    return {"role": "assistant", "stop_reason": "end_turn",
-            "content": [{"type": "text", "text": json.dumps(verdict)}]}
+# ======== 2. the judge: a real model call that returns a structured verdict ========
+JUDGE_MODEL = "claude-sonnet-5-5"
+VERDICT = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"reasoning": {"type": "string"},
+                   "verdict": {"type": "string", "enum": ["pass", "fail"]}},
+    "required": ["reasoning", "verdict"]}}}
 
-def judge(question, reference, answer, model=mock_judge):
+def judge(client, question, reference, answer, model=JUDGE_MODEL):
     prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer)
-    resp = model([{"role": "user", "content": prompt}])
+    resp = client.messages.create(model=model, max_tokens=300, output_config=VERDICT,
+                                  messages=[{"role": "user", "content": prompt}])
     try:
-        return json.loads(resp["content"][0]["text"])["verdict"]
-    except (json.JSONDecodeError, KeyError):
+        return json.loads(resp.content[0].text)["verdict"]
+    except (json.JSONDecodeError, KeyError, IndexError):
         return "fail"                              # unparseable verdicts count as fail, and are logged
 
 # ======== 3. a calibration set: answers labelled by a domain expert ========
@@ -4574,7 +4547,8 @@ LABELLED = [   # (answer, human label)
    "as defined by the finance revenue metric.", "pass"),
 ]
 human = [h for _, h in LABELLED]
-model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+client = anthropic.Anthropic()
+model = [judge(client, "Revenue in October 2026?", REF, a) for a, _ in LABELLED]
 
 # ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
 def cohen_kappa(a, b):
@@ -4595,22 +4569,25 @@ for (a, h), m in zip(LABELLED, model):
         print(f"  disagree: human={h} judge={m}  {a[:50]}")
 
 # ======== 5. pairwise comparison with a position swap ========
-def mock_pairwise(prompt):
-    """Prefers the answer with the reference number; on a tie, prefers whatever came first."""
-    a = re.search(r"Answer A: (.*)", prompt).group(1)
-    b = re.search(r"Answer B: (.*)", prompt).group(1)
-    sa, sb = ("200 EUR" in a), ("200 EUR" in b)
-    return "A" if sa > sb else "B" if sb > sa else "A"           # position bias on ties
+PAIR = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"better": {"type": "string", "enum": ["A", "B"]}}, "required": ["better"]}}}
 
-def compare(x, y):
-    first = mock_pairwise(f"Answer A: {x}\nAnswer B: {y}")
-    second = mock_pairwise(f"Answer A: {y}\nAnswer B: {x}")
+def pairwise(client, prompt, model=JUDGE_MODEL):
+    resp = client.messages.create(model=model, max_tokens=50, output_config=PAIR,
+        messages=[{"role": "user", "content":
+                   "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt}])
+    return json.loads(resp.content[0].text)["better"]
+
+def compare(client, x, y):
+    first = pairwise(client, f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(client, f"Answer A: {y}\nAnswer B: {x}")
     if first == "A" and second == "B": return "x"
     if first == "B" and second == "A": return "y"
     return "tie (position-dependent)"
 
-print(compare("200 EUR.", "290 EUR."))
-print(compare("200 EUR.", "October revenue was 200 EUR."))
+print(compare(client, "200 EUR.", "290 EUR."))
+print(compare(client, "200 EUR.", "October revenue was 200 EUR."))
 ```
 
 Output:
@@ -4624,9 +4601,9 @@ x
 tie (position-dependent)
 ```
 
-The judge agrees with the expert on 10 of 12 answers, but kappa is 0.67, not 0.83, because both raters say "pass" often enough that some agreement is expected by chance. The per-class rates show where the problem is: the judge never fails a good answer (TPR 1.00) but lets a third of the bad ones through (TNR 0.67). The two disagreements are its two real flaws. It missed an **unsupported claim** ("up 10% on last year" appears nowhere in the reference), and it passed a **long, confident, wrong** answer. Both are well-documented judge biases. The fix is in the rubric and the evidence, not in more runs: add "every number and comparison must appear in the reference" with an example of a failing answer, and include a short wrong-but-long example in the prompt.
+The scripted judge agrees with the expert on 10 of 12 answers, but kappa is 0.67, not 0.83, because both raters say "pass" often enough that some agreement is expected by chance. The per-class rates show where the problem is: the judge never fails a good answer (TPR 1.00) but lets a third of the bad ones through (TNR 0.67). The two disagreements are its two built-in flaws, and a live judge shows the same kinds of flaw in its own way. It missed an **unsupported claim** ("up 10% on last year" appears nowhere in the reference), and it passed a **long, confident, wrong** answer. Both are well-documented judge biases. The fix is in the rubric and the evidence, not in more runs: add "every number and comparison must appear in the reference" with an example of a failing answer, and include a short wrong-but-long example in the prompt.
 
-The pairwise part shows **position bias**. When both answers contain the right number, the scripted judge prefers whichever comes first, so the verdict flips when the order is swapped. Running both orders and counting only consistent wins turns a hidden bias into a visible tie.
+The pairwise part shows **position bias**. When both answers contain the right number, the scripted judge prefers whichever comes first (live models show a milder version of the same habit), so the verdict flips when the order is swapped. Running both orders and counting only consistent wins turns a hidden bias into a visible tie.
 
 > **Pitfall:** Using a judge without measuring it. "We use GPT as a judge" is not an evaluation method until you can say "it agrees with our analysts at kappa 0.8 on 150 labelled answers, and we recheck monthly". An unmeasured judge can make every prompt change look like an improvement.
 
@@ -6189,7 +6166,7 @@ The second idea is just as important: **most problems do not need an agent.** A 
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** Every from-scratch example in this section runs with plain `python3` and a small **mock model**: a function that returns scripted responses in the same shape a real model API returns. You see the real control flow without an API key or a bill. Swapping the mock for a real client is a one-line change, shown where it matters.
+> **Tip:** The model-API examples in this section use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. Some smaller from-scratch examples still use a plain mock function to show the control flow.
 
 ## Agents and LLMs
 
@@ -6497,23 +6474,17 @@ The shape is the same as before: a list of messages in, one message plus a finis
 | `refusal` | The model declined for safety reasons | Do not retry blindly; log and surface it |
 | `model_context_window_exceeded` | The conversation filled the context window | Trim or summarise history, then continue |
 
-OpenAI-compatible servers such as vLLM and Ollama report the equivalent in `finish_reason` (`stop`, `length`, `tool_calls`), and tool calls appear in the message's `tool_calls` list. This mock-based example shows the handling pattern; the response is a plain dictionary in the same shape the SDK returns:
+OpenAI-compatible servers such as vLLM and Ollama report the equivalent in `finish_reason` (`stop`, `length`, `tool_calls`), and tool calls appear in the message's `tool_calls` list. The example below is the handling pattern on a real `client.messages.create` call. It needs `ANTHROPIC_API_KEY`; the tests in this course inject a scripted client so they run offline (see [Building agents with real models](#realmodels), layer 1). To try it free, point the same loop at Gemini or Ollama through the router in [Building agents with real models](#realmodels).
 
 ```python
-def mock_create(messages, max_tokens):
-    """Stands in for client.messages.create: returns the provider's response shape."""
-    return {
-        "id": "msg_mock_01",
-        "role": "assistant",
-        "content": [{"type": "text", "text": "Row counts dropped 40% because the upstream file was empty."}],
-        "stop_reason": "max_tokens" if max_tokens < 20 else "end_turn",
-        "usage": {"input_tokens": 1830, "output_tokens": 17},
-    }
+import anthropic
+
+client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY from the environment
 
 def handle(response):
-    match response["stop_reason"]:
+    match response.stop_reason:
         case "end_turn":
-            return "".join(b["text"] for b in response["content"] if b["type"] == "text")
+            return "".join(b.text for b in response.content if b.type == "text")
         case "max_tokens":
             raise RuntimeError("answer was cut off: raise max_tokens or ask for less")
         case "tool_use":
@@ -6524,18 +6495,20 @@ def handle(response):
             raise RuntimeError(f"unhandled stop_reason {other!r}")
 
 messages = [{"role": "user", "content": "Why did the orders load drop yesterday?"}]
-resp = mock_create(messages, max_tokens=1024)
-print(handle(resp))        # Row counts dropped 40% because the upstream file was empty.
-print(resp["usage"])       # {'input_tokens': 1830, 'output_tokens': 17}
+resp = client.messages.create(model="claude-haiku-5-5", max_tokens=1024, messages=messages)
+print(handle(resp))                                          # the model's answer
+print(resp.usage.input_tokens, resp.usage.output_tokens)     # log this on every call
 
-messages.append({"role": "assistant", "content": resp["content"]})   # keep the history
+messages.append({"role": "assistant", "content": resp.content})   # keep the history
 messages.append({"role": "user", "content": "Which file?"})
 print([m["role"] for m in messages])   # ['user', 'assistant', 'user']
 try:
-    handle(mock_create(messages, max_tokens=10))
+    handle(client.messages.create(model="claude-haiku-5-5", max_tokens=10, messages=messages))
 except RuntimeError as e:
-    print(e)               # answer was cut off: raise max_tokens or ask for less
+    print(e)               # answer was cut off: raise max_tokens or ask for less (when 10 tokens are not enough)
 ```
+
+I ran this against a scripted transport (the real SDK, a fake HTTP server) whose first reply was `end_turn` and whose second was `max_tokens`. It printed the scripted answer, `1830 17`, `['user', 'assistant', 'user']` and the cut-off message. The wording of a live answer will differ; the stop-reason handling is what the example teaches. The `usage` object is your cost data, so log it with the model id.
 
 **Streaming.** Without streaming you wait for the whole answer. With streaming the server sends **server-sent events** as tokens are produced, so a user sees text after a fraction of a second, and long generations do not hit HTTP timeouts. The SDK hides the event plumbing:
 
@@ -6573,21 +6546,18 @@ After each call, `response.usage` reports the real input and output tokens (and 
 
 ```python
 import random
-
-class RateLimitError(Exception):
-    def __init__(self, retry_after=None):
-        super().__init__("429 rate limited")
-        self.retry_after = retry_after          # seconds, from the retry-after header
+import anthropic
 
 def call_with_backoff(fn, max_attempts=5, base=1.0, cap=30.0, rng=random.Random(0), sleep=None):
     for attempt in range(1, max_attempts + 1):
         try:
             return fn()
-        except RateLimitError as err:
+        except anthropic.RateLimitError as err:             # HTTP 429
             if attempt == max_attempts:
                 raise
-            if err.retry_after is not None:
-                delay = err.retry_after                       # the server knows best
+            retry_after = err.response.headers.get("retry-after")
+            if retry_after is not None:
+                delay = float(retry_after)                    # the server knows best
             else:
                 delay = min(cap, base * 2 ** (attempt - 1))   # 1, 2, 4, 8 ... seconds
                 delay = rng.uniform(0, delay)                 # "full jitter"
@@ -6595,18 +6565,19 @@ def call_with_backoff(fn, max_attempts=5, base=1.0, cap=30.0, rng=random.Random(
             if sleep:
                 sleep(delay)                                  # pass time.sleep in real code
 
-# A fake endpoint that is rate limited twice, then succeeds.
-responses = iter([RateLimitError(), RateLimitError(retry_after=3), {"stop_reason": "end_turn"}])
-def fake_call():
-    r = next(responses)
-    if isinstance(r, Exception):
-        raise r
-    return r
+# max_retries=0 turns off the SDK's own retries so this wrapper is the only one.
+client = anthropic.Anthropic(max_retries=0)
+resp = call_with_backoff(lambda: client.messages.create(
+    model="claude-haiku-5-5", max_tokens=256, messages=[{"role": "user", "content": "ping"}]))
+print(resp.stop_reason)
+```
 
-print(call_with_backoff(fake_call))
-# attempt 1 rate limited, waiting 0.84s
-# attempt 2 rate limited, waiting 3.00s
-# {'stop_reason': 'end_turn'}
+The tests inject a scripted client that answers 429, then 429 with `retry-after: 3`, then a normal reply. That run printed:
+
+```
+attempt 1 rate limited, waiting 0.84s
+attempt 2 rate limited, waiting 3.00s
+end_turn
 ```
 
 > **Pitfall:** Retrying 400-class errors other than 429. A 400 (bad request) or 401 (bad key) will fail the same way every time; retrying only burns quota. Retry 429, 5xx and network errors; fail fast on the rest.
@@ -6808,10 +6779,11 @@ Every agent, whatever framework wraps it, runs this loop:
 3. **Act**: if there are tool calls, run them, and append the results to the history.
 4. **Check the stop conditions**, then go back to step 1.
 
-Here is the whole thing in plain Python, with two tools and a mock model. The mock is a small rule-based function that reads the conversation and replies in the Claude Messages API shape, so the loop is exactly what you would run against the real API. The scenario: the `analytics.orders` table loaded zero rows today.
+Here is the whole thing in plain Python, with two tools and the real Claude Messages API (`anthropic` SDK, needs `ANTHROPIC_API_KEY`). The scenario: the `analytics.orders` table loaded zero rows today. The tests inject a scripted client so they run offline; to run it free, use the Gemini or Ollama router in [Building agents with real models](#realmodels).
 
 ```python
 import json
+import anthropic
 
 # ---- 1. Tools: plain functions, plus the descriptions the model reads ----
 TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
@@ -6835,68 +6807,51 @@ TOOL_SPECS = [
                       "required": ["uri"]}},
 ]
 
-# ---- 2. A mock model: reads the conversation, replies in the Messages API shape ----
-def mock_model(system, messages, tools):
-    results = [json.loads(b["content"]) for m in messages if m["role"] == "user"
-               and isinstance(m["content"], list) for b in m["content"]
-               if b["type"] == "tool_result" and not b.get("is_error")]
-    def reply(content, stop):
-        return {"role": "assistant", "content": content, "stop_reason": stop,
-                "usage": {"input_tokens": 400 + 150 * len(messages), "output_tokens": 60}}
-    if not results:                                   # nothing observed yet: look at the table
-        return reply([{"type": "text", "text": "Checking the last load."},
-                      {"type": "tool_use", "id": "tu_1", "name": "get_table_stats",
-                       "input": {"table": "analytics.orders"}}], "tool_use")
-    last = results[-1]
-    if "rows_loaded" in last and last["rows_loaded"] == 0:   # zero rows: inspect the source file
-        return reply([{"type": "tool_use", "id": "tu_2", "name": "get_file_size",
-                       "input": {"uri": last["source"]}}], "tool_use")
-    return reply([{"type": "text", "text":
-                   f"The load read {last['uri']}, which is {last['bytes']} bytes. "
-                   "The upstream file was empty; ask the source team to re-deliver, then re-run."}],
-                 "end_turn")
-
-# ---- 3. The agent loop ----
-def run_agent(goal, model, tools, tool_specs, system="", max_steps=8, token_budget=20_000):
+# ---- 2. The agent loop ----
+def run_agent(goal, client, tools, tool_specs, system="", max_steps=8, token_budget=20_000,
+              model="claude-sonnet-5-5"):
     messages = [{"role": "user", "content": goal}]
     state = {"steps": 0, "tokens": 0, "tool_calls": []}
     while True:
         if state["steps"] >= max_steps:
             return "stopped: step limit reached", state
-        response = model(system, messages, tool_specs)              # think
+        response = client.messages.create(                           # think
+            model=model, max_tokens=4096, system=system, tools=tool_specs, messages=messages)
         state["steps"] += 1
-        state["tokens"] += sum(response["usage"].values())
-        messages.append({"role": "assistant", "content": response["content"]})
+        state["tokens"] += response.usage.input_tokens + response.usage.output_tokens
+        messages.append({"role": "assistant", "content": response.content})
 
-        if response["stop_reason"] == "end_turn":                   # done
-            text = "".join(b["text"] for b in response["content"] if b["type"] == "text")
+        if response.stop_reason == "end_turn":                       # done
+            text = "".join(b.text for b in response.content if b.type == "text")
             return text, state
-        if response["stop_reason"] != "tool_use":                    # max_tokens, refusal...
-            return f"stopped: {response['stop_reason']}", state
+        if response.stop_reason != "tool_use":                       # max_tokens, refusal...
+            return f"stopped: {response.stop_reason}", state
 
         results = []
-        for block in response["content"]:                           # act
-            if block["type"] != "tool_use":
+        for block in response.content:                               # act
+            if block.type != "tool_use":
                 continue
-            state["tool_calls"].append(block["name"])
+            state["tool_calls"].append(block.name)
             try:
-                output = tools[block["name"]](**block["input"])
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
+                output = tools[block.name](**block.input)
+                results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": json.dumps(output)})
             except Exception as exc:                                 # errors go back to the model
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
+                results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": f"{type(exc).__name__}: {exc}", "is_error": True})
         messages.append({"role": "user", "content": results})       # observe
         if state["tokens"] > token_budget:
             return "stopped: token budget exhausted", state
 
-answer, state = run_agent("Why did analytics.orders load 0 rows today?",
-                          mock_model, TOOLS, TOOL_SPECS)
+client = anthropic.Anthropic()
+answer, state = run_agent("Why did analytics.orders load 0 rows today?", client, TOOLS, TOOL_SPECS)
 print(answer)
 # The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
 print(state)
-# {'steps': 3, 'tokens': 2730, 'tool_calls': ['get_table_stats', 'get_file_size']}
+# {'steps': 3, 'tokens': 2280, 'tool_calls': ['get_table_stats', 'get_file_size']}
 ```
+
+The two output comments come from a run with a scripted client: the script asked for `get_table_stats`, then `get_file_size`, then answered, and the real loop ran the real tools in between. The token count is the sum of the scripted `usage` fields. A live model words its answer differently and may use a different number of steps and tokens; the loop, the tools and the stop handling are what this example teaches.
 
 Read the loop slowly; every line is there for a reason:
 
@@ -6917,53 +6872,19 @@ Read the loop slowly; every line is there for a reason:
 | Repeated identical calls or repeated errors | Detects a stuck loop early |
 | A "done" or "escalate" tool called by the model | An explicit, structured way for the model to finish |
 
-Here is the step limit catching a model that keeps retrying a misspelt table name (continuing the example above):
+Here is the step limit catching a model that keeps retrying a misspelt table name (continuing the example above; `stubborn_client` is the scripted client described in the first comment):
 
 ```python
-def stubborn_model(system, messages, tools):
-    return {"role": "assistant", "stop_reason": "tool_use",
-            "usage": {"input_tokens": 500, "output_tokens": 30},
-            "content": [{"type": "tool_use", "id": f"tu_{len(messages)}",
-                         "name": "get_table_stats", "input": {"table": "analytics.order"}}]}
-
-answer, state = run_agent("Why did the load fail?", stubborn_model, TOOLS, TOOL_SPECS, max_steps=3)
+# In the tests, a scripted client replies to every request with the same wrong call:
+# tool_use get_table_stats {"table": "analytics.order"}   (the real table is analytics.orders)
+answer, state = run_agent("Why did the load fail?", stubborn_client, TOOLS, TOOL_SPECS, max_steps=3)
 print(answer)                  # stopped: step limit reached
 print(state["tool_calls"])     # ['get_table_stats', 'get_table_stats', 'get_table_stats']
 ```
 
 **State.** There are two kinds of state in an agent. The **conversation** (the `messages` list) is what the model sees; it grows every step and is bounded by the context window. The **run state** (`state` above, plus anything your tools changed in the world) is what your program tracks. Keep them separate: the model does not need to see your token counter, and your program should not have to parse the conversation to find out how many steps ran. For long or resumable runs, persist both after every step, like a checkpoint in a streaming job, so a crash or a human approval pause can resume where it stopped.
 
-**The same loop against the real API.** Swap the mock for the SDK and nothing structural changes:
-
-```python
-import json
-import anthropic
-
-client = anthropic.Anthropic()
-
-def run_claude_agent(goal, tools, tool_specs, system, max_steps=8):
-    messages = [{"role": "user", "content": goal}]
-    for _ in range(max_steps):
-        response = client.messages.create(
-            model="claude-opus-5-5", max_tokens=16000,
-            system=system, tools=tool_specs, messages=messages,
-        )
-        messages.append({"role": "assistant", "content": response.content})
-        if response.stop_reason != "tool_use":
-            return response                              # end_turn, max_tokens, refusal...
-        results = []
-        for block in response.content:
-            if block.type != "tool_use":
-                continue
-            try:
-                content, is_error = json.dumps(tools[block.name](**block.input)), False
-            except Exception as exc:
-                content, is_error = f"{type(exc).__name__}: {exc}", True
-            results.append({"type": "tool_result", "tool_use_id": block.id,
-                            "content": content, "is_error": is_error})
-        messages.append({"role": "user", "content": results})
-    raise RuntimeError("step limit reached")
-```
+**Production notes for the same loop.** The loop above is the real-API version. Raise `max_tokens` for long thinking turns (the loop returns `stopped: max_tokens` otherwise) and stream long replies ([The Claude platform for agent builders](#claudeplatform)).
 
 The SDK also ships a **tool runner** that runs this loop for you: decorate functions with `@beta_tool` (the docstring and type hints become the tool description and schema) and call `client.beta.messages.tool_runner(...)` with `max_iterations` as the step limit. Frameworks such as LangGraph, the OpenAI Agents SDK and Google's Agent Development Kit (ADK) wrap the same loop with state, persistence and tracing ([Agent frameworks](#frameworks)). Write it by hand once so you know what they are doing.
 
@@ -7026,11 +6947,12 @@ You want the third, plus validation anyway, because constrained decoding guarant
 
 **JSON Schema** is the standard language for describing JSON shapes: types, required fields, enums, nested objects. Every provider accepts it, for tool parameters and for response formats, and **Pydantic** models generate it for you. In Python, a Pydantic model is the natural single source of truth: it is the schema you send, the validator you run on the result, and the typed object your code uses.
 
-**From scratch first.** To see what validation and repair involve, here is the whole cycle without any library: parse, check types and ranges, and on failure send the errors back to the model and ask again. The mock model makes two typical mistakes before getting it right.
+**From scratch first.** To see what validation and repair involve, here is the whole cycle without any library: ask Claude for JSON that matches a schema, parse it, check types and ranges, and on failure send the errors back to the model and ask again. Claude's constrained output (`output_config.format` with `type: "json_schema"`, no beta header) makes a wrong type or a missing field very unlikely, but the schema language cannot express a range such as 1 to 5 (it has no `minimum`), so your own check and repair loop still earns its place. The same loop is also the fallback for models without constrained decoding, such as a small model on Ollama. It needs `ANTHROPIC_API_KEY`; the tests inject a scripted client whose first two replies are deliberately bad (a text severity, then an out-of-range one), so they run offline and exercise the repair path.
 
 ```python
 import json
 from dataclasses import dataclass
+import anthropic
 
 @dataclass(frozen=True)
 class Incident:
@@ -7040,6 +6962,11 @@ class Incident:
     rerun: bool
 
 FIELDS = {"table": str, "severity": int, "cause": str, "rerun": bool}
+
+SCHEMA = {"type": "object", "additionalProperties": False,        # required by constrained output
+          "properties": {"table": {"type": "string"}, "severity": {"type": "integer"},
+                         "cause": {"type": "string"}, "rerun": {"type": "boolean"}},
+          "required": list(FIELDS)}
 
 def parse_incident(raw):
     start, end = raw.find("{"), raw.rfind("}")           # tolerate chatter around the JSON
@@ -7058,18 +6985,15 @@ def parse_incident(raw):
         raise ValueError("; ".join(errors))
     return Incident(**data)
 
-replies = iter([                                   # what a model without constraints might say
-    'Sure! Here is the JSON: {"table": "analytics.orders", "severity": "high", "cause": "empty file"}',
-    '{"table": "analytics.orders", "severity": 7, "cause": "empty upstream file", "rerun": true}',
-    '{"table": "analytics.orders", "severity": 4, "cause": "empty upstream file", "rerun": true}',
-])
-def mock_model(messages):
-    return next(replies)
-
-def extract(prompt, model, max_attempts=3):
+def extract(client, prompt, max_attempts=3, constrained=True):
     messages = [{"role": "user", "content": prompt}]
+    extra = {"output_config": {"format": {"type": "json_schema", "schema": SCHEMA}}} if constrained else {}
     for attempt in range(1, max_attempts + 1):
-        raw = model(messages)
+        resp = client.messages.create(model="claude-haiku-5-5", max_tokens=1024,
+                                      messages=messages, **extra)
+        if resp.stop_reason != "end_turn":                  # refusal or max_tokens: the JSON may be cut
+            raise RuntimeError(f"stopped early: {resp.stop_reason}")
+        raw = resp.content[0].text
         try:
             return parse_incident(raw), attempt
         except ValueError as err:                       # JSONDecodeError is a ValueError too
@@ -7079,14 +7003,14 @@ def extract(prompt, model, max_attempts=3):
                              f"Your JSON was invalid: {err}. Reply with only the corrected JSON object."})
     raise RuntimeError(f"no valid output after {max_attempts} attempts")
 
-incident, attempts = extract("Summarise this alert as JSON: ...", mock_model)
+incident, attempts = extract(anthropic.Anthropic(), "Summarise this alert as JSON: ...")
 print(incident, attempts)
 # attempt 1 rejected: 'severity' must be int, got str; missing field 'rerun'
 # attempt 2 rejected: 'severity' must be between 1 and 5
 # Incident(table='analytics.orders', severity=4, cause='empty upstream file', rerun=True) 3
 ```
 
-The repair message is specific ("must be between 1 and 5"), which is what lets the model fix it in one go. A vague "invalid, try again" wastes attempts.
+The three output lines above are from the scripted client (the live constrained model would usually pass on attempt 1). The repair message is specific ("must be between 1 and 5"), which is what lets the model fix it in one go. A vague "invalid, try again" wastes attempts. The scripted run also confirmed that the first request carried `output_config.format.type == "json_schema"`.
 
 **With Pydantic** (`pip install pydantic`), the same model is a few lines, and the schema comes for free:
 
@@ -11986,6 +11910,7 @@ The first two are nearly free and deterministic, so apply them first. Summarisat
 
 ```python
 import json
+import anthropic
 
 def tokens(msg):
     return max(1, len(json.dumps(msg)) // 4)
@@ -12013,17 +11938,23 @@ def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-ru
         out[i] = {"role": "user", "content": [block]}
     return out
 
-def mock_summarize(messages):
-    """Stand-in for a model call that summarises older turns."""
-    return ("Summary of earlier work: ran run_sql for 2026-11-17..20; PSP rows fell "
-            "from 1000 to 730 per PSP; no failed DAG runs found so far.")
+client = anthropic.Anthropic()
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns."""
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=400,
+        system="Summarise this agent transcript for the agent's own later use. Keep facts, "
+               "numbers and what was ruled out. Under 80 words.",
+        messages=[{"role": "user", "content": json.dumps(messages)}])
+    return resp.content[0].text
 
 def compact(messages, budget, keep_last=4):
     """Step 2: if still over budget, summarise everything except the goal and the last turns."""
     if total(messages) <= budget:
         return messages
     goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
-    first = {"role": "user", "content": goal["content"] + "\n\n" + mock_summarize(middle)}
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
     return [first] + recent          # recent starts with an assistant turn, so roles still alternate
 
 print("raw:", total(history))
@@ -12035,6 +11966,8 @@ step2 = compact(step1, budget=500)
 print("after compaction:", total(step2), "messages:", len(step2))
 # after compaction: 413 messages: 5
 ```
+
+This example needs `ANTHROPIC_API_KEY` for the summary call; the tests inject a scripted client that returns a fixed summary ("Summary of earlier work: ran run_sql for 2026-11-17..20; PSP rows fell from 1000 to 730 per PSP; no failed DAG runs found so far."), so the clearing and size numbers above are real output of this code and the compaction number depends on the length of the summary. A live Haiku writes its own summary, so expect a slightly different size. The free path is the same function pointed at a Gemini or Ollama model through the router in [Building agents with real models](#realmodels).
 
 Three details carry over to real systems:
 
@@ -12050,17 +11983,37 @@ Three details carry over to real systems:
 - **ADK** compacts session events with `EventsCompactionConfig` on the `App`, by a sliding window of invocations or a token threshold.
 
 ```python
-# Claude context editing: clear old tool results on the server (anthropic 2.13.0, beta)
-context_management = {"edits": [{
+# Claude context editing: clear old tool results on the server (anthropic 2.14.0, beta)
+CONTEXT = {"edits": [{
     "type": "clear_tool_uses_20250919",
     "trigger": {"type": "input_tokens", "value": 30_000},   # start clearing past 30k input tokens
     "keep": {"type": "tool_uses", "value": 3},                # keep the 3 most recent results
     "clear_at_least": {"type": "input_tokens", "value": 5_000},
     "exclude_tools": ["memory"],                               # never clear memory reads
 }]}
-# client.beta.messages.create(model=..., max_tokens=..., messages=..., tools=...,
-#                             betas=["context-management-2025-06-27"],
-#                             context_management=context_management)
+
+def managed_step(client, messages, tools=None):
+    r = client.beta.messages.create(
+        model="claude-sonnet-5-5", max_tokens=4096, messages=messages, tools=tools or [],
+        betas=["context-management-2025-06-27"], context_management=CONTEXT)
+    cm = r.context_management                                 # what the API cleared on this request
+    return r, [e.type for e in (cm.applied_edits if cm else [])]
+
+# Claude compaction, on demand: the API writes the summary, you put the block first
+def compact_on_demand(client, messages):
+    r = client.beta.messages.create(
+        model="claude-sonnet-5-5", max_tokens=16000, betas=["compact-2026-09-04"],
+        messages=messages, compaction={"type": "summarize"})
+    assert r.stop_reason == "compaction"                      # the whole reply is one compaction block
+    return [{"role": "assistant", "content": r.content}]
+
+# Claude compaction at a token threshold: the API decides when
+def threshold_request(client, messages):
+    return client.beta.messages.create(
+        model="claude-sonnet-5-5", max_tokens=4096, messages=messages,
+        betas=["compact-2026-01-12"],
+        context_management={"edits": [{"type": "compact_20260112",
+                                       "trigger": {"type": "input_tokens", "value": 150_000}}]})
 
 # LangChain 1.5: the same ideas as agent middleware
 from langchain.agents.middleware import (SummarizationMiddleware, ContextEditingMiddleware,
@@ -12081,6 +12034,8 @@ from google.adk.apps.app import EventsCompactionConfig
 compaction = EventsCompactionConfig(compaction_interval=5, overlap_size=1)
 # app = App(name="oncall", root_agent=root_agent, events_compaction_config=compaction)
 ```
+
+I ran the three Claude functions against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform).
 
 **Prompt caching.** Clearing and compaction reduce the tokens you send. Prompt caching reduces what you pay for the tokens you keep sending. The provider stores the processed state of a request's prefix; a later request with a byte-identical prefix reuses it at a fraction of the price and with lower latency. On Claude you mark cache breakpoints with `cache_control` on a block (or set a top-level `cache_control` that marks the last cacheable block automatically); cache writes cost more than normal input (1.25 times base for the default five-minute lifetime, more for one hour) and cache reads much less (about a tenth). The response's `usage` reports `cache_creation_input_tokens` and `cache_read_input_tokens`, which you should log. Self-hosted models get the same benefit from the inference server: vLLM's automatic prefix caching keeps the KV cache (the model's processed state for each token) of recent prefixes in GPU memory and reuses it for any request that starts the same way, which cuts latency and raises throughput rather than a bill. Hosted Gemini models offer implicit caching and explicit context caches with a TTL.
 
@@ -12813,7 +12768,7 @@ An open-book exam. The student does not need to have memorised the textbook; the
 | Embed | Embedding model and dimensions | Same model for documents and queries; re-embed on change |
 | Index | Exact or approximate (ANN), filters | Exact below about 100k chunks; ANN above ([AI and ML](index.html#aiml)) |
 | Retrieve | Top-k, filters, hybrid | Retrieve 20 to 50 candidates, keep 3 to 8 after reranking |
-| Assemble | Order, numbering, budget | Numbered sources with IDs, best first, question last |
+| Assemble | Order, source ids, budget | Sources with stable IDs (Claude: `search_result` blocks), best first, question last |
 | Generate | Instructions | Answer only from sources, cite each claim, say when unknown |
 | Check | Citation validation, groundedness | Every citation exists; claims supported |
 
@@ -12821,6 +12776,7 @@ An open-book exam. The student does not need to have memorised the textbook; the
 
 ```python
 import hashlib, math, re
+import anthropic
 
 DOCS = {   # small Markdown documents; "\n## " starts a section
     "runbook/orders_daily.md": "# orders_daily\n"
@@ -12866,38 +12822,50 @@ def retrieve(query, k=2):
     q = embed(query)
     return sorted(INDEX, key=lambda c: cosine(q, c["vec"]), reverse=True)[:k]
 
-def build_prompt(question, hits):
-    sources = "\n".join(f"[{i}] ({h['doc']}) {h['text']}" for i, h in enumerate(hits, 1))
-    return ("Answer only from the sources. Cite each claim as [n]. "
-            "If the sources do not contain the answer, say so.\n\n"
-            f"Sources:\n{sources}\n\nQuestion: {question}")
+SYSTEM = ("Answer only from the search results. If they do not contain the answer, say "
+          "'The sources do not say.'")
 
-def mock_model(prompt):
-    if "arrives after 06:00" in prompt:
-        return "The load waits up to two hours for a late PSP file, then the sensor fails [1]."
-    return "The sources do not say."
+def build_message(question, hits):
+    """Each retrieved chunk becomes a search_result block, so citations come back structured."""
+    results = [{"type": "search_result", "source": h["id"], "title": h["doc"],
+                "content": [{"type": "text", "text": h["text"]}],
+                "citations": {"enabled": True}} for h in hits]
+    return {"role": "user", "content": results + [{"type": "text", "text": question}]}
 
-def check_citations(answer, hits):
-    cited = {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
-    return {"cited": sorted(cited), "valid": all(1 <= n <= len(hits) for n in cited),
-            "grounded": bool(cited) or "do not say" in answer}
+def answer_question(client, question, hits):
+    resp = client.messages.create(model="claude-sonnet-5-5", max_tokens=1024, system=SYSTEM,
+                                  messages=[build_message(question, hits)])
+    text, cites = "", []
+    for block in resp.content:
+        if block.type == "text":
+            text += block.text
+            cites += [c for c in (block.citations or []) if c.type == "search_result_location"]
+    return text, cites
+
+def check_citations(text, cites, hits):
+    pairs = {(c.search_result_index, c.source) for c in cites}     # which result, which source id
+    return {"cited": sorted(src for _, src in pairs),
+            "valid": all(i < len(hits) and src == hits[i]["id"] for i, src in pairs),
+            "grounded": bool(cites) or "do not say" in text}
 
 question = "What happens when the PSP file for orders_daily is late?"
 hits = retrieve(question)
 print([h["id"] for h in hits])
 # ['runbook/orders_daily.md#1', 'runbook/orders_daily.md#0']
-answer = mock_model(build_prompt(question, hits))
-print(answer)
-# The load waits up to two hours for a late PSP file, then the sensor fails [1].
-print(check_citations(answer, hits))
-# {'cited': [1], 'valid': True, 'grounded': True}
+text, cites = answer_question(anthropic.Anthropic(), question, hits)
+print(text)
+# The load waits up to two hours for a late PSP file, then the sensor fails.
+print(check_citations(text, cites, hits))
+# {'cited': ['runbook/orders_daily.md#1'], 'valid': True, 'grounded': True}
 ```
+
+The retrieval half runs offline with no key. The generation half needs `ANTHROPIC_API_KEY`; the tests inject a scripted client whose reply is the sentence above with one `search_result_location` citation (fields `source`, `title`, `cited_text`, `search_result_index`, `start_block_index`, `end_block_index`) pointing at the first result, so the three printed lines are real output of this code. A live model words the answer itself and may cite more than one result. Citations are on for every result in the request or for none, and they cannot be combined with `output_config.format` (the API returns a 400); the details are in [The Claude platform for agent builders](#claudeplatform). Without Claude, use the numbered-sources prompt with `[n]` markers on a free Gemini or Ollama model (see the deeper notes below) and check the numbers in code.
 
 Three habits to copy:
 
 - **Chunks carry their context.** "Owner: Payments data team" is useless without "orders_daily". Prefixing the title (or a model-written one-line context, as Anthropic's contextual retrieval does) fixes the most common RAG failure: the right fact in a chunk that does not look relevant.
-- **Sources are numbered and the model must cite them.** That turns "is this answer right?" into a checkable question: does source [1] say this?
-- **Citations are checked in code.** A citation to a source that was not retrieved is a hallucination by definition. The groundedness check here is minimal; production systems add a model-based check that each sentence is supported by its cited passage.
+- **Sources have ids and the model must cite them.** With Claude, each chunk is a `search_result` block with a `source` and `title`, and the API returns citations pointing at the exact result and span. That turns "is this answer right?" into a checkable question: does the cited text say this?
+- **Citations are checked in code.** A citation to a source that was not retrieved is a hallucination by definition (the API's own citations are tied to the results you sent, but the check also catches code bugs such as a wrong index). The groundedness check here is minimal; production systems add a model-based check that each sentence is supported by its cited passage.
 
 **RAG as a tool.** In an agent, retrieval is usually not a fixed step before the model call but a tool the model calls: `search_docs(query)` ([Tool use and function calling](#tools) covers the tool interface and citations in provider APIs). The next topic is about that shift. The fundamentals above do not change: the tool runs the same pipeline and returns numbered, attributed passages.
 
@@ -15516,61 +15484,72 @@ Routing is the triage desk at a hospital. One nurse looks at each patient briefl
 
 ```python
 import json, re
+import anthropic
 
-def mock_llm(prompt, model="small"):
-    """Scripted classifier: returns JSON the way a structured-output call would."""
-    text = prompt.split("TICKET:")[-1].lower()
-    if "row count" in text or "why" in text:
-        return json.dumps({"label": "data_question", "confidence": 0.86})
-    if "broken" in text:
-        return json.dumps({"label": "pipeline_failure", "confidence": 0.55})
-    return json.dumps({"label": "other", "confidence": 0.9})
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00),
+         "claude-opus-5-5": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
 
 # ---- the routing table: each route has its own prompt, model tier and handler ----
 ROUTES = {
-    "access_request":   {"model": None,    "prompt": None},                       # no model needed
-    "pipeline_failure": {"model": "large", "prompt": "You are the on-call assistant..."},
-    "data_question":    {"model": "small", "prompt": "You answer questions about the marts..."},
-    "other":            {"model": None,    "prompt": None},
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-5",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-5", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
 }
 RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
          (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
 THRESHOLD = 0.7
+VERDICT = {"format": {"type": "json_schema", "schema": {         # constrained output: valid JSON, known labels
+    "type": "object", "additionalProperties": False,
+    "properties": {"label": {"type": "string", "enum": sorted(ROUTES)},
+                   "confidence": {"type": "number"}},
+    "required": ["label", "confidence"]}}}
 
-def route(ticket, llm):
+def classify(client, ticket):
+    resp = client.messages.create(
+        model=CLASSIFIER, max_tokens=100, output_config=VERDICT,
+        messages=[{"role": "user", "content":
+                   f"Classify this ticket and give your confidence from 0 to 1. TICKET: {ticket}"}])
+    u, (p_in, p_out) = resp.usage, PRICE[CLASSIFIER]
+    return resp, (u.input_tokens * p_in + u.output_tokens * p_out) / 1_000_000
+
+def route(ticket, client):
     for pattern, label in RULES:                                 # 1. cheap deterministic rules first
         if pattern.search(ticket):
-            return {"label": label, "by": "rule"}
-    raw = llm(f"Classify into one of {sorted(ROUTES)}. Reply as JSON. TICKET: {ticket}")
-    try:                                                         # 2. model classifier, checked in code
-        out = json.loads(raw)
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    resp, cost = classify(client, ticket)                        # 2. model classifier, checked in code
+    try:
+        out = json.loads(resp.content[0].text)
         label, conf = out["label"], float(out["confidence"])
-    except (ValueError, KeyError):
-        return {"label": "other", "by": "fallback", "reason": "unparseable"}
+    except (ValueError, KeyError, IndexError):
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
     if label not in ROUTES:
-        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}"}
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
     if conf < THRESHOLD:                                         # 3. unsure: send to a person
-        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}"}
-    return {"label": label, "by": "model", "model": ROUTES[label]["model"]}
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
 
+client = anthropic.Anthropic()
 for t in ["Please grant me access to sales_mart",
           "DAG orders_daily failed at 02:10",
           "Why is the row count of mart.revenue lower today?",
           "The dashboard looks broken"]:
-    print(route(t, mock_llm))
-# {'label': 'access_request', 'by': 'rule'}
-# {'label': 'pipeline_failure', 'by': 'rule'}
-# {'label': 'data_question', 'by': 'model', 'model': 'small'}
-# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55'}
+    print(route(t, client))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-5', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
 ```
 
-The router has three layers, cheapest first:
+The two model lines in the output come from a scripted client that answered `data_question` at 0.86 and `pipeline_failure` at 0.55, each with 120 input and 20 output tokens, so `cost_usd` is the real Haiku 5.5 arithmetic on scripted counts. A live Haiku call labels the tickets itself; the thresholds and fallbacks are what the example teaches. The `enum` makes an unknown label impossible with Claude's constrained output, so the `unknown label` branch only fires for models without it (a small model on Ollama via [Building agents with real models](#realmodels)). The router has three layers, cheapest first:
 
 1. **Rules.** A regular expression handles the obvious cases with no model call, no latency and no cost. In many systems rules handle a large share of the traffic.
 2. **A model classifier with structured output.** It returns a label and a confidence. Code checks that the label is one of the known routes; an unknown label is a failure, not a new route.
 3. **A fallback.** Low confidence, an unparseable reply or an unknown label all go to a safe default, here the human queue. The router never guesses.
 
-**Routing to models.** The `model` field in the routing table is model routing: the data question goes to a small model, the pipeline failure to a large one. The savings can be large because the price gap between model tiers is often ten times or more. A related idea is a **cascade**: try the cheap model first and escalate to the expensive one only when a check fails (low confidence, failed validation). The FrugalGPT paper studied cascades; RouteLLM trained routers that learn from preference data which queries need the strong model.
+**Routing to models.** The `model` field in the routing table is model routing: the data question goes to Sonnet 5.5, the pipeline failure to Opus 5.5, and Haiku 5.5 does only the labelling. The savings can be large because the price gap between model tiers is often ten times or more. A related idea is a **cascade**: try the cheap model first and escalate to the expensive one only when a check fails (low confidence, failed validation). The FrugalGPT paper studied cascades; RouteLLM trained routers that learn from preference data which queries need the strong model.
 
 | Classifier | Latency and cost | Accuracy | Use when |
 |---|---|---|---|
@@ -15846,8 +15825,8 @@ A site foreman gets the job "renovate this flat". Before walking in, nobody know
 **A data engineering example.** A bucket is being retired. The request is "move every DAG off the old landing bucket". How many files need changing, and which ones, depends on the repository. The orchestrator finds them and writes one focused instruction per file; workers each edit one file; code checks and combines the edits into a patch.
 
 ```python
-import json
-from concurrent.futures import ThreadPoolExecutor
+import asyncio, json
+import anthropic
 
 # The repository the agent works on: three DAG files, two still read the old bucket.
 REPO = {
@@ -15855,49 +15834,55 @@ REPO = {
     "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
     "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
 }
-
-def mock_llm(prompt):
-    if prompt.startswith("PLAN"):                 # orchestrator: decides the subtasks at run time
-        files = [f for f in json.loads(prompt.split("\n", 1)[1]) if "old-landing" in REPO[f]]
-        return json.dumps({"tasks": [{"id": i + 1, "file": f,
-                                      "instruction": "Point SRC at s3://landing-eu/"}
-                                     for i, f in enumerate(files)]})
-    if prompt.startswith("EDIT"):                 # worker: one file, one focused instruction
-        source = prompt.split("SOURCE:\n", 1)[1]
-        return source.replace("s3://old-landing/", "s3://landing-eu/")
-    return ""
-
 MAX_TASKS = 10
+PLAN_FORMAT = {"format": {"type": "json_schema", "schema": {     # the plan comes back as validated JSON
+    "type": "object", "additionalProperties": False,
+    "properties": {"tasks": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "properties": {"id": {"type": "integer"}, "file": {"type": "string"},
+                       "instruction": {"type": "string"}},
+        "required": ["id", "file", "instruction"]}}},
+    "required": ["tasks"]}}}
 
-def orchestrate(request, llm):
-    plan = json.loads(llm("PLAN " + request + "\n" + json.dumps(sorted(REPO))))
-    tasks = plan["tasks"]
+async def orchestrate(request, client):
+    planned = await client.messages.create(                    # orchestrator: the strong model plans
+        model="claude-opus-5-5", max_tokens=2000, output_config=PLAN_FORMAT,
+        messages=[{"role": "user", "content": f"{request}\nFiles that exist: {sorted(REPO)}\n"
+                   "Return one task per file that must change, with a short instruction."}])
+    tasks = json.loads(planned.content[0].text)["tasks"]
     if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
         raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
     unknown = [t["file"] for t in tasks if t["file"] not in REPO]
     if unknown:
         raise ValueError(f"plan names files that do not exist: {unknown}")
 
-    def work(task):                                          # each worker sees only its slice
+    async def work(task):                                    # each worker sees only its slice
         try:
-            new = llm(f"EDIT {task['instruction']}\nSOURCE:\n{REPO[task['file']]}")
-            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+            r = await client.messages.create(                # worker: the cheap model, one file
+                model="claude-haiku-5-5", max_tokens=1000,
+                messages=[{"role": "user", "content": f"{task['instruction']}\n"
+                           f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}"}])
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": r.content[0].text.strip()}
         except Exception as exc:
             return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(work, tasks))
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
 
     # synthesis: plain code here; often a final model call that writes the PR description
     failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
     return {"changed": [r["file"] for r in results if r["file"] not in failed],
             "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
 
-out = orchestrate("Move every DAG off the old landing bucket", mock_llm)
-print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
-print(out["failed"])                        # []
-print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket", anthropic.AsyncAnthropic())
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
 ```
+
+Needs `ANTHROPIC_API_KEY`. The tests inject a scripted client: the Opus request gets a fixed two-task plan and each Haiku request gets the file text with the bucket name replaced, so the three printed lines are real output of this code, and the log showed one `claude-opus-5-5` request followed by two `claude-haiku-5-5` requests. A live Opus decides the plan itself and a live Haiku rewrites the file; the gates and the synthesis are what the example teaches. For a free run, use the Gemini or Ollama router from [Building agents with real models](#realmodels) for both roles.
 
 The control points are all in code:
 
@@ -16176,10 +16161,11 @@ Watch a good engineer debug: "The table is empty. Let me check the load job. The
 
 **What it is.** ReAct, short for "reasoning and acting", comes from the paper by Yao et al. (2022). The model produces an interleaved trace of **Thought** (reasoning about what to do next), **Action** (a tool call) and **Observation** (the tool's result, inserted by the system), repeating until it writes a final answer. The reasoning helps the model plan and track progress; the actions let it fetch facts instead of inventing them; the observations keep the reasoning grounded.
 
-**The agent loop you already wrote is ReAct.** The `run_agent` loop in [Agentic AI foundations](#foundations) is this pattern with modern plumbing: the model's text (or thinking) is the thought, `tool_use` blocks are the actions, and `tool_result` blocks are the observations. To see where it came from, here is the original text-based form, in which the model writes plain text and code parses the actions out of it. The tools and scenario are the same as in the foundations loop:
+**The agent loop you already wrote is ReAct.** The `run_agent` loop in [Agentic AI foundations](#foundations) is this pattern with modern plumbing: the model's text (or thinking) is the thought, `tool_use` blocks are the actions, and `tool_result` blocks are the observations. To see where it came from, here is the original text-based form, in which the model writes plain text and code parses the actions out of it. It is also the form you use with an open-weight model that has no native tool calling. Here Claude Haiku 5.5 plays the text model, with `stop_sequences=["\nObservation:"]` so the API itself stops where the system must write the observation. The tools and scenario are the same as in the foundations loop; a native tool-use version follows it:
 
 ```python
 import json, re
+import anthropic
 
 # ---- Tools, as in the agent loop of the foundations section ----
 def get_table_stats(table):
@@ -16201,18 +16187,14 @@ Final Answer: the answer, citing the observations
 Tools: get_table_stats[{"table": ...}], get_file_size[{"uri": ...}]
 Question: """
 
-def mock_model(transcript):
-    """Scripted text completions, chosen by how many observations the transcript has."""
-    n = transcript.count("Observation:") - 1           # the prompt itself mentions it once
-    return [
-        'Thought: First check what the last load of the table did.\n'
-        'Action: get_table_stats[{"table": "analytics.orders"}]',
-        'Thought: Zero rows were loaded. The source file may be empty; check its size.\n'
-        'Action: get_file_size[{"uri": "s3://raw/orders/2026-11-23.csv"}]',
-        'Thought: The file is 0 bytes, so the load had nothing to read.\n'
-        'Final Answer: The source file s3://raw/orders/2026-11-23.csv is empty (0 bytes); '
-        'ask the source team to re-deliver it, then re-run the load.',
-    ][n]
+client = anthropic.Anthropic()
+
+def text_model(transcript):
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=500,
+        stop_sequences=["\nObservation:"],               # stop before the model invents an observation
+        messages=[{"role": "user", "content": transcript}])
+    return resp.content[0].text
 
 ACTION = re.compile(r"^Action: (\w+)\[(.*)\]\s*$", re.M)
 
@@ -16236,12 +16218,12 @@ def react(question, model, tools, max_steps=6):
         transcript += f"Observation: {observation}\n"
     return "stopped: step limit reached", transcript
 
-answer, transcript = react("Why did analytics.orders load 0 rows today?", mock_model, TOOLS)
+answer, transcript = react("Why did analytics.orders load 0 rows today?", text_model, TOOLS)
 print(transcript.split("Question: ", 1)[1])
 print("ANSWER:", answer)
 ```
 
-It prints the full trace:
+Needs `ANTHROPIC_API_KEY`. The trace below is from a scripted client that returned these three completions in order (the tests inject it, so they run offline); a live model words its thoughts differently. The run also confirmed that every request carried the stop sequence.
 
 ```text
 Why did analytics.orders load 0 rows today?
@@ -16257,7 +16239,43 @@ Final Answer: The source file s3://raw/orders/2026-11-23.csv is empty (0 bytes);
 ANSWER: The source file s3://raw/orders/2026-11-23.csv is empty (0 bytes); ask the source team to re-deliver it, then re-run the load.
 ```
 
-Three lines of the loop carry the lessons that still apply:
+**The native version.** Today the same agent uses `tool_use` blocks for the actions and Claude's own thinking as the thoughts. Adaptive thinking is `thinking={"type": "adaptive", "display": "summarized"}`; the `display` field is needed because the current models return thinking blocks with empty text by default. Pass the assistant content back unchanged, thinking blocks included, when you continue the loop ([Claude API essentials](#claudeplatform) has the rules for thinking and effort):
+
+```python
+SPECS = [{"name": "get_table_stats", "description": "Row count and source file of the last load of a table.",
+          "input_schema": {"type": "object", "properties": {"table": {"type": "string"}}, "required": ["table"]}},
+         {"name": "get_file_size", "description": "Size in bytes of a file in object storage (MinIO or S3).",
+          "input_schema": {"type": "object", "properties": {"uri": {"type": "string"}}, "required": ["uri"]}}]
+
+def react_native(question, client, max_steps=6):
+    messages = [{"role": "user", "content": question}]
+    for _ in range(max_steps):
+        resp = client.messages.create(
+            model="claude-opus-5-5", max_tokens=8000, tools=SPECS, messages=messages,
+            thinking={"type": "adaptive", "display": "summarized"})
+        messages.append({"role": "assistant", "content": resp.content})   # keep thinking blocks unchanged
+        results = []
+        for block in resp.content:
+            if block.type == "thinking":
+                print("Thought:", block.thinking)
+            elif block.type == "tool_use":
+                print(f"Action: {block.name}[{json.dumps(block.input)}]")
+                obs = json.dumps(TOOLS[block.name](**block.input))
+                print("Observation:", obs)
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": obs})
+            elif block.type == "text" and resp.stop_reason == "end_turn":
+                print("Final Answer:", block.text)
+        if resp.stop_reason != "tool_use":
+            return resp
+        messages.append({"role": "user", "content": results})
+    raise RuntimeError("step limit reached")
+
+react_native("Why did analytics.orders load 0 rows today?", anthropic.Anthropic())
+```
+
+With a scripted client that returned `thinking` blocks and `tool_use` blocks in the same order, this printed the same Thought, Action, Observation and Final Answer lines as the text trace above, and the first request carried `{'type': 'adaptive', 'display': 'summarized'}`. On a live model the thought text is a summary written by Claude, not a fixed string. Use the text parser only when the model has no native tool calling.
+
+Three lines of the text loop carry the lessons that still apply:
 
 - **Observations are written by the system, never by the model.** Text models trained on such traces sometimes continue past their action and invent an observation. The loop cuts the output at `Observation:`. Native tool calling removes this failure: the model stops at a `tool_use` block and only your code writes `tool_result`.
 - **Parsing failures become observations.** An output with no valid action gets an error observation telling the model the format, just as a tool error does.

@@ -545,3 +545,28 @@ Still to do, in this order (each: skeleton entry, section text written one group
 4. Final pass: home page text, glossary terms for every new tool, version-claim spot check, link check, push.
 
 Reminders for whoever continues: copy identifiers from the official docs (no guessing); tip "Checked against the official documentation on <date>" in each topic; Claude-first code with a free-model path (Gemini free tier or Ollama via the router in `#realmodels`); never print keys; the user is on the Pro plan, so write one group at a time and check usage between pieces.
+
+## Project coverage plan (added 2026-12-21; details in PROJECT_MAP.md)
+
+Mapping result: of 113 topics outside `projects`, `roles` and `interview`, the 9 current projects build 27 fully, 42 partly, 44 not at all. Plan: add 12 projects (P10 to P21) so every topic is built by at least one project, in 3 groups of about 4, each written with the usual checks (official docs for identifiers, offline code runs, figures in light and dark, decheck, linkcheck, bounding-box figure check):
+P10 claims intake with Batch and Files APIs; P11 chief-of-staff with long-term memory; P12 finance MCP server and Skills; P13 Managed Agents release engineer; P14 PR reviewer with Claude Code headless and hooks; P15 eval lab with CI gates and observability; P16 sales call-prep with routing, caching and cost dashboard; P17 red-team and guardrail lab; P18 contract review with agentic RAG and GraphRAG; P19 data platform agent suite; P20 study-coach squad in four frameworks; P21 capstone smart-building operations desk (MCP, A2A, Temporal, evals, Kubernetes).
+Order: write after the mock-example conversion finishes (both touch course files). The `skeleton.json` entries for the new projects are in PROJECT_MAP.md.
+
+## Mock examples converted (2026-12-21)
+
+All run with `anthropic` 2.14.0 against a scripted HTTP transport (no key, no paid call). Live behaviour of the models was not tested.
+
+| # | File, function | What changed |
+|---|---|---|
+| 1 | `foundations.md`, `handle` and `call_with_backoff` | Real `client.messages.create` on `claude-haiku-5-5`, `stop_reason` match, `usage` logged; backoff now catches `anthropic.RateLimitError`, reads `retry-after`, uses `max_retries=0` |
+| 2 | `foundations.md`, `run_agent` | Mock model removed; loop calls `client.messages.create(tools=...)` on `claude-sonnet-5-5`; max-steps and budget kept; step-limit demo uses a scripted client; duplicate "real API" loop replaced by a short note |
+| 3 | `foundations.md`, `extract` | `output_config.format` `json_schema` call on Haiku 5.5; validation-retry loop kept (schema cannot express 1 to 5) |
+| 4 | `patterns.md`, `route` / `classify` | Haiku 5.5 classifier with enum schema, routes to Sonnet 5.5 or Opus 5.5, `cost_usd` per call from pinned prices |
+| 5 | `patterns.md`, `orchestrate` | Async: Opus 5.5 plan as JSON schema, Haiku 5.5 workers with `asyncio.gather`; plan gates kept |
+| 6 | `patterns.md`, `react` / `react_native` | Text ReAct parser kept with a real Haiku call and `stop_sequences`; new native version with `thinking={"type":"adaptive","display":"summarized"}` |
+| 7 | `memory.md`, `summarize` / `compact` | Real Haiku summary call; context editing, on-demand `compaction={"type":"summarize"}` and `compact_20260112` made runnable functions |
+| 8 | `memory.md`, `answer_question` | `search_result` blocks with `citations: {"enabled": true}`; `search_result_location` citations checked in code |
+| 9 | `eval.md`, `judge` / `pairwise` | Sonnet 5.5 judge with structured verdict; kappa check and position swap kept; note to use another model family than the agent |
+| 10 | `dataagents.md`, `run_agent` | Claude tool loop with `TOOL_SPECS` over the same SQLite fixture; read-only guard and row cap kept (tool names unchanged: `search_schema`, `run_sql`, `make_chart`, no new `describe_table`) |
+
+Printed outputs come from scripted replies (examples 2, 3, 4, 5, 6, 8, 9, 10 mirror the old mock behaviour). Not verified live: model wording, whether Claude makes the same mistakes, beta header acceptance for examples 7.

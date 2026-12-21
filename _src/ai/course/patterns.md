@@ -248,61 +248,72 @@ Routing is the triage desk at a hospital. One nurse looks at each patient briefl
 
 ```python
 import json, re
+import anthropic
 
-def mock_llm(prompt, model="small"):
-    """Scripted classifier: returns JSON the way a structured-output call would."""
-    text = prompt.split("TICKET:")[-1].lower()
-    if "row count" in text or "why" in text:
-        return json.dumps({"label": "data_question", "confidence": 0.86})
-    if "broken" in text:
-        return json.dumps({"label": "pipeline_failure", "confidence": 0.55})
-    return json.dumps({"label": "other", "confidence": 0.9})
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00),
+         "claude-opus-5-5": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
 
 # ---- the routing table: each route has its own prompt, model tier and handler ----
 ROUTES = {
-    "access_request":   {"model": None,    "prompt": None},                       # no model needed
-    "pipeline_failure": {"model": "large", "prompt": "You are the on-call assistant..."},
-    "data_question":    {"model": "small", "prompt": "You answer questions about the marts..."},
-    "other":            {"model": None,    "prompt": None},
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-5",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-5", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
 }
 RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
          (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
 THRESHOLD = 0.7
+VERDICT = {"format": {"type": "json_schema", "schema": {         # constrained output: valid JSON, known labels
+    "type": "object", "additionalProperties": False,
+    "properties": {"label": {"type": "string", "enum": sorted(ROUTES)},
+                   "confidence": {"type": "number"}},
+    "required": ["label", "confidence"]}}}
 
-def route(ticket, llm):
+def classify(client, ticket):
+    resp = client.messages.create(
+        model=CLASSIFIER, max_tokens=100, output_config=VERDICT,
+        messages=[{"role": "user", "content":
+                   f"Classify this ticket and give your confidence from 0 to 1. TICKET: {ticket}"}])
+    u, (p_in, p_out) = resp.usage, PRICE[CLASSIFIER]
+    return resp, (u.input_tokens * p_in + u.output_tokens * p_out) / 1_000_000
+
+def route(ticket, client):
     for pattern, label in RULES:                                 # 1. cheap deterministic rules first
         if pattern.search(ticket):
-            return {"label": label, "by": "rule"}
-    raw = llm(f"Classify into one of {sorted(ROUTES)}. Reply as JSON. TICKET: {ticket}")
-    try:                                                         # 2. model classifier, checked in code
-        out = json.loads(raw)
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    resp, cost = classify(client, ticket)                        # 2. model classifier, checked in code
+    try:
+        out = json.loads(resp.content[0].text)
         label, conf = out["label"], float(out["confidence"])
-    except (ValueError, KeyError):
-        return {"label": "other", "by": "fallback", "reason": "unparseable"}
+    except (ValueError, KeyError, IndexError):
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
     if label not in ROUTES:
-        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}"}
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
     if conf < THRESHOLD:                                         # 3. unsure: send to a person
-        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}"}
-    return {"label": label, "by": "model", "model": ROUTES[label]["model"]}
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
 
+client = anthropic.Anthropic()
 for t in ["Please grant me access to sales_mart",
           "DAG orders_daily failed at 02:10",
           "Why is the row count of mart.revenue lower today?",
           "The dashboard looks broken"]:
-    print(route(t, mock_llm))
-# {'label': 'access_request', 'by': 'rule'}
-# {'label': 'pipeline_failure', 'by': 'rule'}
-# {'label': 'data_question', 'by': 'model', 'model': 'small'}
-# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55'}
+    print(route(t, client))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-5', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
 ```
 
-The router has three layers, cheapest first:
+The two model lines in the output come from a scripted client that answered `data_question` at 0.86 and `pipeline_failure` at 0.55, each with 120 input and 20 output tokens, so `cost_usd` is the real Haiku 5.5 arithmetic on scripted counts. A live Haiku call labels the tickets itself; the thresholds and fallbacks are what the example teaches. The `enum` makes an unknown label impossible with Claude's constrained output, so the `unknown label` branch only fires for models without it (a small model on Ollama via [Building agents with real models](#realmodels)). The router has three layers, cheapest first:
 
 1. **Rules.** A regular expression handles the obvious cases with no model call, no latency and no cost. In many systems rules handle a large share of the traffic.
 2. **A model classifier with structured output.** It returns a label and a confidence. Code checks that the label is one of the known routes; an unknown label is a failure, not a new route.
 3. **A fallback.** Low confidence, an unparseable reply or an unknown label all go to a safe default, here the human queue. The router never guesses.
 
-**Routing to models.** The `model` field in the routing table is model routing: the data question goes to a small model, the pipeline failure to a large one. The savings can be large because the price gap between model tiers is often ten times or more. A related idea is a **cascade**: try the cheap model first and escalate to the expensive one only when a check fails (low confidence, failed validation). The FrugalGPT paper studied cascades; RouteLLM trained routers that learn from preference data which queries need the strong model.
+**Routing to models.** The `model` field in the routing table is model routing: the data question goes to Sonnet 5.5, the pipeline failure to Opus 5.5, and Haiku 5.5 does only the labelling. The savings can be large because the price gap between model tiers is often ten times or more. A related idea is a **cascade**: try the cheap model first and escalate to the expensive one only when a check fails (low confidence, failed validation). The FrugalGPT paper studied cascades; RouteLLM trained routers that learn from preference data which queries need the strong model.
 
 | Classifier | Latency and cost | Accuracy | Use when |
 |---|---|---|---|
@@ -578,8 +589,8 @@ A site foreman gets the job "renovate this flat". Before walking in, nobody know
 **A data engineering example.** A bucket is being retired. The request is "move every DAG off the old landing bucket". How many files need changing, and which ones, depends on the repository. The orchestrator finds them and writes one focused instruction per file; workers each edit one file; code checks and combines the edits into a patch.
 
 ```python
-import json
-from concurrent.futures import ThreadPoolExecutor
+import asyncio, json
+import anthropic
 
 # The repository the agent works on: three DAG files, two still read the old bucket.
 REPO = {
@@ -587,49 +598,55 @@ REPO = {
     "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
     "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
 }
-
-def mock_llm(prompt):
-    if prompt.startswith("PLAN"):                 # orchestrator: decides the subtasks at run time
-        files = [f for f in json.loads(prompt.split("\n", 1)[1]) if "old-landing" in REPO[f]]
-        return json.dumps({"tasks": [{"id": i + 1, "file": f,
-                                      "instruction": "Point SRC at s3://landing-eu/"}
-                                     for i, f in enumerate(files)]})
-    if prompt.startswith("EDIT"):                 # worker: one file, one focused instruction
-        source = prompt.split("SOURCE:\n", 1)[1]
-        return source.replace("s3://old-landing/", "s3://landing-eu/")
-    return ""
-
 MAX_TASKS = 10
+PLAN_FORMAT = {"format": {"type": "json_schema", "schema": {     # the plan comes back as validated JSON
+    "type": "object", "additionalProperties": False,
+    "properties": {"tasks": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "properties": {"id": {"type": "integer"}, "file": {"type": "string"},
+                       "instruction": {"type": "string"}},
+        "required": ["id", "file", "instruction"]}}},
+    "required": ["tasks"]}}}
 
-def orchestrate(request, llm):
-    plan = json.loads(llm("PLAN " + request + "\n" + json.dumps(sorted(REPO))))
-    tasks = plan["tasks"]
+async def orchestrate(request, client):
+    planned = await client.messages.create(                    # orchestrator: the strong model plans
+        model="claude-opus-5-5", max_tokens=2000, output_config=PLAN_FORMAT,
+        messages=[{"role": "user", "content": f"{request}\nFiles that exist: {sorted(REPO)}\n"
+                   "Return one task per file that must change, with a short instruction."}])
+    tasks = json.loads(planned.content[0].text)["tasks"]
     if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
         raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
     unknown = [t["file"] for t in tasks if t["file"] not in REPO]
     if unknown:
         raise ValueError(f"plan names files that do not exist: {unknown}")
 
-    def work(task):                                          # each worker sees only its slice
+    async def work(task):                                    # each worker sees only its slice
         try:
-            new = llm(f"EDIT {task['instruction']}\nSOURCE:\n{REPO[task['file']]}")
-            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+            r = await client.messages.create(                # worker: the cheap model, one file
+                model="claude-haiku-5-5", max_tokens=1000,
+                messages=[{"role": "user", "content": f"{task['instruction']}\n"
+                           f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}"}])
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": r.content[0].text.strip()}
         except Exception as exc:
             return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(work, tasks))
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
 
     # synthesis: plain code here; often a final model call that writes the PR description
     failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
     return {"changed": [r["file"] for r in results if r["file"] not in failed],
             "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
 
-out = orchestrate("Move every DAG off the old landing bucket", mock_llm)
-print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
-print(out["failed"])                        # []
-print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket", anthropic.AsyncAnthropic())
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
 ```
+
+Needs `ANTHROPIC_API_KEY`. The tests inject a scripted client: the Opus request gets a fixed two-task plan and each Haiku request gets the file text with the bucket name replaced, so the three printed lines are real output of this code, and the log showed one `claude-opus-5-5` request followed by two `claude-haiku-5-5` requests. A live Opus decides the plan itself and a live Haiku rewrites the file; the gates and the synthesis are what the example teaches. For a free run, use the Gemini or Ollama router from [Building agents with real models](#realmodels) for both roles.
 
 The control points are all in code:
 
@@ -908,10 +925,11 @@ Watch a good engineer debug: "The table is empty. Let me check the load job. The
 
 **What it is.** ReAct, short for "reasoning and acting", comes from the paper by Yao et al. (2022). The model produces an interleaved trace of **Thought** (reasoning about what to do next), **Action** (a tool call) and **Observation** (the tool's result, inserted by the system), repeating until it writes a final answer. The reasoning helps the model plan and track progress; the actions let it fetch facts instead of inventing them; the observations keep the reasoning grounded.
 
-**The agent loop you already wrote is ReAct.** The `run_agent` loop in [Agentic AI foundations](#foundations) is this pattern with modern plumbing: the model's text (or thinking) is the thought, `tool_use` blocks are the actions, and `tool_result` blocks are the observations. To see where it came from, here is the original text-based form, in which the model writes plain text and code parses the actions out of it. The tools and scenario are the same as in the foundations loop:
+**The agent loop you already wrote is ReAct.** The `run_agent` loop in [Agentic AI foundations](#foundations) is this pattern with modern plumbing: the model's text (or thinking) is the thought, `tool_use` blocks are the actions, and `tool_result` blocks are the observations. To see where it came from, here is the original text-based form, in which the model writes plain text and code parses the actions out of it. It is also the form you use with an open-weight model that has no native tool calling. Here Claude Haiku 5.5 plays the text model, with `stop_sequences=["\nObservation:"]` so the API itself stops where the system must write the observation. The tools and scenario are the same as in the foundations loop; a native tool-use version follows it:
 
 ```python
 import json, re
+import anthropic
 
 # ---- Tools, as in the agent loop of the foundations section ----
 def get_table_stats(table):
@@ -933,18 +951,14 @@ Final Answer: the answer, citing the observations
 Tools: get_table_stats[{"table": ...}], get_file_size[{"uri": ...}]
 Question: """
 
-def mock_model(transcript):
-    """Scripted text completions, chosen by how many observations the transcript has."""
-    n = transcript.count("Observation:") - 1           # the prompt itself mentions it once
-    return [
-        'Thought: First check what the last load of the table did.\n'
-        'Action: get_table_stats[{"table": "analytics.orders"}]',
-        'Thought: Zero rows were loaded. The source file may be empty; check its size.\n'
-        'Action: get_file_size[{"uri": "s3://raw/orders/2026-11-23.csv"}]',
-        'Thought: The file is 0 bytes, so the load had nothing to read.\n'
-        'Final Answer: The source file s3://raw/orders/2026-11-23.csv is empty (0 bytes); '
-        'ask the source team to re-deliver it, then re-run the load.',
-    ][n]
+client = anthropic.Anthropic()
+
+def text_model(transcript):
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=500,
+        stop_sequences=["\nObservation:"],               # stop before the model invents an observation
+        messages=[{"role": "user", "content": transcript}])
+    return resp.content[0].text
 
 ACTION = re.compile(r"^Action: (\w+)\[(.*)\]\s*$", re.M)
 
@@ -968,12 +982,12 @@ def react(question, model, tools, max_steps=6):
         transcript += f"Observation: {observation}\n"
     return "stopped: step limit reached", transcript
 
-answer, transcript = react("Why did analytics.orders load 0 rows today?", mock_model, TOOLS)
+answer, transcript = react("Why did analytics.orders load 0 rows today?", text_model, TOOLS)
 print(transcript.split("Question: ", 1)[1])
 print("ANSWER:", answer)
 ```
 
-It prints the full trace:
+Needs `ANTHROPIC_API_KEY`. The trace below is from a scripted client that returned these three completions in order (the tests inject it, so they run offline); a live model words its thoughts differently. The run also confirmed that every request carried the stop sequence.
 
 ```text
 Why did analytics.orders load 0 rows today?
@@ -989,7 +1003,43 @@ Final Answer: The source file s3://raw/orders/2026-11-23.csv is empty (0 bytes);
 ANSWER: The source file s3://raw/orders/2026-11-23.csv is empty (0 bytes); ask the source team to re-deliver it, then re-run the load.
 ```
 
-Three lines of the loop carry the lessons that still apply:
+**The native version.** Today the same agent uses `tool_use` blocks for the actions and Claude's own thinking as the thoughts. Adaptive thinking is `thinking={"type": "adaptive", "display": "summarized"}`; the `display` field is needed because the current models return thinking blocks with empty text by default. Pass the assistant content back unchanged, thinking blocks included, when you continue the loop ([Claude API essentials](#claudeplatform) has the rules for thinking and effort):
+
+```python
+SPECS = [{"name": "get_table_stats", "description": "Row count and source file of the last load of a table.",
+          "input_schema": {"type": "object", "properties": {"table": {"type": "string"}}, "required": ["table"]}},
+         {"name": "get_file_size", "description": "Size in bytes of a file in object storage (MinIO or S3).",
+          "input_schema": {"type": "object", "properties": {"uri": {"type": "string"}}, "required": ["uri"]}}]
+
+def react_native(question, client, max_steps=6):
+    messages = [{"role": "user", "content": question}]
+    for _ in range(max_steps):
+        resp = client.messages.create(
+            model="claude-opus-5-5", max_tokens=8000, tools=SPECS, messages=messages,
+            thinking={"type": "adaptive", "display": "summarized"})
+        messages.append({"role": "assistant", "content": resp.content})   # keep thinking blocks unchanged
+        results = []
+        for block in resp.content:
+            if block.type == "thinking":
+                print("Thought:", block.thinking)
+            elif block.type == "tool_use":
+                print(f"Action: {block.name}[{json.dumps(block.input)}]")
+                obs = json.dumps(TOOLS[block.name](**block.input))
+                print("Observation:", obs)
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": obs})
+            elif block.type == "text" and resp.stop_reason == "end_turn":
+                print("Final Answer:", block.text)
+        if resp.stop_reason != "tool_use":
+            return resp
+        messages.append({"role": "user", "content": results})
+    raise RuntimeError("step limit reached")
+
+react_native("Why did analytics.orders load 0 rows today?", anthropic.Anthropic())
+```
+
+With a scripted client that returned `thinking` blocks and `tool_use` blocks in the same order, this printed the same Thought, Action, Observation and Final Answer lines as the text trace above, and the first request carried `{'type': 'adaptive', 'display': 'summarized'}`. On a live model the thought text is a summary written by Claude, not a fixed string. Use the text parser only when the model has no native tool calling.
+
+Three lines of the text loop carry the lessons that still apply:
 
 - **Observations are written by the system, never by the model.** Text models trained on such traces sometimes continue past their action and invent an observation. The loop cuts the output at `Observation:`. Native tool calling removes this failure: the model stops at a `tool_use` block and only your code writes `tool_result`.
 - **Parsing failures become observations.** An output with no valid action gets an error observation telling the model the format, just as a tool error does.

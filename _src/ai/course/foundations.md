@@ -19,7 +19,7 @@ The second idea is just as important: **most problems do not need an agent.** A 
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** Every from-scratch example in this section runs with plain `python3` and a small **mock model**: a function that returns scripted responses in the same shape a real model API returns. You see the real control flow without an API key or a bill. Swapping the mock for a real client is a one-line change, shown where it matters.
+> **Tip:** The model-API examples in this section use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. Some smaller from-scratch examples still use a plain mock function to show the control flow.
 
 ## Agents and LLMs
 
@@ -327,23 +327,17 @@ The shape is the same as before: a list of messages in, one message plus a finis
 | `refusal` | The model declined for safety reasons | Do not retry blindly; log and surface it |
 | `model_context_window_exceeded` | The conversation filled the context window | Trim or summarise history, then continue |
 
-OpenAI-compatible servers such as vLLM and Ollama report the equivalent in `finish_reason` (`stop`, `length`, `tool_calls`), and tool calls appear in the message's `tool_calls` list. This mock-based example shows the handling pattern; the response is a plain dictionary in the same shape the SDK returns:
+OpenAI-compatible servers such as vLLM and Ollama report the equivalent in `finish_reason` (`stop`, `length`, `tool_calls`), and tool calls appear in the message's `tool_calls` list. The example below is the handling pattern on a real `client.messages.create` call. It needs `ANTHROPIC_API_KEY`; the tests in this course inject a scripted client so they run offline (see [Building agents with real models](#realmodels), layer 1). To try it free, point the same loop at Gemini or Ollama through the router in [Building agents with real models](#realmodels).
 
 ```python
-def mock_create(messages, max_tokens):
-    """Stands in for client.messages.create: returns the provider's response shape."""
-    return {
-        "id": "msg_mock_01",
-        "role": "assistant",
-        "content": [{"type": "text", "text": "Row counts dropped 40% because the upstream file was empty."}],
-        "stop_reason": "max_tokens" if max_tokens < 20 else "end_turn",
-        "usage": {"input_tokens": 1830, "output_tokens": 17},
-    }
+import anthropic
+
+client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY from the environment
 
 def handle(response):
-    match response["stop_reason"]:
+    match response.stop_reason:
         case "end_turn":
-            return "".join(b["text"] for b in response["content"] if b["type"] == "text")
+            return "".join(b.text for b in response.content if b.type == "text")
         case "max_tokens":
             raise RuntimeError("answer was cut off: raise max_tokens or ask for less")
         case "tool_use":
@@ -354,18 +348,20 @@ def handle(response):
             raise RuntimeError(f"unhandled stop_reason {other!r}")
 
 messages = [{"role": "user", "content": "Why did the orders load drop yesterday?"}]
-resp = mock_create(messages, max_tokens=1024)
-print(handle(resp))        # Row counts dropped 40% because the upstream file was empty.
-print(resp["usage"])       # {'input_tokens': 1830, 'output_tokens': 17}
+resp = client.messages.create(model="claude-haiku-5-5", max_tokens=1024, messages=messages)
+print(handle(resp))                                          # the model's answer
+print(resp.usage.input_tokens, resp.usage.output_tokens)     # log this on every call
 
-messages.append({"role": "assistant", "content": resp["content"]})   # keep the history
+messages.append({"role": "assistant", "content": resp.content})   # keep the history
 messages.append({"role": "user", "content": "Which file?"})
 print([m["role"] for m in messages])   # ['user', 'assistant', 'user']
 try:
-    handle(mock_create(messages, max_tokens=10))
+    handle(client.messages.create(model="claude-haiku-5-5", max_tokens=10, messages=messages))
 except RuntimeError as e:
-    print(e)               # answer was cut off: raise max_tokens or ask for less
+    print(e)               # answer was cut off: raise max_tokens or ask for less (when 10 tokens are not enough)
 ```
+
+I ran this against a scripted transport (the real SDK, a fake HTTP server) whose first reply was `end_turn` and whose second was `max_tokens`. It printed the scripted answer, `1830 17`, `['user', 'assistant', 'user']` and the cut-off message. The wording of a live answer will differ; the stop-reason handling is what the example teaches. The `usage` object is your cost data, so log it with the model id.
 
 **Streaming.** Without streaming you wait for the whole answer. With streaming the server sends **server-sent events** as tokens are produced, so a user sees text after a fraction of a second, and long generations do not hit HTTP timeouts. The SDK hides the event plumbing:
 
@@ -403,21 +399,18 @@ After each call, `response.usage` reports the real input and output tokens (and 
 
 ```python
 import random
-
-class RateLimitError(Exception):
-    def __init__(self, retry_after=None):
-        super().__init__("429 rate limited")
-        self.retry_after = retry_after          # seconds, from the retry-after header
+import anthropic
 
 def call_with_backoff(fn, max_attempts=5, base=1.0, cap=30.0, rng=random.Random(0), sleep=None):
     for attempt in range(1, max_attempts + 1):
         try:
             return fn()
-        except RateLimitError as err:
+        except anthropic.RateLimitError as err:             # HTTP 429
             if attempt == max_attempts:
                 raise
-            if err.retry_after is not None:
-                delay = err.retry_after                       # the server knows best
+            retry_after = err.response.headers.get("retry-after")
+            if retry_after is not None:
+                delay = float(retry_after)                    # the server knows best
             else:
                 delay = min(cap, base * 2 ** (attempt - 1))   # 1, 2, 4, 8 ... seconds
                 delay = rng.uniform(0, delay)                 # "full jitter"
@@ -425,18 +418,19 @@ def call_with_backoff(fn, max_attempts=5, base=1.0, cap=30.0, rng=random.Random(
             if sleep:
                 sleep(delay)                                  # pass time.sleep in real code
 
-# A fake endpoint that is rate limited twice, then succeeds.
-responses = iter([RateLimitError(), RateLimitError(retry_after=3), {"stop_reason": "end_turn"}])
-def fake_call():
-    r = next(responses)
-    if isinstance(r, Exception):
-        raise r
-    return r
+# max_retries=0 turns off the SDK's own retries so this wrapper is the only one.
+client = anthropic.Anthropic(max_retries=0)
+resp = call_with_backoff(lambda: client.messages.create(
+    model="claude-haiku-5-5", max_tokens=256, messages=[{"role": "user", "content": "ping"}]))
+print(resp.stop_reason)
+```
 
-print(call_with_backoff(fake_call))
-# attempt 1 rate limited, waiting 0.84s
-# attempt 2 rate limited, waiting 3.00s
-# {'stop_reason': 'end_turn'}
+The tests inject a scripted client that answers 429, then 429 with `retry-after: 3`, then a normal reply. That run printed:
+
+```
+attempt 1 rate limited, waiting 0.84s
+attempt 2 rate limited, waiting 3.00s
+end_turn
 ```
 
 > **Pitfall:** Retrying 400-class errors other than 429. A 400 (bad request) or 401 (bad key) will fail the same way every time; retrying only burns quota. Retry 429, 5xx and network errors; fail fast on the rest.
@@ -638,10 +632,11 @@ Every agent, whatever framework wraps it, runs this loop:
 3. **Act**: if there are tool calls, run them, and append the results to the history.
 4. **Check the stop conditions**, then go back to step 1.
 
-Here is the whole thing in plain Python, with two tools and a mock model. The mock is a small rule-based function that reads the conversation and replies in the Claude Messages API shape, so the loop is exactly what you would run against the real API. The scenario: the `analytics.orders` table loaded zero rows today.
+Here is the whole thing in plain Python, with two tools and the real Claude Messages API (`anthropic` SDK, needs `ANTHROPIC_API_KEY`). The scenario: the `analytics.orders` table loaded zero rows today. The tests inject a scripted client so they run offline; to run it free, use the Gemini or Ollama router in [Building agents with real models](#realmodels).
 
 ```python
 import json
+import anthropic
 
 # ---- 1. Tools: plain functions, plus the descriptions the model reads ----
 TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
@@ -665,68 +660,51 @@ TOOL_SPECS = [
                       "required": ["uri"]}},
 ]
 
-# ---- 2. A mock model: reads the conversation, replies in the Messages API shape ----
-def mock_model(system, messages, tools):
-    results = [json.loads(b["content"]) for m in messages if m["role"] == "user"
-               and isinstance(m["content"], list) for b in m["content"]
-               if b["type"] == "tool_result" and not b.get("is_error")]
-    def reply(content, stop):
-        return {"role": "assistant", "content": content, "stop_reason": stop,
-                "usage": {"input_tokens": 400 + 150 * len(messages), "output_tokens": 60}}
-    if not results:                                   # nothing observed yet: look at the table
-        return reply([{"type": "text", "text": "Checking the last load."},
-                      {"type": "tool_use", "id": "tu_1", "name": "get_table_stats",
-                       "input": {"table": "analytics.orders"}}], "tool_use")
-    last = results[-1]
-    if "rows_loaded" in last and last["rows_loaded"] == 0:   # zero rows: inspect the source file
-        return reply([{"type": "tool_use", "id": "tu_2", "name": "get_file_size",
-                       "input": {"uri": last["source"]}}], "tool_use")
-    return reply([{"type": "text", "text":
-                   f"The load read {last['uri']}, which is {last['bytes']} bytes. "
-                   "The upstream file was empty; ask the source team to re-deliver, then re-run."}],
-                 "end_turn")
-
-# ---- 3. The agent loop ----
-def run_agent(goal, model, tools, tool_specs, system="", max_steps=8, token_budget=20_000):
+# ---- 2. The agent loop ----
+def run_agent(goal, client, tools, tool_specs, system="", max_steps=8, token_budget=20_000,
+              model="claude-sonnet-5-5"):
     messages = [{"role": "user", "content": goal}]
     state = {"steps": 0, "tokens": 0, "tool_calls": []}
     while True:
         if state["steps"] >= max_steps:
             return "stopped: step limit reached", state
-        response = model(system, messages, tool_specs)              # think
+        response = client.messages.create(                           # think
+            model=model, max_tokens=4096, system=system, tools=tool_specs, messages=messages)
         state["steps"] += 1
-        state["tokens"] += sum(response["usage"].values())
-        messages.append({"role": "assistant", "content": response["content"]})
+        state["tokens"] += response.usage.input_tokens + response.usage.output_tokens
+        messages.append({"role": "assistant", "content": response.content})
 
-        if response["stop_reason"] == "end_turn":                   # done
-            text = "".join(b["text"] for b in response["content"] if b["type"] == "text")
+        if response.stop_reason == "end_turn":                       # done
+            text = "".join(b.text for b in response.content if b.type == "text")
             return text, state
-        if response["stop_reason"] != "tool_use":                    # max_tokens, refusal...
-            return f"stopped: {response['stop_reason']}", state
+        if response.stop_reason != "tool_use":                       # max_tokens, refusal...
+            return f"stopped: {response.stop_reason}", state
 
         results = []
-        for block in response["content"]:                           # act
-            if block["type"] != "tool_use":
+        for block in response.content:                               # act
+            if block.type != "tool_use":
                 continue
-            state["tool_calls"].append(block["name"])
+            state["tool_calls"].append(block.name)
             try:
-                output = tools[block["name"]](**block["input"])
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
+                output = tools[block.name](**block.input)
+                results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": json.dumps(output)})
             except Exception as exc:                                 # errors go back to the model
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
+                results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": f"{type(exc).__name__}: {exc}", "is_error": True})
         messages.append({"role": "user", "content": results})       # observe
         if state["tokens"] > token_budget:
             return "stopped: token budget exhausted", state
 
-answer, state = run_agent("Why did analytics.orders load 0 rows today?",
-                          mock_model, TOOLS, TOOL_SPECS)
+client = anthropic.Anthropic()
+answer, state = run_agent("Why did analytics.orders load 0 rows today?", client, TOOLS, TOOL_SPECS)
 print(answer)
 # The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
 print(state)
-# {'steps': 3, 'tokens': 2730, 'tool_calls': ['get_table_stats', 'get_file_size']}
+# {'steps': 3, 'tokens': 2280, 'tool_calls': ['get_table_stats', 'get_file_size']}
 ```
+
+The two output comments come from a run with a scripted client: the script asked for `get_table_stats`, then `get_file_size`, then answered, and the real loop ran the real tools in between. The token count is the sum of the scripted `usage` fields. A live model words its answer differently and may use a different number of steps and tokens; the loop, the tools and the stop handling are what this example teaches.
 
 Read the loop slowly; every line is there for a reason:
 
@@ -747,53 +725,19 @@ Read the loop slowly; every line is there for a reason:
 | Repeated identical calls or repeated errors | Detects a stuck loop early |
 | A "done" or "escalate" tool called by the model | An explicit, structured way for the model to finish |
 
-Here is the step limit catching a model that keeps retrying a misspelt table name (continuing the example above):
+Here is the step limit catching a model that keeps retrying a misspelt table name (continuing the example above; `stubborn_client` is the scripted client described in the first comment):
 
 ```python
-def stubborn_model(system, messages, tools):
-    return {"role": "assistant", "stop_reason": "tool_use",
-            "usage": {"input_tokens": 500, "output_tokens": 30},
-            "content": [{"type": "tool_use", "id": f"tu_{len(messages)}",
-                         "name": "get_table_stats", "input": {"table": "analytics.order"}}]}
-
-answer, state = run_agent("Why did the load fail?", stubborn_model, TOOLS, TOOL_SPECS, max_steps=3)
+# In the tests, a scripted client replies to every request with the same wrong call:
+# tool_use get_table_stats {"table": "analytics.order"}   (the real table is analytics.orders)
+answer, state = run_agent("Why did the load fail?", stubborn_client, TOOLS, TOOL_SPECS, max_steps=3)
 print(answer)                  # stopped: step limit reached
 print(state["tool_calls"])     # ['get_table_stats', 'get_table_stats', 'get_table_stats']
 ```
 
 **State.** There are two kinds of state in an agent. The **conversation** (the `messages` list) is what the model sees; it grows every step and is bounded by the context window. The **run state** (`state` above, plus anything your tools changed in the world) is what your program tracks. Keep them separate: the model does not need to see your token counter, and your program should not have to parse the conversation to find out how many steps ran. For long or resumable runs, persist both after every step, like a checkpoint in a streaming job, so a crash or a human approval pause can resume where it stopped.
 
-**The same loop against the real API.** Swap the mock for the SDK and nothing structural changes:
-
-```python
-import json
-import anthropic
-
-client = anthropic.Anthropic()
-
-def run_claude_agent(goal, tools, tool_specs, system, max_steps=8):
-    messages = [{"role": "user", "content": goal}]
-    for _ in range(max_steps):
-        response = client.messages.create(
-            model="claude-opus-5-5", max_tokens=16000,
-            system=system, tools=tool_specs, messages=messages,
-        )
-        messages.append({"role": "assistant", "content": response.content})
-        if response.stop_reason != "tool_use":
-            return response                              # end_turn, max_tokens, refusal...
-        results = []
-        for block in response.content:
-            if block.type != "tool_use":
-                continue
-            try:
-                content, is_error = json.dumps(tools[block.name](**block.input)), False
-            except Exception as exc:
-                content, is_error = f"{type(exc).__name__}: {exc}", True
-            results.append({"type": "tool_result", "tool_use_id": block.id,
-                            "content": content, "is_error": is_error})
-        messages.append({"role": "user", "content": results})
-    raise RuntimeError("step limit reached")
-```
+**Production notes for the same loop.** The loop above is the real-API version. Raise `max_tokens` for long thinking turns (the loop returns `stopped: max_tokens` otherwise) and stream long replies ([The Claude platform for agent builders](#claudeplatform)).
 
 The SDK also ships a **tool runner** that runs this loop for you: decorate functions with `@beta_tool` (the docstring and type hints become the tool description and schema) and call `client.beta.messages.tool_runner(...)` with `max_iterations` as the step limit. Frameworks such as LangGraph, the OpenAI Agents SDK and Google's Agent Development Kit (ADK) wrap the same loop with state, persistence and tracing ([Agent frameworks](#frameworks)). Write it by hand once so you know what they are doing.
 
@@ -856,11 +800,12 @@ You want the third, plus validation anyway, because constrained decoding guarant
 
 **JSON Schema** is the standard language for describing JSON shapes: types, required fields, enums, nested objects. Every provider accepts it, for tool parameters and for response formats, and **Pydantic** models generate it for you. In Python, a Pydantic model is the natural single source of truth: it is the schema you send, the validator you run on the result, and the typed object your code uses.
 
-**From scratch first.** To see what validation and repair involve, here is the whole cycle without any library: parse, check types and ranges, and on failure send the errors back to the model and ask again. The mock model makes two typical mistakes before getting it right.
+**From scratch first.** To see what validation and repair involve, here is the whole cycle without any library: ask Claude for JSON that matches a schema, parse it, check types and ranges, and on failure send the errors back to the model and ask again. Claude's constrained output (`output_config.format` with `type: "json_schema"`, no beta header) makes a wrong type or a missing field very unlikely, but the schema language cannot express a range such as 1 to 5 (it has no `minimum`), so your own check and repair loop still earns its place. The same loop is also the fallback for models without constrained decoding, such as a small model on Ollama. It needs `ANTHROPIC_API_KEY`; the tests inject a scripted client whose first two replies are deliberately bad (a text severity, then an out-of-range one), so they run offline and exercise the repair path.
 
 ```python
 import json
 from dataclasses import dataclass
+import anthropic
 
 @dataclass(frozen=True)
 class Incident:
@@ -870,6 +815,11 @@ class Incident:
     rerun: bool
 
 FIELDS = {"table": str, "severity": int, "cause": str, "rerun": bool}
+
+SCHEMA = {"type": "object", "additionalProperties": False,        # required by constrained output
+          "properties": {"table": {"type": "string"}, "severity": {"type": "integer"},
+                         "cause": {"type": "string"}, "rerun": {"type": "boolean"}},
+          "required": list(FIELDS)}
 
 def parse_incident(raw):
     start, end = raw.find("{"), raw.rfind("}")           # tolerate chatter around the JSON
@@ -888,18 +838,15 @@ def parse_incident(raw):
         raise ValueError("; ".join(errors))
     return Incident(**data)
 
-replies = iter([                                   # what a model without constraints might say
-    'Sure! Here is the JSON: {"table": "analytics.orders", "severity": "high", "cause": "empty file"}',
-    '{"table": "analytics.orders", "severity": 7, "cause": "empty upstream file", "rerun": true}',
-    '{"table": "analytics.orders", "severity": 4, "cause": "empty upstream file", "rerun": true}',
-])
-def mock_model(messages):
-    return next(replies)
-
-def extract(prompt, model, max_attempts=3):
+def extract(client, prompt, max_attempts=3, constrained=True):
     messages = [{"role": "user", "content": prompt}]
+    extra = {"output_config": {"format": {"type": "json_schema", "schema": SCHEMA}}} if constrained else {}
     for attempt in range(1, max_attempts + 1):
-        raw = model(messages)
+        resp = client.messages.create(model="claude-haiku-5-5", max_tokens=1024,
+                                      messages=messages, **extra)
+        if resp.stop_reason != "end_turn":                  # refusal or max_tokens: the JSON may be cut
+            raise RuntimeError(f"stopped early: {resp.stop_reason}")
+        raw = resp.content[0].text
         try:
             return parse_incident(raw), attempt
         except ValueError as err:                       # JSONDecodeError is a ValueError too
@@ -909,14 +856,14 @@ def extract(prompt, model, max_attempts=3):
                              f"Your JSON was invalid: {err}. Reply with only the corrected JSON object."})
     raise RuntimeError(f"no valid output after {max_attempts} attempts")
 
-incident, attempts = extract("Summarise this alert as JSON: ...", mock_model)
+incident, attempts = extract(anthropic.Anthropic(), "Summarise this alert as JSON: ...")
 print(incident, attempts)
 # attempt 1 rejected: 'severity' must be int, got str; missing field 'rerun'
 # attempt 2 rejected: 'severity' must be between 1 and 5
 # Incident(table='analytics.orders', severity=4, cause='empty upstream file', rerun=True) 3
 ```
 
-The repair message is specific ("must be between 1 and 5"), which is what lets the model fix it in one go. A vague "invalid, try again" wastes attempts.
+The three output lines above are from the scripted client (the live constrained model would usually pass on attempt 1). The repair message is specific ("must be between 1 and 5"), which is what lets the model fix it in one go. A vague "invalid, try again" wastes attempts. The scripted run also confirmed that the first request carried `output_config.format.type == "json_schema"`.
 
 **With Pydantic** (`pip install pydantic`), the same model is a few lines, and the schema comes for free:
 
