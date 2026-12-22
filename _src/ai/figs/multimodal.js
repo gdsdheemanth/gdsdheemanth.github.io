@@ -76,7 +76,7 @@ multimodal_inputs:{ t:"Three ways a file reaches Claude", cap:"An image goes in 
   B(300, 150, 190, 56, "pr", ["document block", "PDF, plain text"]) +
   B(540, 40, 200, 44, "box", ["1. image or document"]) +
   B(540, 96, 200, 44, "box", ["2. text: the question"]) +
-  B(540, 152, 200, 56, "ka", ["Messages API", "claude-sonnet-5-5"]) +
+  B(540, 152, 200, 56, "ka", ["Messages API", "claude-sonnet-5-6"]) +
   A("mm6", "M260 141 L294 96") + A("mm6", "M260 141 L294 176") +
   A("mm6", "M490 88 L534 62") + A("mm6", "M490 178 L534 70") +
   A("mm6", "M640 140 L640 148") +

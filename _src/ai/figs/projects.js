@@ -266,7 +266,7 @@ projects_ledger_flow:{ t:"One authorized tool call over HTTP", cap:"A call witho
 projects_release_arch:{ t:"Release engineer on Managed Agents", cap:"Anthropic runs the agent, the session and the sandbox. Your process runs the two custom tools, so your data never enters the sandbox. The publish tool always asks, and a person answers. The session has a budget.", svg:S("pc5", 340,"Managed Agents: your app, Anthropic cloud with agent, session, sandbox, web fetch and event log, your custom tools and human approval",
   B(20, 130, 110, 56, "box", ["Your app", "run.py"]) +
   B(170, 20, 330, 310, "fill", [], false) + T(180, 38, "Anthropic cloud (beta)", "b") +
-  B(190, 54, 140, 56, "ka", ["Agent", "sonnet-5-5, tools"]) +
+  B(190, 54, 140, 56, "ka", ["Agent", "sonnet-5-6, tools"]) +
   B(350, 54, 130, 56, "ka", ["Session", "budget cap"]) +
   B(190, 140, 140, 70, "sp", ["Sandbox", "bash, files, pytest", "limited network"]) +
   B(350, 140, 130, 56, "sp", ["web_fetch", "allowed domains"]) +
@@ -297,7 +297,7 @@ projects_review_arch:{ t:"Pull-request reviewer in CI", cap:"The CI job runs Cla
   B(350, 140, 150, 56, "pr", ["PreToolUse hook", "exit 2 blocks"]) +
   B(180, 240, 150, 56, "sp", ["Skill", "review-pr"]) +
   B(350, 240, 150, 56, "sp", ["Subagent", "Read, Grep, Glob only"]) +
-  B(560, 54, 190, 56, "fill", ["Claude model", "claude-sonnet-5-5"]) +
+  B(560, 54, 190, 56, "fill", ["Claude model", "claude-sonnet-5-6"]) +
   B(560, 140, 190, 56, "okf", ["Structured review", "validated schema"]) +
   B(560, 240, 190, 56, "pr", ["One PR comment", "a person decides"]) +
   A("pc7", "M130 158 L154 140") + A("pc7", "M330 82 L344 82") + A("pc7", "M500 82 L554 82") +
@@ -324,7 +324,7 @@ projects_review_flow:{ t:"Build order and the gates a command passes", cap:"Buil
 projects_chief_arch:{ t:"Chief-of-staff agent: two memories and a draft-only outbox", cap:"The browser talks to a FastAPI route that streams events. The tool runner holds the model and four tools plus the memory tool. Standing rules live in notebook files that Claude edits. Facts live in Mem0 on Qdrant. The only side effect is a draft row, and a person approves it.", svg:S("pm1", 340,"Chief of staff: browser, FastAPI stream, tool runner, notebook tool, Mem0 tools, draft tool, three stores, human approval",
   B(14, 120, 100, 56, "box", ["Browser", "reads the stream"]) +
   B(140, 120, 110, 56, "ka", ["FastAPI", "POST /chat", "server-sent events"]) +
-  B(276, 96, 150, 104, "ka", ["Tool runner", "claude-sonnet-5-5", "context editing", "full history, no thread"]) +
+  B(276, 96, 150, 104, "ka", ["Tool runner", "claude-sonnet-5-6", "context editing", "full history, no thread"]) +
   B(462, 14, 150, 56, "sp", ["Notebook tool", "memory_20250818"]) +
   B(462, 112, 150, 72, "sp", ["Card file tools", "recall, remember,", "forget"]) +
   B(462, 226, 150, 56, "pr", ["draft_email", "writes a draft only"]) +
@@ -355,7 +355,7 @@ projects_contract_arch:{ t:"Contract review: index, agent, panel and checks", ca
   B(14, 112, 100, 56, "box", ["Contract", "12 clauses"]) +
   B(150, 36, 150, 60, "fill", ["Qdrant (local)", "dense + BM25", "per clause"]) +
   B(150, 184, 150, 60, "fill", ["Clause graph", "NetworkX", "cites edges"]) +
-  B(336, 84, 150, 112, "ka", ["Agent", "claude-sonnet-5-5", "search_clauses", "related_clauses"]) +
+  B(336, 84, 150, 112, "ka", ["Agent", "claude-sonnet-5-6", "search_clauses", "related_clauses"]) +
   B(524, 14, 120, 44, "sp", ["Reviewer: liability"]) +
   B(524, 70, 120, 44, "sp", ["Reviewer: exit"]) +
   B(524, 126, 120, 44, "sp", ["Reviewer: data"]) +
@@ -506,8 +506,8 @@ projects_sales_arch:{ t:"Sales call-prep: router, three tiers, ledger and fallba
   B(8, 130, 100, 56, "box", ["Request", "from a rep"]) +
   B(128, 108, 150, 100, "ka", ["Router", "rules first", "Haiku if unsure"]) +
   B(318, 14, 180, 52, "sp", ["Haiku 5.5", "effort low"]) +
-  B(318, 98, 180, 52, "sp", ["Sonnet 5.5", "effort medium"]) +
-  B(318, 182, 180, 52, "sp", ["Opus 5.5", "effort high"]) +
+  B(318, 98, 180, 52, "sp", ["Sonnet 5.6", "effort medium"]) +
+  B(318, 182, 180, 52, "sp", ["Opus 5.6", "effort high"]) +
   B(540, 14, 210, 52, "okf", ["Ledger", "usage fields to USD"]) +
   B(540, 98, 210, 52, "fill", ["Dashboard", "table and Prometheus"]) +
   B(540, 182, 210, 52, "pr", ["Gateway chain", "Claude, vLLM, Ollama"]) +
@@ -537,7 +537,7 @@ projects_redteam_arch:{ t:"Red team lab: four guardrail layers around one agent"
   B(8, 95, 150, 50, "box", ["Policy document", "indirect attacks"]) +
   B(8, 170, 150, 50, "box", ["Order notes", "tool-output attacks"]) +
   B(190, 60, 130, 120, "pr", ["1 Classifier", "Haiku 5.5", "safe or injection"]) +
-  B(352, 60, 130, 120, "ka", ["Agent", "Sonnet 5.5", "6 step cap"]) +
+  B(352, 60, 130, 120, "ka", ["Agent", "Sonnet 5.6", "6 step cap"]) +
   B(520, 14, 230, 60, "sp", ["2 Tool policy (code)", "allowlist, scope, owner,", "amount, recipient"]) +
   B(520, 100, 100, 52, "okf", ["4 Approval", "a person"]) +
   B(650, 100, 100, 52, "fill", ["Backend", "orders, refunds"]) +

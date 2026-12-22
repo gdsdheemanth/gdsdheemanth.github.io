@@ -258,7 +258,7 @@ CONTEXT = {"edits": [{
 
 def managed_step(client, messages, tools=None):
     r = client.beta.messages.create(
-        model="claude-sonnet-5-5", max_tokens=4096, messages=messages, tools=tools or [],
+        model="claude-sonnet-5-6", max_tokens=4096, messages=messages, tools=tools or [],
         betas=["context-management-2025-06-27"], context_management=CONTEXT)
     cm = r.context_management                                 # what the API cleared on this request
     return r, [e.type for e in (cm.applied_edits if cm else [])]
@@ -266,7 +266,7 @@ def managed_step(client, messages, tools=None):
 # Claude compaction, on demand: the API writes the summary, you put the block first
 def compact_on_demand(client, messages):
     r = client.beta.messages.create(
-        model="claude-sonnet-5-5", max_tokens=16000, betas=["compact-2026-09-04"],
+        model="claude-sonnet-5-6", max_tokens=16000, betas=["compact-2026-09-04"],
         messages=messages, compaction={"type": "summarize"})
     assert r.stop_reason == "compaction"                      # the whole reply is one compaction block
     return [{"role": "assistant", "content": r.content}]
@@ -274,7 +274,7 @@ def compact_on_demand(client, messages):
 # Claude compaction at a token threshold: the API decides when
 def threshold_request(client, messages):
     return client.beta.messages.create(
-        model="claude-sonnet-5-5", max_tokens=4096, messages=messages,
+        model="claude-sonnet-5-6", max_tokens=4096, messages=messages,
         betas=["compact-2026-01-12"],
         context_management={"edits": [{"type": "compact_20260112",
                                        "trigger": {"type": "input_tokens", "value": 150_000}}]})
@@ -1097,7 +1097,7 @@ def build_message(question, hits):
     return {"role": "user", "content": results + [{"type": "text", "text": question}]}
 
 def answer_question(client, question, hits):
-    resp = client.messages.create(model="claude-sonnet-5-5", max_tokens=1024, system=SYSTEM,
+    resp = client.messages.create(model="claude-sonnet-5-6", max_tokens=1024, system=SYSTEM,
                                   messages=[build_message(question, hits)])
     text, cites = "", []
     for block in resp.content:

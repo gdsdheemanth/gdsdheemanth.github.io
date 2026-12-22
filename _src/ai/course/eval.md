@@ -371,7 +371,7 @@ Some answers cannot be checked by code: is this explanation faithful to the data
 
 The formula is kappa = (p_o - p_e) / (1 - p_e), where p_o is observed agreement and p_e is the agreement two raters would reach by chance given how often each says "pass" and "fail". Common rough guides: above 0.8 is strong, 0.6 to 0.8 substantial, below 0.4 weak.
 
-The program builds a judge for one criterion with a real Claude call (Sonnet 5.5, a structured `pass` or `fail` verdict through `output_config.format`), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap. Use a judge from a different model family than the agent being tested: here the agent is a Gemini or open-weight model, so Claude judges it. If your agent is Claude, change `JUDGE_MODEL` to a Gemini model through the router in [Building agents with real models](#realmodels). The code needs `ANTHROPIC_API_KEY`. The tests inject a scripted client whose replies follow a fixed rule with two flaws on purpose (it ignores unsupported claims and is impressed by long answers), so the output below is real output of this code but it shows the method, not how Sonnet 5.5 grades; your live judge will make different mistakes, and finding them is the point of the calibration set.
+The program builds a judge for one criterion with a real Claude call (Sonnet 5.6, a structured `pass` or `fail` verdict through `output_config.format`), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap. Use a judge from a different model family than the agent being tested: here the agent is a Gemini or open-weight model, so Claude judges it. If your agent is Claude, change `JUDGE_MODEL` to a Gemini model through the router in [Building agents with real models](#realmodels). The code needs `ANTHROPIC_API_KEY`. The tests inject a scripted client whose replies follow a fixed rule with two flaws on purpose (it ignores unsupported claims and is impressed by long answers), so the output below is real output of this code but it shows the method, not how Sonnet 5.6 grades; your live judge will make different mistakes, and finding them is the point of the calibration set.
 
 ```python
 import json, re
@@ -388,7 +388,7 @@ Answer: {answer}
 Give one sentence of reasoning first, then the verdict."""
 
 # ======== 2. the judge: a real model call that returns a structured verdict ========
-JUDGE_MODEL = "claude-sonnet-5-5"
+JUDGE_MODEL = "claude-sonnet-5-6"
 VERDICT = {"format": {"type": "json_schema", "schema": {
     "type": "object", "additionalProperties": False,
     "properties": {"reasoning": {"type": "string"},
@@ -1285,7 +1285,7 @@ PostgreSQL, ClickHouse, Redis or Valkey, and S3-compatible object storage such a
 
 The first two groups taught the ideas and built the harness by hand: a dataset, graders, a judge, trajectory checks and traces. You do not have to keep writing that plumbing yourself. A small ecosystem of frameworks packages it, and a second ecosystem of platforms stores the results. This group names the tools you will be asked about, runs the same test suite through each, and says when each one is worth its setup cost.
 
-The order is practical. First the **frameworks** that run a suite and score it (promptfoo, DeepEval, Ragas, Inspect). Then the **platforms** that keep traces, datasets and experiment history (Braintrust, W&B Weave, and the three from the observability group). Then the public **benchmarks** beyond the ones already covered, and how to run one on your own agent. The group ends with Anthropic's own guidance on agent evals, which ties the whole section together. The code is Claude-first: the agent under test and any model grader use `claude-haiku-5-5` and `claude-sonnet-5-5` through the `anthropic` SDK. Every example here ran offline, against a scripted model, so it cost nothing.
+The order is practical. First the **frameworks** that run a suite and score it (promptfoo, DeepEval, Ragas, Inspect). Then the **platforms** that keep traces, datasets and experiment history (Braintrust, W&B Weave, and the three from the observability group). Then the public **benchmarks** beyond the ones already covered, and how to run one on your own agent. The group ends with Anthropic's own guidance on agent evals, which ties the whole section together. The code is Claude-first: the agent under test and any model grader use `claude-haiku-5-5` and `claude-sonnet-5-6` through the `anthropic` SDK. Every example here ran offline, against a scripted model, so it cost nothing.
 
 > **Tip:** Checked against the official documentation on 2026-12-21 for every tool in this group. Versions used: Python 3.12, `anthropic` 2.14.0, `duckdb` 2.0.1, promptfoo 0.128.0 (Node, run through `npx`), `deepeval` 4.3.7, `ragas` 0.4.4, `inspect-ai` 0.3.298. These tools release often. Pin the version in your own project and read the changelog before you upgrade.
 
@@ -1453,7 +1453,7 @@ PROMPTFOO_PYTHON=.venv/bin/python npx promptfoo@latest eval -c promptfooconfig.y
 # Results: 17 passed (85.00%), 3 failed (15.00%), 0 errors; the process exit code was 100
 ```
 
-I generated the 20 tests from `cases.jsonl` with a 14-line script, which is the usual way to keep a YAML file and a dataset in sync. To grade with a model instead, add an `llm-rubric` assertion and set the grader once with `defaultTest: {options: {provider: "anthropic:messages:claude-sonnet-5-5"}}`. The Anthropic provider page lists `claude-sonnet-5-5` and `claude-haiku-5-5`, and says that if both an OpenAI and an Anthropic key are set, OpenAI is the default grader, so set it explicitly. I did not run that part; it needs a key. promptfoo also has `trajectory:tool-used`, `trajectory:tool-sequence` and `trajectory:goal-success` assertions for traced agents.
+I generated the 20 tests from `cases.jsonl` with a 14-line script, which is the usual way to keep a YAML file and a dataset in sync. To grade with a model instead, add an `llm-rubric` assertion and set the grader once with `defaultTest: {options: {provider: "anthropic:messages:claude-sonnet-5-6"}}`. The Anthropic provider page lists `claude-sonnet-5-6` and `claude-haiku-5-5`, and says that if both an OpenAI and an Anthropic key are set, OpenAI is the default grader, so set it explicitly. I did not run that part; it needs a key. promptfoo also has `trajectory:tool-used`, `trajectory:tool-sequence` and `trajectory:goal-success` assertions for traced agents.
 
 **DeepEval: an `LLMTestCase` per case.** Put the actual tool calls in `tools_called` and the expected ones in `expected_tools`. `ToolCorrectnessMetric` compares them; a custom `BaseMetric` subclass adds our answer check as plain code. In version 4.3.7 the metric constructor wanted a model object even though it scored from tool names alone, so I passed an `AnthropicModel` with a dummy key. It was never called:
 
@@ -1475,7 +1475,7 @@ class AnswerMatches(BaseMetric):                      # a custom code metric, no
     @property
     def __name__(self): return "Answer matches"
 
-judge = AnthropicModel(model="claude-sonnet-5-5", api_key="unused-offline")
+judge = AnthropicModel(model="claude-sonnet-5-6", api_key="unused-offline")
 # ... build one LLMTestCase per case: input, actual_output, tools_called, expected_tools ...
 result = evaluate(test_cases=tests, metrics=[AnswerMatches(cases), ToolCorrectnessMetric(model=judge)],
                   async_config=AsyncConfig(run_async=False),
@@ -1505,7 +1505,7 @@ async def score(case):
 # 17 of 20 passed; failed: ['c07', 'c15', 'c17']
 ```
 
-Arguments must match exactly, so each case carries `reference_calls` with the exact SQL. That is strict, and it is why an SQL agent is better graded by running the query (see [Building evaluation datasets](#eval)). For a model-graded metric, `llm_factory("claude-sonnet-5-5", provider="anthropic", client=anthropic.Anthropic())` builds the judge; I constructed it with a dummy key.
+Arguments must match exactly, so each case carries `reference_calls` with the exact SQL. That is strict, and it is why an SQL agent is better graded by running the query (see [Building evaluation datasets](#eval)). For a model-graded metric, `llm_factory("claude-sonnet-5-6", provider="anthropic", client=anthropic.Anthropic())` builds the judge; I constructed it with a dummy key.
 
 **Inspect: a task, a solver and scorers.** The dataset is a list of `Sample` objects, the solver runs the agent, and each scorer returns a `Score`. A custom `@solver` lets us keep our own agent loop. The more idiomatic route gives the model `@tool` functions with `use_tools(...)` and then `generate()`. The run below is offline because `mockllm/model` never calls a network:
 
@@ -1538,12 +1538,12 @@ def ops_suite():
 ```
 
 ```bash
-inspect eval in_suite.py@ops_suite --model mockllm/model      # live: --model anthropic/claude-sonnet-5-5
+inspect eval in_suite.py@ops_suite --model mockllm/model      # live: --model anthropic/claude-sonnet-5-6
 # includes accuracy 0.900, tools_ok accuracy 0.900; the process exit code was 0
 inspect view                                                    # browse the logs
 ```
 
-The two scorers each fail two cases (`includes`: c07, c15; `tools_ok`: c15, c17), and together they flag the same three. `model_graded_qa(model="anthropic/claude-sonnet-5-5")` is the model-graded scorer; I checked its signature but did not run it.
+The two scorers each fail two cases (`includes`: c07, c15; `tools_ok`: c15, c17), and together they flag the same three. `model_graded_qa(model="anthropic/claude-sonnet-5-6")` is the model-graded scorer; its signature was checked but it was not run.
 
 [[fig:eval_exit_codes]]
 
@@ -1567,7 +1567,7 @@ The two scorers each fail two cases (`includes`: c07, c15; `tools_ok`: c15, c17)
 
 **CI.** promptfoo documents output flags (`-o results.json`, `-o results.junit.xml`), `--fail-on-error`, caching variables, and a GitHub Action, `promptfoo/promptfoo-action@v1`; its CI page computes a pass rate from `results.stats` in the JSON and exits 1 below a threshold. Because model-graded checks cost money, run the deterministic checks on every pull request and the full live suite on a schedule or before a release.
 
-**Where model graders fit.** Everything in this topic ran code graders. A model-graded check belongs where code cannot decide (tone, completeness), with a rubric calibrated against human labels as in [LLM-as-a-judge](#eval). Use `claude-sonnet-5-5` as the judge for anything that matters, and a cheaper `claude-haiku-5-5` for bulk screening, after you have measured the agreement between the two.
+**Where model graders fit.** Everything in this topic ran code graders. A model-graded check belongs where code cannot decide (tone, completeness), with a rubric calibrated against human labels as in [LLM-as-a-judge](#eval). Use `claude-sonnet-5-6` as the judge for anything that matters, and a cheaper `claude-haiku-5-5` for bulk screening, after you have measured the agreement between the two.
 
 > **Interview:** "How would you put agent evaluation into CI?" Keep a versioned dataset in the repository. On each pull request run the deterministic graders (tool calls, SQL result, forbidden actions) against a pinned model, compare the pass rate per tag with main, and fail the build on a drop beyond the noise, with several runs per case. Run the model-graded and expensive checks nightly. Make sure the exit code really fails the job: some frameworks return 0 even when cases fail.
 :::
@@ -1611,7 +1611,7 @@ A framework runs your tests. A platform is the place where the results live afte
 
 [[fig:eval_platform_layers]]
 
-**Braintrust.** In Braintrust's model every evaluation has data, a task and scorers, and each run is an **experiment**. The Python entry point is `Eval`, with a project name first and keyword arguments `data`, `task`, `scores`, `metadata`, `trial_count` and `max_concurrency`. Built-in model-graded scorers come from the separate `autoevals` package (the docs name `Factuality`, `Semantic`, `Levenshtein`, `JSON` and `SQL`). Run a file with `bt eval my_eval.py`. A scorer here is a plain function taking `input`, `output` and `expected`. I ran the shared suite with `no_send_logs=True`, which keeps everything local and needs no account:
+**Braintrust.** In Braintrust's model every evaluation has data, a task and scorers, and each run is an **experiment**. The Python entry point is `Eval`, with a project name first and keyword arguments `data`, `task`, `scores`, `metadata`, `trial_count` and `max_concurrency`. Built-in model-graded scorers come from the separate `autoevals` package (the docs name `Factuality`, `Semantic`, `Levenshtein`, `JSON` and `SQL`). Run a file with `bt eval my_eval.py`. A scorer here is a plain function taking `input`, `output` and `expected`. The shared suite was run with `no_send_logs=True`, which keeps everything local and needs no account:
 
 ```python
 from braintrust import Eval          # braintrust 0.58.0
@@ -1659,7 +1659,7 @@ print(asyncio.run(evaluation.evaluate(OpsAssistant())))
 
 To log to a project, call `weave.init("my-project")` first and sign in; I did not do that.
 
-**Langfuse for the same job.** Langfuse's SDK has `get_client()` and `run_experiment(name=..., data=..., task=..., evaluators=[...])`. A task takes `item` as a keyword-only argument, and an evaluator returns an `Evaluation(name=..., value=...)`. I imported these names and checked the signature in `langfuse` 5.2.0; running it needs a Langfuse server, so I did not. Phoenix and LangSmith work the same way in spirit (dataset, task, evaluators), as does LangSmith's `evaluate(target, data=..., evaluators=[...])`, whose signature I checked in `langsmith` 0.16.12 without running it.
+**Langfuse for the same job.** Langfuse's SDK has `get_client()` and `run_experiment(name=..., data=..., task=..., evaluators=[...])`. A task takes `item` as a keyword-only argument, and an evaluator returns an `Evaluation(name=..., value=...)`. I imported these names and checked the signature in `langfuse` 5.2.0; running it needs a Langfuse server, so I did not. Phoenix and LangSmith work the same way in spirit (dataset, task, evaluators), as does LangSmith's `evaluate(target, data=..., evaluators=[...])`, whose signature was checked in `langsmith` 0.16.12 without running it.
 
 **The comparison.** Facts are from each product's documentation or licence file on 2026-12-21. A blank means I did not confirm it.
 
@@ -1676,7 +1676,7 @@ To log to a project, call `weave.init("my-project")` first and sign in; I did no
 ::: deeper
 **Open standards limit lock-in.** Because Langfuse and Phoenix read OpenTelemetry data, and the GenAI conventions are shared (see [Tracing agents with OpenTelemetry](#eval)), you can send the same spans to two backends while you compare them. The evaluation data is the harder part to move: cases, scores and annotations live in each product's own schema. Keep your dataset as JSONL in git and treat the platform as a cache you can rebuild.
 
-**Online evaluation costs money.** Scoring live traces with a model judge is a second model call per sample. Sample a small share, score only the traces that matter (errors, long runs, thumbs-down), and use `claude-haiku-5-5` as the first-pass judge with `claude-sonnet-5-5` for the borderline ones, once you have measured how often the two agree.
+**Online evaluation costs money.** Scoring live traces with a model judge is a second model call per sample. Sample a small share, score only the traces that matter (errors, long runs, thumbs-down), and use `claude-haiku-5-5` as the first-pass judge with `claude-sonnet-5-6` for the borderline ones, once you have measured how often the two agree.
 
 > **Interview:** "Framework or platform, which do you need?" Both do different jobs. A framework runs and scores a suite in CI. A platform keeps history, datasets, traces and online scores so a team can compare runs and review failures. I start with a framework and a JSONL dataset in git, add a tracing platform once there is real traffic, and choose the platform by hosting rules (self-hosted or not), licence and how well it ingests OpenTelemetry, not by its feature list.
 :::
@@ -1728,7 +1728,7 @@ A short way to choose: a **tool-calling model** question (can it pick the right 
 git clone https://github.com/sierra-research/tau-bench && cd ./tau-bench && pip install -e .
 export ANTHROPIC_API_KEY=...        # set it in your shell, never in a file you commit
 python run.py --agent-strategy tool-calling --env retail \
-  --model claude-sonnet-5-5 --model-provider anthropic \
+  --model claude-sonnet-5-6 --model-provider anthropic \
   --user-model claude-haiku-5-5 --user-model-provider anthropic --user-strategy llm \
   --max-concurrency 5 --task-ids 2 4 6          # three tasks first, as a cheap smoke test
 ```
@@ -1872,7 +1872,7 @@ The `inspect` label comes from the post's advice that a 0 percent pass rate over
 > **Tip:** Checked against the official documentation on 2026-12-21: the post and its appendix of frameworks (Harbor, Braintrust, LangSmith, Langfuse, Arize). The code here ran offline with a scripted model on `anthropic` 2.14.0. The post's advice is to pick a framework that fits your workflow and then invest in task and grader quality, the same conclusion as the first topic of this group.
 
 ::: deeper
-**Judge the judge on purpose.** Calibrate as in this course: label a sample with an expert, compare with kappa, fix the rubric from the disagreements. Use `claude-sonnet-5-5` as the judge while you calibrate, then test whether `claude-haiku-5-5` agrees well enough for bulk runs.
+**Judge the judge on purpose.** Calibrate as in this course: label a sample with an expert, compare with kappa, fix the rubric from the disagreements. Use `claude-sonnet-5-6` as the judge while you calibrate, then test whether `claude-haiku-5-5` agrees well enough for bulk runs.
 
 **A model may find a better answer than the test allows.** The post describes a model that found a loophole in a benchmark task's policy and was marked wrong, although the user got a better result. When a failure looks fair to a human but unfair to the grader, fix the grader. The post gives anecdotes, not measurements, so treat "20 to 50 tasks" as a starting point and use intervals (previous topic) to know when you need more.
 

@@ -41,7 +41,7 @@ The last two topics are not frameworks. Typed-output libraries make the model re
 Most agent tooling is written for Python, but a lot of products are TypeScript web apps. The Vercel AI SDK is a toolbox for that world: it talks to many models, runs the tool loop, and streams text to a chat screen. Mastra is a bigger kit built on top of it: it adds workflows, memory, evaluation and a local studio. Think of the AI SDK as the engine and Mastra as the whole car.
 :::
 
-**What each one is.** The AI SDK is the npm package `ai` (Apache-2.0). Its agent class is `ToolLoopAgent`: you give it a `model`, `instructions`, `tools` and a stop rule, call `generate` or `stream`, and it runs the loop for you. A tool is made with `tool()` from the same package, with a zod schema in `inputSchema` and an `execute` function. The loop stops when the model replies without a tool call or when `stopWhen` fires. The docs state that the default is 20 steps, and show `isStepCount(50)` to raise it. Models come from provider packages; `@ai-sdk/anthropic` gives `createAnthropic` and reads `ANTHROPIC_API_KEY`. Mastra is `@mastra/core` (Apache-2.0). It has an `Agent`, tools made with `createTool`, workflows made with `createWorkflow` and `createStep`, and separate packages for memory (`@mastra/memory`) and evaluation (`@mastra/evals`). Models are named with a `provider/model` string such as `anthropic/claude-sonnet-5-5`.
+**What each one is.** The AI SDK is the npm package `ai` (Apache-2.0). Its agent class is `ToolLoopAgent`: you give it a `model`, `instructions`, `tools` and a stop rule, call `generate` or `stream`, and it runs the loop for you. A tool is made with `tool()` from the same package, with a zod schema in `inputSchema` and an `execute` function. The loop stops when the model replies without a tool call or when `stopWhen` fires. The docs state that the default is 20 steps, and show `isStepCount(50)` to raise it. Models come from provider packages; `@ai-sdk/anthropic` gives `createAnthropic` and reads `ANTHROPIC_API_KEY`. Mastra is `@mastra/core` (Apache-2.0). It has an `Agent`, tools made with `createTool`, workflows made with `createWorkflow` and `createStep`, and separate packages for memory (`@mastra/memory`) and evaluation (`@mastra/evals`). Models are named with a `provider/model` string such as `anthropic/claude-sonnet-5-6`.
 
 **The support agent in the AI SDK.** Install with `npm i ai @ai-sdk/anthropic zod`. The tool names come from the keys of the `tools` object, so the keys are snake case here to match the course's tool names.
 
@@ -65,7 +65,7 @@ const refundOrder = tool({
 });
 
 const agent = new ToolLoopAgent({
-  model: anthropic('claude-sonnet-5-5'),
+  model: anthropic('claude-sonnet-5-6'),
   instructions: 'You are a support agent. Check the order, then refund it if it is delivered and damaged.',
   tools: { get_order_status: getOrderStatus, refund_order: refundOrder },
   stopWhen: isStepCount(5),
@@ -106,7 +106,7 @@ export const supportAgent = new Agent({
   id: 'support-agent',
   name: 'Support agent',
   instructions: 'You are a support agent. Check the order, then refund it if it is delivered and damaged.',
-  model: 'anthropic/claude-sonnet-5-5',   // reads ANTHROPIC_API_KEY
+  model: 'anthropic/claude-sonnet-5-6',   // reads ANTHROPIC_API_KEY
   tools: { get_order_status, refund_order },
 });
 const result = await supportAgent.generate('Order A-1042 arrived damaged. Check it and refund it.');
@@ -114,7 +114,7 @@ console.log(result.steps.length, result.text);
 // 3 Order A-1042 was delivered and has been refunded.
 ```
 
-The run used `@mastra/core` 1.91.0. To reach the fake server, the model was an AI SDK object (`createAnthropic({ baseURL, apiKey })('claude-sonnet-5-5')`), which Mastra accepts in place of the string; the string form was checked against the docs only. A `{ id, url }` model object sends OpenAI-style requests to `<url>/chat/completions`, which was seen in the fake server's log.
+The run used `@mastra/core` 1.91.0. To reach the fake server, the model was an AI SDK object (`createAnthropic({ baseURL, apiKey })('claude-sonnet-5-6')`), which Mastra accepts in place of the string; the string form was checked against the docs only. A `{ id, url }` model object sends OpenAI-style requests to `<url>/chat/completions`, which was seen in the fake server's log.
 
 **Serving it to a chat page.** The AI SDK has a helper that turns an agent into a streaming HTTP response for its React `useChat` hook. The docs show it as a route handler, and the installed package exports `createAgentUIStreamResponse` and `agent.stream` (checked by import, not run against a browser):
 
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
 | Tool | Claude through | Needs | Free-model path |
 | --- | --- | --- | --- |
 | Vercel AI SDK | `@ai-sdk/anthropic`, `createAnthropic()` | `ANTHROPIC_API_KEY`, Node, `zod` | `@ai-sdk/google` (`google('gemini-3.6-flash')`, key `GOOGLE_GENERATIVE_AI_API_KEY`) or `@ai-sdk/openai-compatible` pointed at Ollama |
-| Mastra | model string `anthropic/claude-sonnet-5-5` | `ANTHROPIC_API_KEY`, `@mastra/core`, `zod` | `google/gemini-3.6-flash` (the registry lists it), or `{ id: 'ollama/qwen3:8b', url: 'http://localhost:11434/v1' }` |
+| Mastra | model string `anthropic/claude-sonnet-5-6` | `ANTHROPIC_API_KEY`, `@mastra/core`, `zod` | `google/gemini-3.6-flash` (the registry lists it), or `{ id: 'ollama/qwen3:8b', url: 'http://localhost:11434/v1' }` |
 
 The Gemini and Ollama models are those of [Building agents with real models](#realmodels). The two provider objects were constructed (`google('gemini-3.6-flash')`, `createOpenAICompatible({ name: 'ollama', baseURL })('qwen3:8b')`) but not called.
 
@@ -210,7 +210,7 @@ def refund_order(order_id: str, reason: str) -> str:
     return f"refund R-1 issued for {order_id} ({reason})"
 
 litellm.drop_params = True      # see the pitfall below
-model = LiteLLMModel(model_id="anthropic/claude-sonnet-5-5")   # reads ANTHROPIC_API_KEY
+model = LiteLLMModel(model_id="anthropic/claude-sonnet-5-6")   # reads ANTHROPIC_API_KEY
 agent = ToolCallingAgent(tools=[get_order_status, refund_order], model=model, max_steps=5)
 print(agent.run("Order A-1042 arrived damaged. Check it and refund it."))
 print([type(s).__name__ for s in agent.memory.steps])
@@ -294,7 +294,7 @@ def refund_order(order_id: str, reason: str) -> str:
     """Refund one delivered order."""
     return f"refund R-1 issued for {order_id} ({reason})"
 
-gen = AnthropicChatGenerator(model="claude-sonnet-5-5", api_key=Secret.from_env_var("ANTHROPIC_API_KEY"))
+gen = AnthropicChatGenerator(model="claude-sonnet-5-6", api_key=Secret.from_env_var("ANTHROPIC_API_KEY"))
 agent = Agent(chat_generator=gen, tools=[get_order_status, refund_order], max_agent_steps=5,
               system_prompt="You are a support agent. Check the order, then refund it if it is delivered and damaged.")
 res = agent.run(messages=[ChatMessage.from_user("Order A-1042 arrived damaged. Check it and refund it.")])
@@ -310,7 +310,7 @@ print([m.role.value for m in res["messages"]])
 from agno.agent import Agent
 from agno.models.anthropic import Claude
 
-agent = Agent(model=Claude(id="claude-sonnet-5-5"),
+agent = Agent(model=Claude(id="claude-sonnet-5-6"),
               tools=[get_order_status, refund_order],     # the same plain functions
               instructions="You are a support agent. Check the order, then refund it if it is delivered and damaged.")
 out = agent.run("Order A-1042 arrived damaged. Check it and refund it.")
@@ -326,7 +326,7 @@ This used `agno` 3.3.5 (`ANTHROPIC_API_KEY` is read from the environment, per th
 
 | Tool | Claude through | Needs | Free-model path |
 | --- | --- | --- | --- |
-| smolagents | `LiteLLMModel(model_id="anthropic/claude-sonnet-5-5")` | `smolagents[litellm]`, `ANTHROPIC_API_KEY`, `litellm.drop_params = True` for `ToolCallingAgent` | `LiteLLMModel(model_id="gemini/gemini-3.6-flash")` or `"ollama_chat/qwen3:8b"` with `api_base="http://localhost:11434"` and `num_ctx=8192` (the docs warn Ollama's default of 2048 fails) |
+| smolagents | `LiteLLMModel(model_id="anthropic/claude-sonnet-5-6")` | `smolagents[litellm]`, `ANTHROPIC_API_KEY`, `litellm.drop_params = True` for `ToolCallingAgent` | `LiteLLMModel(model_id="gemini/gemini-3.6-flash")` or `"ollama_chat/qwen3:8b"` with `api_base="http://localhost:11434"` and `num_ctx=8192` (the docs warn Ollama's default of 2048 fails) |
 | Haystack | `AnthropicChatGenerator` | `haystack-ai`, `anthropic-haystack`, `ANTHROPIC_API_KEY` | `GoogleGenAIChatGenerator` (`google-genai-haystack`) or `OllamaChatGenerator(model="qwen3:8b", url=...)` (`ollama-haystack`) |
 | Agno | `Claude(id=...)` from `agno.models.anthropic` | `agno[anthropic]`, `ANTHROPIC_API_KEY` | `Gemini(id="gemini-3.6-flash")` from `agno.models.google`, or `Ollama(id="qwen3:8b")` from `agno.models.ollama` (needs the `ollama` package) |
 
@@ -347,7 +347,7 @@ The Gemini and Ollama model names are the ones in [Building agents with real mod
 :::
 
 ::: check
-?? Why does `ToolCallingAgent` with Sonnet 5.5 fail through LiteLLM by default?
+?? Why does `ToolCallingAgent` with Sonnet 5.6 fail through LiteLLM by default?
 smolagents sends `tool_choice="required"`, current Claude models return a 400 for forced tool use, and LiteLLM rejects it unless `litellm.drop_params = True` downgrades it to `auto`.
 
 ?? What does Haystack's `Agent` stop on by default?
@@ -387,12 +387,12 @@ class OrderCheck(BaseModel):
     refund_due: bool
 ```
 
-**Instructor** (MIT, `pip install "instructor[anthropic]"`) wraps a provider client and adds `response_model`. `instructor.from_provider("anthropic/claude-sonnet-5-5", mode=...)` builds the client. The docs list three modes for Anthropic: `Mode.TOOLS` (the schema is sent as a tool definition), `Mode.JSON_SCHEMA` (native structured outputs through `output_config.format`) and `Mode.JSON` (JSON in the message text). Failed validation is sent back to the model: `max_retries=2` allows the first attempt plus two retries, and when they run out Instructor raises `InstructorRetryException`, which carries `n_attempts` and `failed_attempts`.
+**Instructor** (MIT, `pip install "instructor[anthropic]"`) wraps a provider client and adds `response_model`. `instructor.from_provider("anthropic/claude-sonnet-5-6", mode=...)` builds the client. The docs list three modes for Anthropic: `Mode.TOOLS` (the schema is sent as a tool definition), `Mode.JSON_SCHEMA` (native structured outputs through `output_config.format`) and `Mode.JSON` (JSON in the message text). Failed validation is sent back to the model: `max_retries=2` allows the first attempt plus two retries, and when they run out Instructor raises `InstructorRetryException`, which carries `n_attempts` and `failed_attempts`.
 
 ```python
 import instructor
 
-client = instructor.from_provider("anthropic/claude-sonnet-5-5", mode=instructor.Mode.JSON_SCHEMA)
+client = instructor.from_provider("anthropic/claude-sonnet-5-6", mode=instructor.Mode.JSON_SCHEMA)
 result = client.create(
     max_tokens=1024, max_retries=2, response_model=OrderCheck,
     messages=[{"role": "user", "content": "Order A-1042 arrived damaged and the tracker says delivered."}])
@@ -402,7 +402,7 @@ print(result)
 
 With `instructor` 1.18.0 and `anthropic` 2.25.0 against a scripted fake server, the first request carried `output_config.format` with the JSON schema of `OrderCheck`. The scripted first reply said `status: "lost"`, Pydantic rejected it with a literal error, Instructor sent the error back, and the second reply passed. Two requests were made for one call. Retries cost tokens and time, so put a number on `max_retries` and log how often it fires.
 
-> **Pitfall:** Forcing the extraction tool skips thinking, and current Claude models reject forced tool use. The Instructor docs say it normally forces the extraction tool, and show `thinking={"type": "adaptive"}` with `tool_choice={"type": "auto"}` to let the model reason first. In the run above, a `Mode.TOOLS` request for `claude-sonnet-5-5` carried `tool_choice: {"type": "auto"}`, so this version did not force it. Prefer `Mode.JSON_SCHEMA` for Claude, and read the changelog when you upgrade.
+> **Pitfall:** Forcing the extraction tool skips thinking, and current Claude models reject forced tool use. The Instructor docs say it normally forces the extraction tool, and show `thinking={"type": "adaptive"}` with `tool_choice={"type": "auto"}` to let the model reason first. In the run above, a `Mode.TOOLS` request for `claude-sonnet-5-6` carried `tool_choice: {"type": "auto"}`, so this version did not force it. Prefer `Mode.JSON_SCHEMA` for Claude, and read the changelog when you upgrade.
 
 For a free model, `from_provider("ollama/qwen3:8b", mode=instructor.Mode.JSON)` and `from_provider("google/gemini-3.6-flash", ...)` were constructed (not called). Without `mode`, the docs say the Ollama client picks `TOOLS` for models that support function calling and `JSON` for the rest.
 
@@ -443,7 +443,7 @@ The `Mock` model has no weights and samples random text, but only text the gramm
 
 | Tool | Claude through | Needs | Free-model path |
 | --- | --- | --- | --- |
-| Instructor | `from_provider("anthropic/claude-sonnet-5-5", mode=Mode.JSON_SCHEMA)` | `instructor[anthropic]`, `ANTHROPIC_API_KEY`, `max_tokens` | `ollama/qwen3:8b` with `Mode.JSON`, or `google/gemini-3.6-flash` |
+| Instructor | `from_provider("anthropic/claude-sonnet-5-6", mode=Mode.JSON_SCHEMA)` | `instructor[anthropic]`, `ANTHROPIC_API_KEY`, `max_tokens` | `ollama/qwen3:8b` with `Mode.JSON`, or `google/gemini-3.6-flash` |
 | Outlines | not for decoding control: a hosted API only offers what the provider offers | Pydantic type plus a server that applies grammars (vLLM, SGLang, TGI, llama.cpp, Transformers) | the main use: `from_vllm`, `from_ollama` (JSON schema only) |
 | Guidance | not applicable for the same reason | local weights (`Transformers`) or a supported backend | local open-weight models |
 
@@ -496,7 +496,7 @@ Self-hosting needs Node 22.19 or newer: `npm install -g @letta-ai/letta-code`, t
 
 ```ts
 const agentId = await client.createAgent({
-  model: "anthropic/claude-sonnet-5-5",          // provider/model form, as in the docs example
+  model: "anthropic/claude-sonnet-5-6",          // provider/model form, as in the docs example
   memory: [
     { label: "persona", value: "You are a support agent for an online shop." },
     { label: "customer-notes", value: "Prefers refunds to the original card." },
@@ -513,7 +513,7 @@ import tempfile
 from mem0 import Memory
 
 config = {
-    "llm": {"provider": "anthropic", "config": {"model": "claude-sonnet-5-5", "temperature": 0.1, "max_tokens": 1000}},
+    "llm": {"provider": "anthropic", "config": {"model": "claude-sonnet-5-6", "temperature": 0.1, "max_tokens": 1000}},
     "embedder": {"provider": "ollama", "config": {"model": "nomic-embed-text"}},      # free, local
     "vector_store": {"provider": "qdrant", "config": {"collection_name": "support",
                      "path": tempfile.mkdtemp(), "embedding_model_dims": 768}},
@@ -622,7 +622,7 @@ def refund_order(order_id: str, reason: str) -> dict:
     """Refund one delivered order."""
     return {"refund_id": "R-1", "order_id": order_id, "reason": reason}
 
-model = AnthropicModel(model_id="claude-sonnet-5-5", max_tokens=1024)   # reads ANTHROPIC_API_KEY
+model = AnthropicModel(model_id="claude-sonnet-5-6", max_tokens=1024)   # reads ANTHROPIC_API_KEY
 agent = Agent(model=model, tools=[get_order_status, refund_order],
               system_prompt="You are a support agent. Check the order, then refund it if it is delivered and damaged.")
 result = agent("Order A-1042 arrived damaged. Check it and refund it.")
@@ -638,11 +638,11 @@ This ran with `strands-agents` 1.70.0 and `anthropic` 2.25.0. `AnthropicModel` a
 from strands.models.bedrock import BedrockModel
 from strands.models.ollama import OllamaModel
 
-claude_on_aws = BedrockModel(model_id="anthropic.claude-sonnet-5-5", region_name="us-east-1")
+claude_on_aws = BedrockModel(model_id="global.anthropic.claude-sonnet-5-6", region_name="us-east-1")
 local = OllamaModel("http://localhost:11434", model_id="qwen3:8b")
 ```
 
-Both were constructed and their `model_id` read back, but not called. The id `anthropic.claude-sonnet-5-5` is the Bedrock id from [the platform topic](#claudeplatform), which also says access to the 5.5 models is set per model in the AWS console. The installed package defaults to `global.anthropic.claude-sonnet-4-6`, so set the id yourself.
+Both were constructed and their `model_id` read back, but not called. The id `global.anthropic.claude-sonnet-5-6` is the Bedrock id from [the platform topic](#claudeplatform); Sonnet 5.6 is served on the `bedrock-runtime` endpoint, which is the one this class uses. The installed package defaults to `global.anthropic.claude-sonnet-4-6`, so set the id yourself.
 
 **AgentCore is the managed layer.** The docs list these services, usable together or alone: Runtime (serverless hosting with session isolation), Memory (short-term and long-term), Gateway (turns APIs and Lambda functions into MCP tools), Identity, Code Interpreter, Browser, Observability (OpenTelemetry traces in CloudWatch), Evaluations, Policy and Registry, plus a managed Harness. The docs say Runtime works with CrewAI, LangGraph, LlamaIndex, Google ADK, the OpenAI Agents SDK and Strands, with any model, and supports MCP and A2A. To host an agent, wrap it with the `bedrock-agentcore` package (Apache-2.0):
 
@@ -765,7 +765,7 @@ def refund_order(order_id: str, reason: str) -> dict:
     """Refund one delivered order."""
     return {"refund_id": "R-1", "order_id": order_id, "reason": reason}
 
-agent = Agent(client=AnthropicClient(model="claude-sonnet-5-5"),   # reads ANTHROPIC_API_KEY
+agent = Agent(client=AnthropicClient(model="claude-sonnet-5-6"),   # reads ANTHROPIC_API_KEY
               name="SupportAgent",
               instructions="You are a support agent. Check the order, then refund it if it is delivered and damaged.",
               tools=[get_order_status, refund_order])
@@ -843,7 +843,7 @@ export const supportFlow = ai.defineFlow(
   { name: 'supportFlow', inputSchema: z.string(), outputSchema: z.string() },
   async (question) => {
     const { text } = await ai.generate({
-      model: anthropic.model('claude-sonnet-5-5'),
+      model: anthropic.model('claude-sonnet-5-6'),
       system: 'You are a support agent. Check the order, then refund it if it is delivered and damaged.',
       prompt: question,
       tools: [getOrderStatus, refundOrder],
@@ -944,7 +944,7 @@ These tools are a kitchen with a printed recipe card instead of a chef. You do n
       "parameters": { "promptType": "define", "text": "={{ $json.chatInput }}",
         "options": { "systemMessage": "You are a support agent. Check the order, then refund it if it is delivered and damaged.", "maxIterations": 5 } } },
     { "name": "Claude", "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic", "typeVersion": 1.3,
-      "parameters": { "model": { "__rl": true, "mode": "id", "value": "claude-sonnet-5-5" }, "options": { "maxTokensToSample": 1024 } },
+      "parameters": { "model": { "__rl": true, "mode": "id", "value": "claude-sonnet-5-6" }, "options": { "maxTokensToSample": 1024 } },
       "credentials": { "anthropicApi": { "id": "anthropicCred1", "name": "Anthropic account" } } },
     { "name": "get_order_status", "type": "@n8n/n8n-nodes-langchain.toolCode", "typeVersion": 1.3,
       "parameters": { "name": "get_order_status", "description": "Look up the status of one order. Input: order_id.",
@@ -1048,7 +1048,7 @@ def get_order_status(order_id: str) -> str:
 
 def propose(order_id: str) -> str:
     runner = anthropic.Anthropic().beta.messages.tool_runner(     # reads ANTHROPIC_API_KEY
-        model="claude-sonnet-5-5", max_tokens=1024, max_iterations=4, tools=[get_order_status],
+        model="claude-sonnet-5-6", max_tokens=1024, max_iterations=4, tools=[get_order_status],
         system="Check the order. Answer 'REFUND <id>: <reason>' if it is delivered and damaged, else 'KEEP <id>'.",
         messages=[{"role": "user", "content": f"Review order {order_id}."}])
     return next(b.text for b in runner.until_done().content if b.type == "text")
@@ -1203,7 +1203,7 @@ import json, anthropic, httpx2 as httpx
 import agent_job
 
 def message(content, stop):
-    return {"id": "m", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5", "content": content,
+    return {"id": "m", "type": "message", "role": "assistant", "model": "claude-sonnet-5-6", "content": content,
             "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 5}}
 
 def scripted_client(replies, seen):

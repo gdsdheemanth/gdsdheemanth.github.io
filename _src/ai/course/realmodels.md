@@ -48,7 +48,7 @@ The two topics after it build the same agent in LangChain and LangGraph, and in 
 Choosing a model is like choosing a database engine for a job. A big, expensive one is right for hard, rare questions. A small, fast one is right for the thousands of simple calls. A local one is right when the data must not leave the building or when the budget is zero. You rarely pick one forever; you pick per task and keep the choice in a config file so you can change it later.
 :::
 
-**Model tiers.** Providers sell the same model family in sizes. Anthropic's current line is Fable 5.2 (`claude-fable-5-2`, $8 in / $40 out per million tokens, for demanding reasoning and long-horizon agentic work; adaptive thinking is always on and effort defaults to `high`), Opus 5.5 (`claude-opus-5-5`, $4 / $20, for long-running agentic coding and knowledge work; effort defaults to `medium`), Sonnet 5.5 (`claude-sonnet-5-5`, $2 / $10, the balanced default for most agents; effort defaults to `high`) and Haiku 5.5 (`claude-haiku-5-5`, from $0.10 / $0.50, the fastest and cheapest, for routing, extraction and simple tool calls; effort defaults to `medium`). All four have a 1M-token context window and 128K max output (see the [models overview](https://platform.claude.com/docs/en/models/overview)); Mythos 5.x models also exist but have limited availability. Google's free-tier Gemini models in this course are `gemini-3.6-flash` (the default) and `gemini-3.5-flash-lite` (cheaper and faster), with `gemini-embedding-2` for embeddings. Local open-weight models run through Ollama or vLLM; this course uses `qwen3:8b`, which fits on a laptop with 16 GB of memory and handles simple tool calls, but is clearly weaker than a hosted model on multi-step work.
+**Model tiers.** Providers sell the same model family in sizes. Anthropic's current line is Fable 5.2 (`claude-fable-5-2`, $8 in / $40 out per million tokens, for demanding reasoning and long-horizon agentic work; adaptive thinking is always on and effort defaults to `high`), Opus 5.6 (`claude-opus-5-6`, $4 / $20, for long-running agentic coding and knowledge work, and the docs' suggested starting point for most workloads; effort defaults to `medium`), Sonnet 5.6 (`claude-sonnet-5-6`, $2 / $10, the best mix of speed and intelligence; effort defaults to `medium`) and Haiku 5.5 (`claude-haiku-5-5`, from $0.10 / $0.50, the fastest and cheapest, for routing, extraction and simple tool calls; effort defaults to `medium`). All four have a 1M-token context window and 128K max output (see the [models overview](https://platform.claude.com/docs/en/models/overview)); Mythos 5.x models also exist but have limited availability. Google's free-tier Gemini models in this course are `gemini-3.6-flash` (the default) and `gemini-3.5-flash-lite` (cheaper and faster), with `gemini-embedding-2` for embeddings. Local open-weight models run through Ollama or vLLM; this course uses `qwen3:8b`, which fits on a laptop with 16 GB of memory and handles simple tool calls, but is clearly weaker than a hosted model on multi-step work.
 
 Start with the middle tier, write a small eval set (see "Testing agents that call real models"), and move a call down a tier when the eval stays green and up only when a failing case proves it must. It is sizing a cluster: measure, then resize.
 
@@ -57,7 +57,7 @@ Start with the middle tier, write a small eval set (see "Testing agents that cal
 | File | Holds | Committed? | Example |
 |---|---|---|---|
 | `.env` | API keys, tokens | Never | `ANTHROPIC_API_KEY=...`, `GOOGLE_API_KEY=...` |
-| `config.toml` | Model names, provider order, limits | Yes | `model = "claude-sonnet-5-5"` |
+| `config.toml` | Model names, provider order, limits | Yes | `model = "claude-sonnet-5-6"` |
 
 Both SDKs read their key from the environment (`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`), so `load_dotenv()` from `python-dotenv` at the top is enough. On a server use your secret store (Vault, Kubernetes secrets) with the same variables. Never put a key in code, a notebook or a prompt; see [Production engineering, security and cost](#production).
 
@@ -80,7 +80,7 @@ Here is the smallest real call in the Messages shape; the OpenAI shape appears i
 import anthropic
 client = anthropic.Anthropic()                      # reads ANTHROPIC_API_KEY
 reply = client.messages.create(
-    model="claude-sonnet-5-5", max_tokens=300,       # no temperature: current Claude models set sampling themselves
+    model="claude-sonnet-5-6", max_tokens=300,       # no temperature: current Claude models set sampling themselves
     system="Answer in one sentence.",
     messages=[{"role": "user", "content": "What is a dead-letter queue?"}])
 if reply.stop_reason == "refusal":
@@ -169,7 +169,7 @@ TOOLS = [
 import anthropic
 import ops
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 SYSTEM = "You are an ops assistant for a data platform. Use tools for facts. Never guess numbers."
 DISPATCH = {f.__name__: f for f in ops.TOOLS}
 
@@ -330,7 +330,7 @@ SYSTEM = "You are an ops assistant for a data platform. Use tools for facts. Nev
 
 def make_model(provider: str):
     if provider == "claude":
-        return init_chat_model("claude-sonnet-5-5", model_provider="anthropic")
+        return init_chat_model("claude-sonnet-5-6", model_provider="anthropic")
     if provider == "gemini":
         return init_chat_model("gemini-3.6-flash", model_provider="google_genai")
     return init_chat_model("qwen3:8b", model_provider="ollama")          # local, needs `ollama serve`
@@ -455,7 +455,7 @@ INSTRUCTION = "You are an ops assistant for a data platform. Use tools for facts
 
 def make_agent(provider: str) -> Agent:
     model = {"gemini": "gemini-3.6-flash",                                   # native Gemini
-             "claude": LiteLlm(model="anthropic/claude-sonnet-5-5"),         # through LiteLLM
+             "claude": LiteLlm(model="anthropic/claude-sonnet-5-6"),         # through LiteLLM
              "local":  LiteLlm(model="ollama_chat/qwen3:8b"),                # Ollama through LiteLLM
              }[provider]
     return Agent(name="ops_assistant", model=model, instruction=INSTRUCTION, tools=ops.TOOLS)
@@ -505,7 +505,7 @@ async def lookup_runbook(args):
 server = create_sdk_mcp_server(name="ops", version="1.0.0", tools=[count_rows, run_sql, lookup_runbook])
 
 options = ClaudeAgentOptions(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     system_prompt="You are an ops assistant for a data platform. Use tools for facts.",
     mcp_servers={"ops": server},
     allowed_tools=["mcp__ops__count_rows", "mcp__ops__run_sql", "mcp__ops__lookup_runbook"],  # auto-approved
@@ -565,7 +565,7 @@ The options object built with this callback. Hooks (`HookMatcher`) can also run 
 
 ::: check
 ?? How does a non-Gemini model run inside an ADK `Agent`?
-Wrap it in `LiteLlm(model="provider/name")`, for example `anthropic/claude-sonnet-5-5` or `ollama_chat/qwen3:8b`. LiteLLM translates ADK's requests to that provider's API.
+Wrap it in `LiteLlm(model="provider/name")`, for example `anthropic/claude-sonnet-5-6` or `ollama_chat/qwen3:8b`. LiteLLM translates ADK's requests to that provider's API.
 
 ?? Why does the Claude Agent SDK allow-list say `mcp__ops__run_sql`?
 Custom tools are served through an MCP server named `ops`, and tool names are prefixed `mcp__<server>__`. The allow-list uses the full name.
@@ -602,7 +602,7 @@ max_turns = 8
 
 [providers.claude]
 kind = "anthropic"
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 
 [providers.gemini]
 kind = "openai"
@@ -707,7 +707,7 @@ def ask(question, chain=None, system="You are an ops assistant. Use tools for fa
 
 [[fig:realmodels_fallback]]
 
-I ran this three ways. With the Gemini key missing and the chain `["gemini", "local"]`, the router skipped Gemini and answered from a scripted OpenAI-compatible server standing in for Ollama: `('local', '1200 rows.')`. With a scripted 429 followed by a good reply, the retry policy recovered on the second try (shown in the testing topic). And with a real Gemini key, one live call through the `gemini` entry made two tool calls (`count_rows`, then `run_sql`) and answered `1,200` rows and that `orders` failed on 2026-12-14, mentioning the late `payments` run as well. The Claude entry was not called.
+This was run three ways. With the Gemini key missing and the chain `["gemini", "local"]`, the router skipped Gemini and answered from a scripted OpenAI-compatible server standing in for Ollama: `('local', '1200 rows.')`. With a scripted 429 followed by a good reply, the retry policy recovered on the second try (shown in the testing topic). And with a real Gemini key, one live call through the `gemini` entry made two tool calls (`count_rows`, then `run_sql`) and answered `1,200` rows and that `orders` failed on 2026-12-14, mentioning the late `payments` run as well. The Claude entry was not called.
 
 **Running a local model.** With Ollama, `ollama pull qwen3:8b` and `ollama serve` expose `http://localhost:11434/v1`. For a shared GPU server use vLLM with tool calling enabled (`--enable-auto-tool-choice` and a `--tool-call-parser` that matches the model family; see the vLLM docs), then set `base_url`. LangChain uses `ChatOllama`; ADK uses `ollama_chat/<model>` through LiteLLM.
 
@@ -772,7 +772,7 @@ def test_retry_on_rate_limit():
     router.step_anthropic.retry.wait = wait_none()           # do not sleep in tests
     rate = (429, {"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}})
     client = scripted([rate, msg("end_turn", [{"type": "text", "text": "ok"}])])
-    reply = router.step_anthropic(client, "claude-sonnet-5-5", [{"role": "user", "content": "hi"}], "sys")
+    reply = router.step_anthropic(client, "claude-sonnet-5-6", [{"role": "user", "content": "hi"}], "sys")
     assert reply.content[0].text == "ok"
 ```
 
@@ -789,7 +789,7 @@ def client_for(name: str) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key="test", http_client=httpx.Client(transport=httpx.MockTransport(replay)))
 ```
 
-I checked the replay with a hand-written cassette: the agent returned the saved text with no key and no network. The record half, a transport that forwards the request to the real API and saves the reply, needs a key and was not run. Commit the cassettes, review them like code, and re-record when the prompt, tools or model change. The libraries `vcrpy` and `pytest-recording` do this for HTTP in general.
+The replay was checked with a hand-written cassette: the agent returned the saved text with no key and no network. The record half, a transport that forwards the request to the real API and saves the reply, needs a key and was not run. Commit the cassettes, review them like code, and re-record when the prompt, tools or model change. The libraries `vcrpy` and `pytest-recording` do this for HTTP in general.
 
 **Layer 3: a small live eval set.** A few real calls tell you whether the model still does the right thing. Ten to thirty cases are enough to start, each with a question, the tool that must be called and a fact the answer must contain. Mark them so they run only on request:
 
@@ -856,7 +856,7 @@ It costs money, takes minutes and is somewhat flaky. Offline layers catch code b
 | Idea | Remember |
 |---|---|
 | Model tiers | Start mid-tier, build a small eval, then move one tier down or up |
-| Claude model ids | `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`; no `temperature` |
+| Claude model ids | `claude-fable-5-2`, `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`; no `temperature` |
 | Free paths | Gemini free tier (`gemini-3.6-flash`) and Ollama (`qwen3:8b`) |
 | Keys and settings | Keys in `.env`, model names and provider chain in `config.toml` |
 | Two API shapes | Messages API (Claude) and OpenAI-compatible (Gemini, Ollama, vLLM) |

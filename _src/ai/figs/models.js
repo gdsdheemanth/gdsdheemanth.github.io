@@ -23,7 +23,7 @@ models_agentsdk:{ t:"Where the Agents SDK sits", cap:"The Agents SDK is a Python
   B(20, 180, 340, 54, "okf", ["Models", "ids from the models page"]) +
   B(400, 36, 340, 54, "ka", ["Claude Agent SDK, tool runner", "your loop or a library's loop"]) +
   B(400, 108, 340, 54, "ka", ["Messages API  /v1/messages", "content blocks, server tools, thinking"]) +
-  B(400, 180, 340, 54, "ka", ["Models", "claude-sonnet-5-5 and others"]) +
+  B(400, 180, 340, 54, "ka", ["Models", "claude-sonnet-5-6 and others"]) +
   A("mo2", "M190 90 L190 106") + A("mo2", "M190 162 L190 178") +
   A("mo2", "M570 90 L570 106") + A("mo2", "M570 162 L570 178") +
   T(380, 262, "each layer calls the one below it; you can start at any layer", "sm", "middle")) },

@@ -41,14 +41,14 @@ Picture a new contractor with a laptop that is not theirs. They may look at any 
 
 [[fig:codingagents_loop]]
 
-**A working agent.** The file below is the whole harness. It uses the Messages API with `tools`, `tool_use` and `tool_result` blocks as in [The Claude platform for agent builders](#claudeplatform). The tool methods are plain Python on a `Repo` class, so they can be tested without a model. The model id is `claude-sonnet-5-5`, no `temperature` is sent, and `stop_reason == "refusal"` ends the run.
+**A working agent.** The file below is the whole harness. It uses the Messages API with `tools`, `tool_use` and `tool_result` blocks as in [The Claude platform for agent builders](#claudeplatform). The tool methods are plain Python on a `Repo` class, so they can be tested without a model. The model id is `claude-sonnet-5-6`, no `temperature` is sent, and `stop_reason == "refusal"` ends the run.
 
 ```python
 # coder.py: a small coding agent on the Claude Messages API (anthropic 2.14)
 import ast, difflib, pathlib, subprocess, sys
 import anthropic
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 TOOLS = [
     {"name": "repo_map", "description": "List Python files with their classes and functions.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -459,7 +459,7 @@ def scripted_client(script):
     n = []
     def handler(req):
         step = len(n); n.append(1); blocks = script[min(step, len(script) - 1)]
-        return httpx.Response(200, json={"id": f"m{step}", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5",
+        return httpx.Response(200, json={"id": f"m{step}", "type": "message", "role": "assistant", "model": "claude-sonnet-5-6",
             "content": blocks, "stop_reason": "tool_use" if blocks[0]["type"] == "tool_use" else "end_turn", "stop_sequence": None,
             "usage": {"input_tokens": 2000, "output_tokens": 150}})
     return anthropic.Anthropic(api_key="fake-key", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
@@ -763,7 +763,7 @@ import base64, re
 from urllib.parse import urlsplit
 import anthropic
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 TOOLS = [{"type": "browser_toolset_20260801"}]                      # no name, no beta header
 CONSEQUENTIAL = re.compile(r"buy|order|pay|delete|send|submit", re.I)
 INTERACTIVE = "a[href], button, input, textarea, select"
@@ -860,7 +860,7 @@ A separate check printed the full page read (four refs and the visible text): `h
 | What it is | Browser automation library | Hosted headless browsers with live view and session replay | Python library for browser agents; also a cloud service | Browser automation framework with AI primitives |
 | Install | `pip install playwright` | `pip install playwright browserbase` | `pip install browser-use` | `@browserbasehq/stagehand` (TypeScript); Python SDK exists, install not read |
 | Core calls | `page.goto`, `get_by_role`, `locator` | `bb.sessions.create()`, then `chromium.connect_over_cdp(session.connect_url)` | `Agent(task, llm=..., browser=...)`, `.run_sync()` | `act`, `extract`, `observe`, `agent({mode: "cua", ...})` |
-| Models | Not applicable | Not applicable | `ChatAnthropic('claude-sonnet-5-5')`, `ChatGoogle`, `ChatOpenAI` | `"provider/model"` strings such as `anthropic/claude-haiku-4-5` |
+| Models | Not applicable | Not applicable | `ChatAnthropic('claude-sonnet-5-6')`, `ChatGoogle`, `ChatOpenAI` | `"provider/model"` strings such as `anthropic/claude-haiku-4-5` |
 | Licence (GitHub) | Apache-2.0 | Apache-2.0 (Python SDK) | MIT | MIT |
 
 Checked locally: `browser-use` 1.0.12 (`ChatAnthropic` and `Browser('chromium', headless=True, allowed_domains=[...])` construct without a network) and `browserbase` 1.30.0 (client constructed).
@@ -916,7 +916,7 @@ Picture helping a relative over the phone with their computer. You cannot touch 
 
 | Tool type | Beta header | Notes |
 | --- | --- | --- |
-| `computer_toolset_20260801` | none | Current. One entry, 17 member tools, no `name`. Some models, such as Opus 5.5 on the Claude API, accept only this version |
+| `computer_toolset_20260801` | none | Current. One entry, 17 member tools, no `name`. Some models accept only this version: the docs say Sonnet 5.6 returns a 400 error for every earlier tool version, and Opus 5.6 rejects `computer_20251124` on Amazon Bedrock |
 | `computer_20251124` | `computer-use-2025-11-24` | Earlier version, required by older models such as Opus 4.7 and Sonnet 4.6 |
 | `computer_20250124` | `computer-use-2025-01-24` | Earlier version for Haiku 4.5 and older models |
 

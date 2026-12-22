@@ -251,15 +251,15 @@ import json, re
 import anthropic
 
 # USD per million tokens (input, output) from the pricing page, checked 2026-12-21
-PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00),
-         "claude-opus-5-5": (4.00, 20.00)}
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
 CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
 
 # ---- the routing table: each route has its own prompt, model tier and handler ----
 ROUTES = {
     "access_request":   {"model": None,                "prompt": None},                       # no model needed
-    "pipeline_failure": {"model": "claude-opus-5-5",   "prompt": "You are the on-call assistant..."},
-    "data_question":    {"model": "claude-sonnet-5-5", "prompt": "You answer questions about the marts..."},
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
     "other":            {"model": None,                "prompt": None},
 }
 RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
@@ -303,7 +303,7 @@ for t in ["Please grant me access to sales_mart",
     print(route(t, client))
 # {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
 # {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
-# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-5', 'cost_usd': 2.2e-05}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
 # {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
 ```
 
@@ -313,7 +313,7 @@ The two model lines in the output come from a scripted client that answered `dat
 2. **A model classifier with structured output.** It returns a label and a confidence. Code checks that the label is one of the known routes; an unknown label is a failure, not a new route.
 3. **A fallback.** Low confidence, an unparseable reply or an unknown label all go to a safe default, here the human queue. The router never guesses.
 
-**Routing to models.** The `model` field in the routing table is model routing: the data question goes to Sonnet 5.5, the pipeline failure to Opus 5.5, and Haiku 5.5 does only the labelling. The savings can be large because the price gap between model tiers is often ten times or more. A related idea is a **cascade**: try the cheap model first and escalate to the expensive one only when a check fails (low confidence, failed validation). The FrugalGPT paper studied cascades; RouteLLM trained routers that learn from preference data which queries need the strong model.
+**Routing to models.** The `model` field in the routing table is model routing: the data question goes to Sonnet 5.6, the pipeline failure to Opus 5.6, and Haiku 5.5 does only the labelling. The savings can be large because the price gap between model tiers is often ten times or more. A related idea is a **cascade**: try the cheap model first and escalate to the expensive one only when a check fails (low confidence, failed validation). The FrugalGPT paper studied cascades; RouteLLM trained routers that learn from preference data which queries need the strong model.
 
 | Classifier | Latency and cost | Accuracy | Use when |
 |---|---|---|---|
@@ -610,7 +610,7 @@ PLAN_FORMAT = {"format": {"type": "json_schema", "schema": {     # the plan come
 
 async def orchestrate(request, client):
     planned = await client.messages.create(                    # orchestrator: the strong model plans
-        model="claude-opus-5-5", max_tokens=2000, output_config=PLAN_FORMAT,
+        model="claude-opus-5-6", max_tokens=2000, output_config=PLAN_FORMAT,
         messages=[{"role": "user", "content": f"{request}\nFiles that exist: {sorted(REPO)}\n"
                    "Return one task per file that must change, with a short instruction."}])
     tasks = json.loads(planned.content[0].text)["tasks"]
@@ -646,7 +646,7 @@ async def main():
 asyncio.run(main())
 ```
 
-Needs `ANTHROPIC_API_KEY`. The tests inject a scripted client: the Opus request gets a fixed two-task plan and each Haiku request gets the file text with the bucket name replaced, so the three printed lines are real output of this code, and the log showed one `claude-opus-5-5` request followed by two `claude-haiku-5-5` requests. A live Opus decides the plan itself and a live Haiku rewrites the file; the gates and the synthesis are what the example teaches. For a free run, use the Gemini or Ollama router from [Building agents with real models](#realmodels) for both roles.
+Needs `ANTHROPIC_API_KEY`. The tests inject a scripted client: the Opus request gets a fixed two-task plan and each Haiku request gets the file text with the bucket name replaced, so the three printed lines are real output of this code, and the log showed one `claude-opus-5-6` request followed by two `claude-haiku-5-5` requests. A live Opus decides the plan itself and a live Haiku rewrites the file; the gates and the synthesis are what the example teaches. For a free run, use the Gemini or Ollama router from [Building agents with real models](#realmodels) for both roles.
 
 The control points are all in code:
 
@@ -1015,7 +1015,7 @@ def react_native(question, client, max_steps=6):
     messages = [{"role": "user", "content": question}]
     for _ in range(max_steps):
         resp = client.messages.create(
-            model="claude-opus-5-5", max_tokens=8000, tools=SPECS, messages=messages,
+            model="claude-opus-5-6", max_tokens=8000, tools=SPECS, messages=messages,
             thinking={"type": "adaptive", "display": "summarized"})
         messages.append({"role": "assistant", "content": resp.content})   # keep thinking blocks unchanged
         results = []

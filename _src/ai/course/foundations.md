@@ -275,7 +275,7 @@ Here is the official Python SDK shape for Claude (`pip install anthropic`):
 import anthropic
 
 client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY from the environment
-MODEL = "claude-opus-5-5"               # use a current model ID from the models overview page
+MODEL = "claude-opus-5-6"               # use a current model ID from the models overview page
 
 response = client.messages.create(
     model=MODEL,
@@ -361,7 +361,7 @@ except RuntimeError as e:
     print(e)               # answer was cut off: raise max_tokens or ask for less (when 10 tokens are not enough)
 ```
 
-I ran this against a scripted transport (the real SDK, a fake HTTP server) whose first reply was `end_turn` and whose second was `max_tokens`. It printed the scripted answer, `1830 17`, `['user', 'assistant', 'user']` and the cut-off message. The wording of a live answer will differ; the stop-reason handling is what the example teaches. The `usage` object is your cost data, so log it with the model id.
+This was run against a scripted transport (the real SDK, a fake HTTP server) whose first reply was `end_turn` and whose second was `max_tokens`. It printed the scripted answer, `1830 17`, `['user', 'assistant', 'user']` and the cut-off message. The wording of a live answer will differ; the stop-reason handling is what the example teaches. The `usage` object is your cost data, so log it with the model id.
 
 **Streaming.** Without streaming you wait for the whole answer. With streaming the server sends **server-sent events** as tokens are produced, so a user sees text after a fraction of a second, and long generations do not hit HTTP timeouts. The SDK hides the event plumbing:
 
@@ -370,7 +370,7 @@ import anthropic
 
 client = anthropic.Anthropic()
 with client.messages.stream(
-    model="claude-opus-5-5",
+    model="claude-opus-5-6",
     max_tokens=4096,
     messages=[{"role": "user", "content": "Write a runbook for a failed Dataflow job."}],
 ) as stream:
@@ -386,7 +386,7 @@ For agents, streaming matters less for the user and more for robustness: long to
 
 ```python
 count = client.messages.count_tokens(
-    model="claude-opus-5-5",
+    model="claude-opus-5-6",
     system="You are a concise assistant.",
     messages=[{"role": "user", "content": open("big_schema.sql").read()}],
 )
@@ -662,7 +662,7 @@ TOOL_SPECS = [
 
 # ---- 2. The agent loop ----
 def run_agent(goal, client, tools, tool_specs, system="", max_steps=8, token_budget=20_000,
-              model="claude-sonnet-5-5"):
+              model="claude-sonnet-5-6"):
     messages = [{"role": "user", "content": goal}]
     state = {"steps": 0, "tokens": 0, "tool_calls": []}
     while True:
@@ -898,7 +898,7 @@ alert = "orders loaded 0 rows; source file s3://raw/orders/2026-11-23.csv is 0 b
 # Claude: constrained JSON output, parsed into the Pydantic model
 claude = anthropic.Anthropic()
 resp = claude.messages.parse(
-    model="claude-opus-5-5", max_tokens=1024,
+    model="claude-opus-5-6", max_tokens=1024,
     messages=[{"role": "user", "content": f"Summarise this alert: {alert}"}],
     output_format=Incident,
 )
@@ -988,7 +988,7 @@ Why it works follows from the previous topics. The model generates left to right
 | Open-weight (vLLM, Ollama) | vLLM: start the server with `--reasoning-parser`; Ollama: `think=True` per request | The reasoning comes back in its own field instead of mixed into the answer; some models let you turn thinking off per request |
 | OpenAI | `reasoning={"effort": ...}` | Reasoning tokens are billed but hidden; summaries are optional |
 
-**Effort defaults differ per model.** Per the effort docs, Opus 5.5 and Haiku 5.5 default to `medium`; Sonnet 5.5 and Fable 5.2 default to `high`. A request that omits `effort` therefore runs one level lower on Opus 5.5 than on Opus 5, so set it explicitly in cost sweeps. Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2 also accept a per-message effort change that keeps the prompt cache. On Sonnet 5.5, `thinking={"type": "between_tools"}` skips up-front thinking (it works at `low`, `medium` and `high`; `xhigh` and `max` return a 400 error). Adaptive thinking cannot be turned off on Opus 5.5 or Fable 5.2.
+**Effort defaults differ per model.** Per the effort docs, Opus 5.6, Sonnet 5.6 and Haiku 5.5 default to `medium`, while Fable 5.2 defaults to `high`. A request that omits `effort` therefore runs one level lower on Opus 5.6 than on Opus 5, so set it explicitly in cost sweeps. Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2 also accept a per-message effort change that keeps the prompt cache (beta). Adaptive thinking cannot be turned off on Opus 5.6, Sonnet 5.6 or Fable 5.2: `thinking={"type": "disabled"}` returns a 400 error at every effort level, and so does `"between_tools"`, which only Sonnet 5.5 still accepts. On Sonnet 5.6, start with `low` effort where you used to run with thinking off. Only Haiku 5.5 accepts `disabled`, and only at `high` effort or below.
 
 On Claude:
 
@@ -997,7 +997,7 @@ import anthropic
 
 client = anthropic.Anthropic()
 response = client.messages.create(
-    model="claude-opus-5-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     thinking={"type": "adaptive", "display": "summarized"},   # return a readable summary
     output_config={"effort": "high"},                          # low | medium | high | xhigh | max

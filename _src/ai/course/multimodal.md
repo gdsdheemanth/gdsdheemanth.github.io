@@ -962,7 +962,7 @@ from pydantic import BaseModel, ValidationError
 from docinputs import image_block, pdf_block, visual_tokens
 from PIL import Image
 
-MODEL = "claude-sonnet-5-5"          # pick by measuring on your own invoices (see the evaluation in the next topic)
+MODEL = "claude-sonnet-5-6"          # pick by measuring on your own invoices (see the evaluation in the next topic)
 
 class Line(BaseModel):
     description: str

@@ -56,7 +56,7 @@ TOOLS = [{"name": "get_row_count", "description": "Row count of one table.", "st
                            "required": ["table"], "additionalProperties": False}}]
 HANDLERS = {"get_row_count": lambda table: 1204}
 
-def run(question, model="claude-sonnet-5-5"):
+def run(question, model="claude-sonnet-5-6"):
     messages = [{"role": "user", "content": question}]
     while True:
         r = client.messages.create(model=model, max_tokens=1024, system="You are an ops assistant.",
@@ -481,7 +481,7 @@ SPEC = {"name": "get_row_count", "description": "Row count of one table.",
 HANDLERS = {"get_row_count": lambda table: 1204}
 
 class Claude:
-    model = "claude-sonnet-5-5"
+    model = "claude-sonnet-5-6"
     def __init__(self, client): self.c, self.msgs = client, []
     def tools(self): return [{"name": SPEC["name"], "description": SPEC["description"],
                               "input_schema": SPEC["parameters"], "strict": True}]
@@ -612,7 +612,7 @@ Here is the Claude loop's counterpart: the same call, once against Claude and on
 # Claude: tools use input_schema, the reply holds tool_use blocks
 import anthropic
 r = anthropic.Anthropic().messages.create(
-    model="claude-sonnet-5-5", max_tokens=1024, messages=msgs,
+    model="claude-sonnet-5-6", max_tokens=1024, messages=msgs,
     tools=[{"name": "count_rows", "description": "Row count of one table.",
             "input_schema": schema}])
 
@@ -889,7 +889,7 @@ Against a scripted server, the request body arrived with `provider` and `models`
 provider = "claude"            # claude | hosted | local  (the one line to change)
 
 [claude]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 key_env = "ANTHROPIC_API_KEY"
 
 [hosted]                        # Hugging Face Inference Providers, OpenAI-compatible

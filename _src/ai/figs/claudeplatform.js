@@ -1,15 +1,15 @@
 /* claudeplatform: the Claude platform for agent builders, original drawings */
 Object.assign(FIGS, {
 
-claudeplatform_tiers:{ t:"The four current Claude tiers", cap:"Prices are per million tokens (input / output) from the pricing page, checked 2026-12-21. All four accept 1M tokens of context, return up to 128K tokens and use adaptive thinking. Haiku 5.5 is priced by prompt length: the figure shows the rate for prompts up to 100,000 tokens.",
-  svg:S("cp1", 250, "Four boxes for Haiku 5.5, Sonnet 5.5, Opus 5.5 and Fable 5.2 with ids, prices and default effort",
+claudeplatform_tiers:{ t:"The four current Claude tiers", cap:"Prices are per million tokens (input / output) from the pricing page, checked 2026-12-21 and again 2026-12-23 for Opus 5.6 and Sonnet 5.6. All four accept 1M tokens of context, return up to 128K tokens and use adaptive thinking. Haiku 5.5 is priced by prompt length: the figure shows the rate for prompts up to 100,000 tokens.",
+  svg:S("cp1", 250, "Four boxes for Haiku 5.5, Sonnet 5.6, Opus 5.6 and Fable 5.2 with ids, prices and default effort",
   B(10, 20, 170, 150, "okf", ["Haiku 5.5", "claude-haiku-5-5", "$0.10 / $0.50", "default effort: medium", "classify, extract, route"]) +
-  B(200, 20, 170, 150, "ka", ["Sonnet 5.5", "claude-sonnet-5-5", "$2 / $10", "default effort: high", "speed and intelligence"]) +
-  B(390, 20, 170, 150, "pr", ["Opus 5.5", "claude-opus-5-5", "$4 / $20", "default effort: medium", "long agentic work"]) +
+  B(200, 20, 170, 150, "ka", ["Sonnet 5.6", "claude-sonnet-5-6", "$2 / $10", "default effort: medium", "speed and intelligence"]) +
+  B(390, 20, 170, 150, "pr", ["Opus 5.6", "claude-opus-5-6", "$4 / $20", "default effort: medium", "long agentic work"]) +
   B(580, 20, 170, 150, "st", ["Fable 5.2", "claude-fable-5-2", "$8 / $40", "default effort: high", "hardest long-horizon work"]) +
   A("cp1", "M90 196 L670 196", "acc") +
   T(380, 222, "price goes up to the right, speed goes up to the left", "sm", "middle") +
-  T(380, 240, "start with Opus 5.5 for most work, then test a cheaper tier on your own tasks", "sm", "middle")) },
+  T(380, 240, "start with Opus 5.6 for most work, then test a cheaper tier on your own tasks", "sm", "middle")) },
 
 claudeplatform_lifecycle:{ t:"A model id from active to retired", cap:"Anthropic announces a deprecation, sets a retirement date and gives at least 60 days of notice for publicly released models. After retirement the Messages API answers 404 not_found_error. The Models API shows the state in lifecycle, deprecated_at and retires_at.",
   svg:S("cp2", 210, "Three states: active, deprecated with a retirement date, retired with a 404 error",
@@ -66,7 +66,7 @@ claudeplatform_cacheprefix:{ t:"What a cache breakpoint covers", cap:"The cache 
   T(190, 192, "read from cache after the first write", "sm", "middle") + T(574, 192, "processed fresh every request", "sm", "end") +
   T(380, 226, "tools, then system, then messages: change any block before the breakpoint and the whole prefix is a miss", "sm", "middle")) },
 
-claudeplatform_cachecost:{ t:"Ten requests with and without a cache (scripted numbers)", cap:"A 20,000-token stable prefix, 50 fresh input tokens and 300 output tokens per request, Sonnet 5.5 prices from the pricing page. The token counts are scripted, the arithmetic is the cost function shown in the topic.",
+claudeplatform_cachecost:{ t:"Ten requests with and without a cache (scripted numbers)", cap:"A 20,000-token stable prefix, 50 fresh input tokens and 300 output tokens per request, Sonnet 5.6 prices from the pricing page. The token counts are scripted, the arithmetic is the cost function shown in the topic.",
   svg:S("cp7", 200, "Two horizontal bars: 0.431 dollars without caching and 0.099 dollars with caching",
   T(14, 52, "no cache", "b") + '<rect class="sp" x="120" y="30" width="560" height="34" rx="6"/>' + T(690, 52, "$0.431", "b") +
   T(14, 112, "with cache", "b") + '<rect class="okf" x="120" y="90" width="129" height="34" rx="6"/>' + T(259, 112, "$0.099", "b") +
@@ -164,8 +164,8 @@ claudeplatform_ptc:{ t:"Programmatic tool calling", cap:"Claude writes code, the
 
 claudeplatform_advisor:{ t:"Executor and advisor in one request", cap:"The cheaper executor decides when to ask. Anthropic runs the advisor in a separate pass over the executor's transcript and returns the advice to the executor, which continues. The advisor is billed at its own rates and shows as advisor_message rows in usage.iterations. Beta, checked 2026-12-21.",
   svg:S("cp15", 220, "The executor emits a server_tool_use for the advisor, the advisor reads the transcript and returns advice, the executor continues",
-  B(10, 50, 200, 80, "ka", ["Executor", "for example Sonnet 5.5", "does most of the work"]) +
-  B(520, 50, 230, 80, "pr", ["Advisor", "for example Opus 5.5", "plans, corrects course"]) +
+  B(10, 50, 200, 80, "ka", ["Executor", "for example Sonnet 5.6", "does most of the work"]) +
+  B(520, 50, 230, 80, "pr", ["Advisor", "for example Opus 5.6", "plans, corrects course"]) +
   A("cp15", "M210 70 L514 70", "acc") + T(362, 62, "server_tool_use: advisor (empty input)", "sm", "middle") +
   A("cp15", "M514 112 L216 112") + T(362, 132, "advisor_tool_result: the advice", "sm", "middle") +
   T(362, 90, "server adds the transcript as context", "sm", "middle") +
@@ -234,9 +234,9 @@ claudeplatform_platforms:{ t:"Where Claude is served", cap:"Anthropic-operated o
   B(10, 100, 360, 56, "okf", ["Claude Platform on AWS", "AnthropicAWS, billed via AWS Marketplace"]) +
   B(10, 164, 360, 56, "okf", ["Google Cloud, Anthropic managed", "AnthropicGoogleCloud"]) +
   T(570, 22, "Operated by the cloud", "b", "middle") +
-  B(390, 36, 360, 56, "ka", ["Amazon Bedrock", "AnthropicBedrockMantle, ids start anthropic."]) +
+  B(390, 36, 360, 56, "ka", ["Amazon Bedrock", "AnthropicBedrock, 5.6 ids start global.anthropic."]) +
   B(390, 100, 360, 56, "ka", ["Google Cloud, Google managed", "AnthropicVertex, no Managed Agents"]) +
   B(390, 164, 360, 56, "ka", ["Microsoft Foundry", "AnthropicFoundry, no Managed Agents"]) +
   T(380, 252, "Ask for each feature you use: Files API, code execution, Skills, MCP connector, batches.", "sm", "middle") +
-  T(380, 276, "Model id: claude-sonnet-5-5 everywhere except Bedrock.", "sm", "middle")) }
+  T(380, 276, "Model id: claude-sonnet-5-6 everywhere except Bedrock.", "sm", "middle")) }
 });

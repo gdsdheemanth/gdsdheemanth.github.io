@@ -147,7 +147,7 @@ import anthropic
 
 client = anthropic.Anthropic()
 response = client.messages.create(
-    model="claude-opus-5-5",                 # use a current model ID from the models overview page
+    model="claude-opus-5-6",                 # use a current model ID from the models overview page
     max_tokens=2048,
     tools=[{**for_claude(SPEC), "strict": True}],
     tool_choice={"type": "auto"},            # or {"type": "any"}, {"type": "tool", "name": "get_row_count"}, {"type": "none"}
@@ -685,7 +685,7 @@ tools = [
      "allowed_callers": ["code_execution_20260120"]},     # callable from the sandbox only
 ]
 response = client.messages.create(
-    model="claude-opus-5-5", max_tokens=4096, tools=tools,
+    model="claude-opus-5-6", max_tokens=4096, tools=tools,
     messages=[{"role": "user", "content": "Which of the 200 tables in list.txt are empty?"}],
 )
 # tool_use blocks for row_count carry a "caller" field naming the code execution call;
@@ -1031,7 +1031,7 @@ import anthropic
 
 client = anthropic.Anthropic()
 response = client.messages.create(
-    model="claude-opus-5-5", max_tokens=4096,
+    model="claude-opus-5-6", max_tokens=4096,
     tools=[
         {"type": "web_search_20260209", "name": "web_search", "max_uses": 3,
          "allowed_domains": ["www.postgresql.org"]},

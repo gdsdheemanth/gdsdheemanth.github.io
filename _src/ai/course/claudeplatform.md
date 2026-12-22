@@ -28,7 +28,7 @@ The last topic is the operations side: batches for work that can wait, files you
 ### Models, ids and the model lifecycle
 
 ::: plain
-A Claude model id is like a pinned version of a library in a lock file. `claude-opus-5-5` always means the same snapshot, so your tests mean something tomorrow. Models are also like database engine versions: they get deprecated with notice and then switched off, so you need to know the date and the replacement before it hurts. And like instance sizes, they come in tiers: a small cheap one for simple high-volume work and bigger ones for hard problems.
+A Claude model id is like a pinned version of a library in a lock file. `claude-opus-5-6` always means the same snapshot, so your tests mean something tomorrow. Models are also like database engine versions: they get deprecated with notice and then switched off, so you need to know the date and the replacement before it hurts. And like instance sizes, they come in tiers: a small cheap one for simple high-volume work and bigger ones for hard problems.
 :::
 
 **The four current tiers.** The models overview lists four current models. All accept text and image input, support tool use, take 1M tokens of context and return up to 128K tokens in one synchronous request. Prices are per million tokens (MTok).
@@ -36,13 +36,13 @@ A Claude model id is like a pinned version of a library in a lock file. `claude-
 | Tier | API id | Input / output | Default effort | Retirement (Anthropic platforms) |
 | --- | --- | --- | --- | --- |
 | Fable 5.2 | `claude-fable-5-2` | $8 / $40 | `high` | not sooner than November 9, 2027 |
-| Opus 5.5 | `claude-opus-5-5` | $4 / $20 | `medium` | not sooner than September 22, 2027 |
-| Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | `high` | not sooner than September 28, 2027 |
+| Opus 5.6 | `claude-opus-5-6` | $4 / $20 | `medium` | not sooner than December 21, 2027 |
+| Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | `medium` | not sooner than December 21, 2027 |
 | Haiku 5.5 | `claude-haiku-5-5` | from $0.10 / from $0.50 | `medium` | not sooner than October 7, 2027 |
 
 [[fig:claudeplatform_tiers]]
 
-Haiku 5.5 is priced by prompt length. Up to 100,000 prompt tokens it costs $0.10 in and $0.50 out. Above that, a request costs $0.50 in and $2.50 out, and cache reads and writes count toward the prompt length. The other three tiers charge one rate across the whole 1M window. The docs describe the tiers this way: Fable 5.2 for demanding reasoning and long-horizon agentic work, Opus 5.5 for long-running agentic coding and knowledge work (and the suggested starting point for most workloads), Sonnet 5.5 for the best mix of speed and intelligence, and Haiku 5.5 for high-volume, latency-sensitive jobs such as classification, extraction and routing. A fifth family, Mythos, exists with limited availability for organisations verified through Anthropic's programs, so ignore it unless you are enrolled.
+Haiku 5.5 is priced by prompt length. Up to 100,000 prompt tokens it costs $0.10 in and $0.50 out. Above that, a request costs $0.50 in and $2.50 out, and cache reads and writes count toward the prompt length. The other three tiers charge one rate across the whole 1M window. The docs describe the tiers this way: Fable 5.2 for demanding reasoning and long-horizon agentic work, Opus 5.6 for long-running agentic coding and knowledge work (and the suggested starting point for most workloads), Sonnet 5.6 for the best mix of speed and intelligence, and Haiku 5.5 for high-volume, latency-sensitive jobs such as classification, extraction and routing. A fifth family, Mythos, exists with limited availability for organisations verified through Anthropic's programs, so ignore it unless you are enrolled. Two things changed from the 5.5 pair when Opus and Sonnet moved to 5.6 (released December 21, 2026). The prices are the same, but Sonnet's default effort dropped from `high` to `medium`, and Opus 5.6 requires 30-day data retention unless the organisation is eligible for zero data retention, so a request that does not meet that returns a 400 on the Claude API. Check the data retention page before you pick it if you run with zero data retention.
 
 **Pinned ids.** The docs say every Claude model id is a pinned snapshot, including the dateless ids used from the 4.6 generation on. For the current models the alias row of the overview table repeats the same id, so there is nothing to float. Older models such as `claude-opus-4-5-20251101` carry a date. Put the id in `config.toml`, not in code, so a migration is a config change. Note that Claude 4.7 and later models use a newer tokenizer that produces about 30 percent more tokens for the same text, so a token count measured on an older model does not transfer. Recount on the model you will use.
 
@@ -72,9 +72,9 @@ def check_model(client, model_id, need_effort=None):
     return m
 ```
 
-Run against a scripted Models API reply, `model_report` printed `claude-sonnet-5-5 active in=1,000,000 out=128,000 disabled=False between_tools=True`, and `check_model` printed a warning with the retirement date for a scripted deprecated `claude-opus-4-5-20251101` entry. The values were scripted to match what the docs say about Sonnet 5.5, so run it with your own key to see your account's real answer. A startup check like this, in a CI job or at service start, turns a retirement notice into a failing test weeks before requests start failing.
+Run against a scripted Models API reply, `model_report` printed `claude-sonnet-5-6 active in=1,000,000 out=128,000 disabled=False between_tools=False`, and `check_model` printed a warning with the retirement date for a scripted deprecated `claude-opus-4-5-20251101` entry. The values were scripted to match what the docs say about Sonnet 5.6 (thinking cannot be turned off, and `between_tools` is rejected), so run it with your own key to see your account's real answer. A startup check like this, in a CI job or at service start, turns a retirement notice into a failing test weeks before requests start failing.
 
-**The lifecycle.** The docs define four terms: active (fully supported), legacy (no more updates, may be deprecated later), deprecated (still works, a replacement and a retirement date are given) and retired (requests fail). For publicly released models Anthropic gives at least 60 days' notice. After retirement the Messages API returns a 404 `not_found_error`. On the date of checking, `claude-opus-4-5-20251101` was deprecated on November 23, 2026 with retirement on January 22, 2027 and `claude-opus-5-5` as the replacement. `claude-sonnet-4-5-20250929` had already been retired on November 30, 2026 with `claude-sonnet-5-5` as the replacement. The retirement column for current models says "not sooner than", which is a commitment for Anthropic-operated platforms, not a promise of a fixed end date. Cloud partners such as Amazon Bedrock and Google Cloud set their own dates.
+**The lifecycle.** The docs define four terms: active (fully supported), legacy (no more updates, may be deprecated later), deprecated (still works, a replacement and a retirement date are given) and retired (requests fail). For publicly released models Anthropic gives at least 60 days' notice. After retirement the Messages API returns a 404 `not_found_error`. On the date of checking, `claude-opus-4-5-20251101` was deprecated on November 23, 2026 with retirement on January 22, 2027 and `claude-opus-5-6` (or `claude-opus-5-6` for organisations that cannot meet the 30-day retention rule) as the replacement. `claude-sonnet-4-5-20250929` had already been retired on November 30, 2026 with `claude-sonnet-5-6` as the replacement. The retirement column for current models says "not sooner than", which is a commitment for Anthropic-operated platforms, not a promise of a fixed end date. Cloud partners such as Amazon Bedrock and Google Cloud set their own dates.
 
 [[fig:claudeplatform_lifecycle]]
 
@@ -83,11 +83,11 @@ Run against a scripted Models API reply, `model_report` printed `claude-sonnet-5
 > **Tip:** Checked against the official documentation on 2026-12-21: the models overview, the pricing page and the model deprecations page. Use `/en/about-claude/pricing` for price changes and the deprecations page for dates. The Claude API has no free tier. The minimum credit purchase on the Console billing page was $5.
 
 ::: deeper
-**Choosing a tier by measurement, not by name.** The docs suggest starting at Opus 5.5 and then trying a lower effort level or a cheaper tier, comparing cost per completed task, not cost per token. A cheaper model that needs two retries and more tool calls can cost more per task. Build a small eval set (see [Evaluating agents](#eval)) and run each tier at two effort levels. Route by step: Haiku for classification and routing, Sonnet or Opus for the main loop, Fable for the rare hard step. [Building agents with real models](#realmodels) shows the router pattern.
+**Choosing a tier by measurement, not by name.** The docs suggest starting at Opus 5.6 and then trying a lower effort level or a cheaper tier, comparing cost per completed task, not cost per token. A cheaper model that needs two retries and more tool calls can cost more per task. Build a small eval set (see [Evaluating agents](#eval)) and run each tier at two effort levels. Route by step: Haiku for classification and routing, Sonnet or Opus for the main loop, Fable for the rare hard step. [Building agents with real models](#realmodels) shows the router pattern.
 
-**Output limits.** `max_tokens` covers thinking plus the reply. The synchronous limit is 128K for all four tiers. On the Message Batches API, Opus 5.5, Sonnet 5.5 and Haiku 5.5 can go to 300K with the `output-300k-2026-03-24` beta header. The Python SDK refuses a non-streaming request when `max_tokens` is above 21,333 and raises `ValueError`, because long non-streaming requests risk timeouts. Stream long outputs (see [Messages, blocks and stop reasons](#claudeplatform)).
+**Output limits.** `max_tokens` covers thinking plus the reply. The synchronous limit is 128K for all four tiers. On the Message Batches API, Haiku 5.5 (and the older Opus 5.5 and Sonnet 5.5) can go to 300K with the `output-300k-2026-03-24` beta header. Opus 5.6 and Sonnet 5.6 cannot: the header has no effect on them, and a batch request with `max_tokens` above 128,000 returns an error. The Python SDK refuses a non-streaming request when `max_tokens` is above 21,333 and raises `ValueError`, because long non-streaming requests risk timeouts. Stream long outputs (see [Messages, blocks and stop reasons](#claudeplatform)).
 
-**Other platforms.** The same models are served on Amazon Bedrock, Google Cloud, Microsoft Foundry and Claude Platform on AWS, with different ids on some (Bedrock uses `anthropic.claude-opus-5-5`, and `global.anthropic.claude-fable-5-2` for Fable 5.2). Features and retirement dates can differ. The last group of this section covers it.
+**Other platforms.** The same models are served on Amazon Bedrock, Google Cloud, Microsoft Foundry and Claude Platform on AWS, with different ids on some (Bedrock uses `global.anthropic.claude-opus-5-6`, and `global.anthropic.claude-fable-5-2` for Fable 5.2). Features and retirement dates can differ. The last group of this section covers it.
 
 > **Interview:** "How do you keep a production agent from breaking when a model is retired?" I pin an exact model id in config, never a moving alias, and run a startup check that calls the Models API and reads `lifecycle` and `retires_at`, alerting when a model is deprecated. Anthropic gives at least 60 days' notice and names a replacement, so I keep a small eval set that I can run against the replacement before the date. I also keep the id per step, so I can move the cheap classification step and the main loop at different times.
 :::
@@ -96,7 +96,7 @@ Run against a scripted Models API reply, `model_report` printed `claude-sonnet-5
 ?? A request to `claude-sonnet-4-5-20250929` fails after November 30, 2026. Which error do you see?
 A 404 `not_found_error` from the Messages API, because retired models fail. In the Python SDK it is `anthropic.NotFoundError`.
 
-?? Why does the same prompt cost more tokens on Claude Opus 5.5 than on Claude Sonnet 4.6?
+?? Why does the same prompt cost more tokens on Claude Opus 5.6 than on Claude Sonnet 4.6?
 Claude 4.7 and later models use a newer tokenizer that produces about 30 percent more tokens for the same text. Count tokens with the target model's id.
 
 ?? Which Haiku 5.5 price applies to a request with a 150,000-token prompt of which 120,000 tokens are cache reads?
@@ -139,7 +139,7 @@ A refusal is a normal HTTP 200 response, not an error. `stop_details` carries a 
 
 ```python
 import anthropic
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 
 def answer(client, messages, tools=()):
     """One request. Returns ('done', text) or ('tool', blocks); raises for cases the caller must decide."""
@@ -256,18 +256,18 @@ What `thinking` accepts depends on the model. From the docs' per-model table, fo
 | Model | No `thinking` field | `adaptive` | `disabled` | `between_tools` |
 | --- | --- | --- | --- | --- |
 | Fable 5.2 | adaptive | yes | 400 | 400 |
-| Opus 5.5 | adaptive | yes | 400 | 400 |
-| Sonnet 5.5 | adaptive | yes | 400 | yes, at `high` or lower effort |
+| Opus 5.6 | adaptive | yes | 400 | 400 |
+| Sonnet 5.6 | adaptive | yes | 400 | 400 |
 | Haiku 5.5 | adaptive | yes | off, at `high` or lower | 400 |
 
-So on every current tier adaptive thinking is the default, and Haiku 5.5 is the only one where `disabled` works. `between_tools` exists only on Sonnet 5.5. It skips the up-front thinking, with progress updates coming back as text, and it returns 400 at `xhigh` or `max` effort. You can ask the Models API instead of memorising: `capabilities.thinking.types.disabled.supported` and `between_tools.supported`.
+So on every current tier adaptive thinking is the default, and Haiku 5.5 is the only one where `disabled` works. `between_tools` is accepted only by the older Sonnet 5.5, at `high` or lower effort, and Sonnet 5.6 returns 400 for it; if your code ran Sonnet 5.5 with thinking off, omit the `thinking` field and start Sonnet 5.6 at `low` effort. You can ask the Models API instead of memorising: `capabilities.thinking.types.disabled.supported` and `between_tools.supported`.
 
-**Seeing the thinking.** The `display` field of `thinking` is `"summarized"` or `"omitted"` (a third value, `"updates"`, needs the beta header `thinking-display-updates-2026-08-18`). All four current tiers default to `"omitted"`, so thinking blocks arrive with empty text. It changes what text the blocks hold, not what Claude generates, what you are billed or the signature. With `"omitted"` a stream sends no thinking text, so the answer starts sooner. To see how much thinking happened, read `usage.output_tokens_details.thinking_tokens`; thinking counts toward `max_tokens` even when its text is not returned. Pass assistant content back unchanged, thinking blocks included, when you continue a tool loop.
+**Seeing the thinking.** The `display` field of `thinking` is `"summarized"` or `"omitted"` (a third value, `"updates"`, needs the beta header `thinking-display-updates-2026-08-18`). All four current tiers default to `"omitted"`, so thinking blocks arrive with empty text. It changes what text the blocks hold, not what Claude generates, what you are billed or the signature. With `"omitted"` a stream sends no thinking text, so the answer starts sooner. To see how much thinking happened, read `usage.output_tokens_details.thinking_tokens`; thinking counts toward `max_tokens` even when its text is not returned. Pass assistant content back unchanged, thinking blocks included, when you continue a tool loop. On Opus 5.6 and Sonnet 5.6 this is enforced: if the system prompt, the tools or an earlier message changed and you send a thinking block back, the API returns a 400 "bound to a different conversation" by default, where Opus 5.5 and Sonnet 5.5 could accept the same request. With `display` set to `"summarized"` these two models also return each summary after the reasoning ends instead of streaming it, so a streaming client should expect a quiet wait.
 
-**Effort.** `output_config={"effort": "..."}` takes `low`, `medium`, `high`, `xhigh` or `max`. It affects all output tokens, including tool calls and their arguments, so lower effort also means fewer and terser tool calls. It is a behaviour signal, not a token cap. Defaults: Opus 5.5 and Haiku 5.5 default to `medium`, while Fable 5.2 and Sonnet 5.5 default to `high`, so a request without `effort` runs one level lower on Opus 5.5 than on Opus 5. All four support all five levels. At `xhigh` and `max` set a large `max_tokens`. Setting the effort to the model's default behaves exactly like omitting it.
+**Effort.** `output_config={"effort": "..."}` takes `low`, `medium`, `high`, `xhigh` or `max`. It affects all output tokens, including tool calls and their arguments, so lower effort also means fewer and terser tool calls. It is a behaviour signal, not a token cap. Defaults: Opus 5.6, Sonnet 5.6 and Haiku 5.5 default to `medium`, while Fable 5.2 defaults to `high`, so a request without `effort` runs one level lower on Opus 5.6 than on Opus 5 and one level lower on Sonnet 5.6 than on Sonnet 5.5. All four support all five levels. At `xhigh` and `max` set a large `max_tokens`. Setting the effort to the model's default behaves exactly like omitting it.
 
 ```python
-def ask(client, prompt, effort="medium", model="claude-opus-5-5", **extra):
+def ask(client, prompt, effort="medium", model="claude-opus-5-6", **extra):
     r = client.messages.create(model=model, max_tokens=16000,
         thinking={"type": "adaptive"}, output_config={"effort": effort},
         messages=[{"role": "user", "content": prompt}], **extra)
@@ -275,22 +275,22 @@ def ask(client, prompt, effort="medium", model="claude-opus-5-5", **extra):
     print(f"effort={effort} output={r.usage.output_tokens} thinking={thought}")
     return "".join(b.text for b in r.content if b.type == "text")
 
-# Sonnet 5.5 only: skip the up-front thinking (works at low, medium and high effort)
-def ask_no_upfront(client, prompt):
-    return client.messages.create(model="claude-sonnet-5-5", max_tokens=8000,
-        thinking={"type": "between_tools"}, output_config={"effort": "low"},
+# Sonnet 5.6: thinking cannot be turned off, so low effort is the cheap setting
+def ask_cheap(client, prompt):
+    return client.messages.create(model="claude-sonnet-5-6", max_tokens=8000,
+        thinking={"type": "adaptive"}, output_config={"effort": "low"},
         messages=[{"role": "user", "content": prompt}])
 ```
 
-A scripted reply with 505 output tokens of which 163 were thinking printed `effort=medium output=505 thinking=163`. The scripted requests carried `{"type": "adaptive"}` with `{"effort": "medium"}` and `{"type": "between_tools"}` as the docs describe.
+A scripted reply with 505 output tokens of which 163 were thinking printed `effort=medium output=505 thinking=163`. The scripted requests carried `{"type": "adaptive"}` with `{"effort": "medium"}` and with `{"effort": "low"}`.
 
 [[fig:claudeplatform_controls]]
 
-**Per-message effort (beta).** Changing the top-level `effort` between requests can invalidate the prompt cache. To change effort mid-conversation without that, send a system message with empty `content` and its own `output_config` inside `messages`, plus the beta header `mid-conversation-output-config-2026-07-01`. Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 support it. Put the message after everything already sent and leave it in place on later requests. It fails with 400 if thinking is off (Haiku 5.5 with `disabled`) or Sonnet 5.5 is on `between_tools`.
+**Per-message effort (beta).** Changing the top-level `effort` between requests can invalidate the prompt cache. To change effort mid-conversation without that, send a system message with empty `content` and its own `output_config` inside `messages`, plus the beta header `mid-conversation-output-config-2026-07-01`. Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5 support it. Put the message after everything already sent and leave it in place on later requests. It fails with 400 if thinking is off (Haiku 5.5 with `disabled`).
 
 ```python
 def cheaper_follow_up(client, history, question):
-    return client.beta.messages.create(model="claude-opus-5-5", max_tokens=4096,
+    return client.beta.messages.create(model="claude-opus-5-6", max_tokens=4096,
         betas=["mid-conversation-output-config-2026-07-01"],
         output_config={"effort": "high"},
         messages=[*history,
@@ -298,18 +298,18 @@ def cheaper_follow_up(client, history, question):
                   {"role": "user", "content": question}])
 ```
 
-**Task budgets (beta).** A task budget tells Claude how many tokens it has for a whole agent loop: thinking, tool calls, tool results and output across many requests. Send the beta header `task-budgets-2026-03-13` and `output_config={"task_budget": {"type": "tokens", "total": 64000}}`. Claude gets a running countdown, injected on the server and visible only to the model, and wraps up gracefully as it runs low. The minimum `total` is 20,000. It is advisory: Claude can exceed it to finish an action, and `max_tokens` is still the hard cap. Too small a budget for the task can look like a refusal or an early stop. If your own code rewrites history, pass `remaining` so the countdown continues. Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 support it; it is not available in Claude Code or Managed Agents (Managed Agents has session budgets).
+**Task budgets (beta).** A task budget tells Claude how many tokens it has for a whole agent loop: thinking, tool calls, tool results and output across many requests. Send the beta header `task-budgets-2026-03-13` and `output_config={"task_budget": {"type": "tokens", "total": 64000}}`. Claude gets a running countdown, injected on the server and visible only to the model, and wraps up gracefully as it runs low. The minimum `total` is 20,000. It is advisory: Claude can exceed it to finish an action, and `max_tokens` is still the hard cap. Too small a budget for the task can look like a refusal or an early stop. If your own code rewrites history, pass `remaining` so the countdown continues. Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5 support it; it is not available in Claude Code or Managed Agents (Managed Agents has session budgets).
 
 ```python
 def with_budget(client, prompt):
-    with client.beta.messages.stream(model="claude-opus-5-5", max_tokens=32000,
+    with client.beta.messages.stream(model="claude-opus-5-6", max_tokens=32000,
         betas=["task-budgets-2026-03-13"],
         output_config={"effort": "high", "task_budget": {"type": "tokens", "total": 64000}},
         messages=[{"role": "user", "content": prompt}]) as s:
         return s.get_final_message()
 ```
 
-**Fast mode.** `speed="fast"` runs the same model with up to 2.5 times the output tokens per second, at a premium price. It is available for Fable 5.2 ($16 in, $80 out) and Opus 5.5 ($8 in, $40 out), and it speeds up output tokens per second, not the time to first token. `usage.speed` says `"fast"` or `"standard"`. It has its own rate limit and its own ramp limits, it is not available with the Batch API or a Priority Tier commitment, and falling back to standard speed is a prompt cache miss. Fast mode returns 429 when its limits are hit, so catch `RateLimitError` and retry without `speed` if latency matters less than an answer.
+**Fast mode.** `speed="fast"` runs the same model with up to 2.5 times the output tokens per second, at a premium price. On the Claude API it is available for Fable 5.2 ($16 in, $80 out) and Opus 5.5 ($8 in, $40 out). Opus 5.6 costs the same in fast mode but has it only on the Google Cloud offerings, and a `speed="fast"` request to Opus 5.6 where it is not offered returns an error, so keep Opus 5.5 for this snippet. Fast mode speeds up output tokens per second, not the time to first token. `usage.speed` says `"fast"` or `"standard"`. It has its own rate limit and its own ramp limits, it is not available with the Batch API or a Priority Tier commitment, and falling back to standard speed is a prompt cache miss. Fast mode returns 429 when its limits are hit, so catch `RateLimitError` and retry without `speed` if latency matters less than an answer.
 
 ```python
 def fast(client, prompt):
@@ -323,9 +323,9 @@ All five snippets ran against a scripted server. The checks were on the request 
 > **Tip:** Checked against the official documentation on 2026-12-21: adaptive thinking, thinking configuration, effort, per-message effort, task budgets and fast mode pages. Beta header names carry dates and can change, so copy them from the page.
 
 ::: deeper
-**What thinking costs.** The usage example in the docs shows `thinking_tokens` as a part of `output_tokens`, and the docs say `display` does not change what you are billed. In other words you pay for the reasoning even when you do not see it. The levers are effort (the main one), the prompt (a line such as "answer directly" helps on some models, but the docs note that on Fable 5.2, Sonnet 5.5 and Haiku 5.5 a prompt does not reliably reduce thinking, so lower the effort instead) and `max_tokens` as the hard stop. Measure with `thinking_tokens` on a sample of real traffic before and after a change.
+**What thinking costs.** The usage example in the docs shows `thinking_tokens` as a part of `output_tokens`, and the docs say `display` does not change what you are billed. In other words you pay for the reasoning even when you do not see it. The levers are effort (the main one), the prompt (a line such as "answer directly" helps on some models, but the docs note that on Fable 5.2 and Haiku 5.5 a prompt does not reliably reduce thinking, so lower the effort instead; this was not rechecked for Sonnet 5.6) and `max_tokens` as the hard stop. Measure with `thinking_tokens` on a sample of real traffic before and after a change.
 
-**Choosing a starting effort.** The docs' starting points: Opus 5.5 `medium`; Sonnet 5.5 `high`, with `medium` for well-specified agentic work and `medium` or `low` for chat; Haiku 5.5 `medium`, with `low` for simple high-volume jobs (long agent prompts make it more likely to skip a check at `low`); Fable 5.2 `high`, with `xhigh` for the hardest long-running work and `max` only when time and tokens do not matter. Run an effort sweep on your own evals rather than carrying settings between models.
+**Choosing a starting effort.** The docs' starting points: Opus 5.6 `medium`; Sonnet 5.6 `medium` (at `low` it uses fewer tokens but checks its work less, and `high` or `xhigh` come before `max`); Haiku 5.5 `medium`, with `low` for simple high-volume jobs (long agent prompts make it more likely to skip a check at `low`); Fable 5.2 `high`, with `xhigh` for the hardest long-running work and `max` only when time and tokens do not matter. Run an effort sweep on your own evals rather than carrying settings between models.
 
 **Effort versus budget versus cap.** Effort shapes depth on each step. A task budget shapes breadth across the loop. `max_tokens` stops one request. For a hard cost ceiling you still need your own loop limit and a workspace spend limit (see [Batch, Files and the usage and cost APIs](#claudeplatform)). Track real spend by summing `usage` across the loop, as in [Production engineering, security and cost](#production).
 
@@ -333,8 +333,8 @@ All five snippets ran against a scripted server. The checks were on the request 
 :::
 
 ::: check
-?? Why does `thinking={"type": "disabled"}` fail on Opus 5.5, and what do you use to reduce thinking instead?
-Opus 5.5 does not accept `disabled` and returns 400, because adaptive thinking is always on. Lower `output_config.effort`.
+?? Why does `thinking={"type": "disabled"}` fail on Opus 5.6, and what do you use to reduce thinking instead?
+Opus 5.6 does not accept `disabled` and returns 400, because adaptive thinking is always on. Lower `output_config.effort`.
 
 ?? Is a task budget a hard limit?
 No. It is advisory, with a minimum of 20,000 tokens, and Claude may exceed it. `max_tokens` is the hard per-request cap, so use both.
@@ -361,13 +361,13 @@ Imagine a query that always starts by scanning the same 20 GB reference table. A
 
 **How it works.** The cache covers a prefix, built in the order `tools`, then `system`, then `messages`, up to the block you mark with `cache_control`. The default lifetime is 5 minutes, refreshed free of charge each time the prefix is read, measured from the start of the request that wrote or read it. A 1-hour lifetime costs more. You can opt in two ways. **Automatic caching** puts one `cache_control` field at the top level of the request, and the breakpoint moves to the last cacheable block as a conversation grows. **Explicit breakpoints** put `cache_control` on individual blocks, up to four per request. Prompt caching works on all active Claude models, and the only cache type is `ephemeral`.
 
-**Prices.** From the pricing page: a 5-minute write costs 1.25 times the base input price, a 1-hour write costs 2 times, and a read costs a small fraction that depends on the model: 0.025 times on Fable 5.2, 0.05 times on Opus 5.5 and Sonnet 5.5, and 0.1 times on other models such as Haiku 5.5. Breakpoints themselves are free. In dollars per MTok:
+**Prices.** From the pricing page: a 5-minute write costs 1.25 times the base input price, a 1-hour write costs 2 times, and a read costs a small fraction that depends on the model: 0.025 times on Fable 5.2, 0.05 times on Opus 5.6 and Sonnet 5.6, and 0.1 times on other models such as Haiku 5.5. Breakpoints themselves are free. In dollars per MTok:
 
 | Model | Input | 5m write | 1h write | Read |
 | --- | --- | --- | --- | --- |
 | Fable 5.2 | $8 | $10 | $16 | $0.20 |
-| Opus 5.5 | $4 | $5 | $8 | $0.20 |
-| Sonnet 5.5 | $2 | $2.50 | $4 | $0.10 |
+| Opus 5.6 | $4 | $5 | $8 | $0.20 |
+| Sonnet 5.6 | $2 | $2.50 | $4 | $0.10 |
 | Haiku 5.5 (up to 100,000 tokens) | $0.10 | $0.125 | $0.20 | $0.01 |
 
 The docs note the 5-minute cache pays off after one read and the 1-hour cache after two.
@@ -379,7 +379,7 @@ The docs note the 5-minute cache pays off after one read and the 1-hour cache af
 ```python
 RUNBOOK = "...a long, stable system prompt of runbooks..."
 
-def ask(client, question, model="claude-sonnet-5-5", ttl=None):
+def ask(client, question, model="claude-sonnet-5-6", ttl=None):
     cc = {"type": "ephemeral"} if ttl is None else {"type": "ephemeral", "ttl": ttl}   # ttl: "1h"
     return client.messages.create(
         model=model, max_tokens=1024,
@@ -388,12 +388,12 @@ def ask(client, question, model="claude-sonnet-5-5", ttl=None):
 
 def automatic(client, history):
     # one top-level field: the breakpoint follows the last cacheable block as the chat grows
-    return client.messages.create(model="claude-sonnet-5-5", max_tokens=1024,
+    return client.messages.create(model="claude-sonnet-5-6", max_tokens=1024,
                                   cache_control={"type": "ephemeral"}, messages=history)
 
 def prewarm(client):
     # max_tokens=0 writes the cache and returns no output (not allowed with stream or in a batch)
-    return client.messages.create(model="claude-sonnet-5-5", max_tokens=0,
+    return client.messages.create(model="claude-sonnet-5-6", max_tokens=0,
         system=[{"type": "text", "text": RUNBOOK, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": "warm up"}])
 ```
@@ -404,8 +404,8 @@ def prewarm(client):
 # USD per million tokens from the pricing page: input, 5m write, 1h write, read, output
 PRICE = {
     "claude-fable-5-2":  (8.00, 10.00, 16.00, 0.20, 40.00),
-    "claude-opus-5-5":   (4.00,  5.00,  8.00, 0.20, 20.00),
-    "claude-sonnet-5-5": (2.00,  2.50,  4.00, 0.10, 10.00),
+    "claude-opus-5-6":   (4.00,  5.00,  8.00, 0.20, 20.00),
+    "claude-sonnet-5-6": (2.00,  2.50,  4.00, 0.10, 10.00),
     "claude-haiku-5-5":  (0.10, 0.125,  0.20, 0.01,  0.50),   # prompts up to 100,000 tokens only
 }
 
@@ -418,7 +418,7 @@ def cost_usd(model, u):
             + u.cache_read_input_tokens * rd + u.output_tokens * out) / 1_000_000
 ```
 
-**A before and after.** The numbers here are scripted, not measured on a live account, but the arithmetic is the real price table. A 20,000-token runbook prefix on Sonnet 5.5, ten requests, each with 50 fresh input tokens and 300 output tokens. The first request wrote the cache and the next nine read it. Summing `cost_usd` over the ten scripted responses gave $0.0990. Without caching, ten requests of 20,050 input tokens at $2 and 300 output tokens at $10 cost $0.4310. That is 77 percent cheaper: one write at 1.25 times, nine reads at 0.05 times, and the same output cost. Run the same loop on your own prompt with a real key and compare `usage` from your account to see your real number.
+**A before and after.** The numbers here are scripted, not measured on a live account, but the arithmetic is the real price table. A 20,000-token runbook prefix on Sonnet 5.6, ten requests, each with 50 fresh input tokens and 300 output tokens. The first request wrote the cache and the next nine read it. Summing `cost_usd` over the ten scripted responses gave $0.0990. Without caching, ten requests of 20,050 input tokens at $2 and 300 output tokens at $10 cost $0.4310. That is 77 percent cheaper: one write at 1.25 times, nine reads at 0.05 times, and the same output cost. Run the same loop on your own prompt with a real key and compare `usage` from your account to see your real number.
 
 [[fig:claudeplatform_cachecost]]
 
@@ -464,7 +464,7 @@ Writes happen only at the breakpoint and the hash covers everything up to it. Th
 Not every job needs an answer right now. A nightly backfill of 50,000 documents is like a batch ETL job: hand the whole set to the service, come back later, and pay half. Files you reuse often are like a staged table: upload once, refer to it by id. And the usage and cost API is the billing table: it tells you who spent what, so a runaway agent shows up on a dashboard and not on the invoice.
 :::
 
-**Message Batches.** `client.messages.batches.create(requests=[...])` takes a list of requests, each with a unique `custom_id` (1 to 64 characters of letters, digits, hyphen or underscore) and the normal Messages parameters in `params`. All usage is 50 percent of the standard price, for input and output: Opus 5.5 is $2 and $10 per MTok in a batch, Sonnet 5.5 $1 and $5, Fable 5.2 $4 and $20, and Haiku 5.5 $0.05 and $0.25 up to 100,000 prompt tokens. A batch holds up to 100,000 requests or 256 MB, whichever comes first. Most batches finish within an hour; a batch that is not done in 24 hours expires. Results can be downloaded for 29 days after creation, batches are scoped to a workspace, and batches are not eligible for zero data retention. Batch and cache discounts stack, but cache hits are best effort.
+**Message Batches.** `client.messages.batches.create(requests=[...])` takes a list of requests, each with a unique `custom_id` (1 to 64 characters of letters, digits, hyphen or underscore) and the normal Messages parameters in `params`. All usage is 50 percent of the standard price, for input and output: Opus 5.6 is $2 and $10 per MTok in a batch, Sonnet 5.6 $1 and $5, Fable 5.2 $4 and $20, and Haiku 5.5 $0.05 and $0.25 up to 100,000 prompt tokens. A batch holds up to 100,000 requests or 256 MB, whichever comes first. Most batches finish within an hour; a batch that is not done in 24 hours expires. Results can be downloaded for 29 days after creation, batches are scoped to a workspace, and batches are not eligible for zero data retention. Batch and cache discounts stack, but cache hits are best effort.
 
 Most Messages features work in a batch: vision, tools including server tools, system prompts, multi-turn and thinking. These do not: `stream: true`, `speed` (fast mode), `fallbacks`, `max_tokens: 0` and async tool results. The API checks each request's `params` when the batch ends, not on submission, so test one request shape on the normal Messages API first. A batch result has one of four types: `succeeded`, `errored`, `canceled` or `expired`. You are not billed for the last three. Results come back in any order, so match by `custom_id`.
 
@@ -506,7 +506,7 @@ import pathlib
 
 def upload_and_ask(client, path, question):
     f = client.files.upload(file=pathlib.Path(path), expires_in_seconds=24 * 3600)
-    r = client.messages.create(model="claude-sonnet-5-5", max_tokens=1024, messages=[{"role": "user", "content": [
+    r = client.messages.create(model="claude-sonnet-5-6", max_tokens=1024, messages=[{"role": "user", "content": [
         {"type": "document", "source": {"type": "file", "file_id": f.id}},
         {"type": "text", "text": question}]}])
     return f.id, r
@@ -523,7 +523,7 @@ def spend_by_model(admin_client, start, end):
     return [(row.group.model, row.cost.amount) for row in rows]   # amount: decimal string in cents
 ```
 
-A scripted cost page returned `[('claude-opus-5-5', '41280.000000')]`, which the docs say is $412.80 USD, and the beta header was set automatically.
+A scripted cost page returned `[('claude-opus-5-6', '41280.000000')]`, which the docs say is $412.80 USD, and the beta header was set automatically.
 
 **Workspaces, spend limits and ramp limits.** Workspaces are the unit for keys, files, batches, caches and limits. Each organization has a default workspace and up to 1,000 more. You can cap monthly spend and set rate limits per workspace, but a workspace limit can only lower the organization limit. Each tier also has a monthly spend cap: $500 on Start, $1,000 on Build and $200,000 on Scale. These produce different errors.
 
@@ -595,7 +595,7 @@ A client tool is a function you wrote that Claude can ask for. Claude never runs
 
 **Strict tool use.** Add `"strict": True` and the tool name and `input` always match your schema. Without it Claude can send `"2"` for `2`. The schema subset is small: objects need `additionalProperties: false`, and recursive schemas, `oneOf`, `minimum` and `maxLength` are rejected. The schema is cached for up to 24 hours, so keep patient data out of property names and enum values. It works on all current models and every tool except `mcp_toolset` and the computer and browser toolsets.
 
-**tool_choice.** Four settings: `auto` (the default when tools are present), `any` (must call one tool of its choice), `tool` with a name (must call that one) and `none`. A forced call starts with the `tool_use` block, with no text and no thinking before it. It works with adaptive thinking but errors with the older manual `budget_tokens` thinking. Combine `any` with `strict` to guarantee both a call and a valid input. Changing `tool_choice` between requests invalidates cached messages. Having tools adds a hidden system prompt of 286 input tokens on Opus 5.5, Sonnet 5.5 and Haiku 5.5 with `auto` or `none`.
+**tool_choice.** Four settings: `auto` (the default when tools are present), `any` (must call one tool of its choice), `tool` with a name (must call that one) and `none`. A forced call starts with the `tool_use` block, with no text and no thinking before it. Check the model first: the docs list Fable 5.2, Opus 5.6 and Sonnet 5.6 (and Opus 5.5 and Sonnet 5.5) as returning a 400 for `any` and `tool`, so on those keep `auto` and use `strict` or structured outputs. The other models, such as Haiku 5.5, accept it with adaptive thinking and error with the older manual `budget_tokens` thinking. Combine `any` with `strict` to guarantee both a call and a valid input. Changing `tool_choice` between requests invalidates cached messages. Having tools adds a hidden system prompt of 286 input tokens on Opus 5.5, Sonnet 5.5 and Haiku 5.5 with `auto` or `none` (the docs' figure, not rechecked for the 5.6 models).
 
 **Parallel calls.** One response can hold several `tool_use` blocks. Run independent reads concurrently and anything that changes state one by one. Then answer all of them in one user message: one `tool_result` per call, matched by `tool_use_id`, all before any text. If a call fails, set `is_error: true` and say why.
 
@@ -603,7 +603,7 @@ A client tool is a function you wrote that Claude can ask for. Claude never runs
 import anthropic
 
 client = anthropic.Anthropic()
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 
 GET_ORDER = {
     "name": "get_order",
@@ -664,7 +664,7 @@ def get_order(order_id: str, include_items: bool = False) -> str:
     return json.dumps({"order_id": order_id, "status": "shipped", "total": 42.5})
 
 runner = client.beta.messages.tool_runner(
-    model="claude-sonnet-5-5", max_tokens=1024, max_iterations=6,
+    model="claude-sonnet-5-6", max_tokens=1024, max_iterations=6,
     tools=[get_order],
     messages=[{"role": "user", "content": "Where is order A-1042?"}],
 )
@@ -675,7 +675,7 @@ final = runner.until_done()          # or skip the loop and take the last messag
 
 The scripted run took two requests: the runner ran `get_order` after the first and stopped after the second.
 
-**Async tools.** A test run can take minutes, and meanwhile Claude gets no results, not even from faster tools in the same turn. With async tools you answer a slow call at once with a `tool_result` whose `status` is `"running"`, and Claude keeps working. When the job ends you send a normal `tool_result` for the same `tool_use_id` in a later user message. When Claude has nothing to do until a result arrives, it calls the `wait` tool, which you declare as `{"type": "wait_20261101", "name": "wait", "max_wait_seconds": 600}` and keep in `tools` on every later request. You answer a wait call with a plain result. The API keeps no connection open and no timer, so you run the work and enforce limits. Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 are supported. The tool runner does not support async tools.
+**Async tools.** A test run can take minutes, and meanwhile Claude gets no results, not even from faster tools in the same turn. With async tools you answer a slow call at once with a `tool_result` whose `status` is `"running"`, and Claude keeps working. When the job ends you send a normal `tool_result` for the same `tool_use_id` in a later user message. When Claude has nothing to do until a result arrives, it calls the `wait` tool, which you declare as `{"type": "wait_20261101", "name": "wait", "max_wait_seconds": 600}` and keep in `tools` on every later request. You answer a wait call with a plain result. The API keeps no connection open and no timer, so you run the work and enforce limits. Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5 are supported. The tool runner does not support async tools.
 
 [[fig:claudeplatform_async]]
 
@@ -746,7 +746,7 @@ A server tool is a service Anthropic runs for you. You switch it on with one lin
 import anthropic
 
 client = anthropic.Anthropic()
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-6"
 TOOLS = [
     {"type": "web_search_20260318", "name": "web_search", "max_uses": 3,
      "allowed_domains": ["platform.claude.com"]},          # allowed_domains OR blocked_domains
@@ -780,7 +780,7 @@ CODE = {"type": "code_execution_20250825", "name": "code_execution"}
 
 f = client.files.upload(file=Path("sales.csv"))
 r = client.messages.create(
-    model="claude-sonnet-5-5", max_tokens=4096, tools=[CODE],
+    model="claude-sonnet-5-6", max_tokens=4096, tools=[CODE],
     messages=[{"role": "user", "content": [
         {"type": "text", "text": "Plot revenue by month. Copy the chart into $OUTPUT_DIR."},
         {"type": "container_upload", "file_id": f.id}]}])
@@ -797,7 +797,7 @@ for fid in output_file_ids(r):
     client.files.download(fid).write_to_file(meta.filename)
 
 # same container, files still there, next question:
-r2 = client.messages.create(model="claude-sonnet-5-5", max_tokens=4096, tools=[CODE],
+r2 = client.messages.create(model="claude-sonnet-5-6", max_tokens=4096, tools=[CODE],
                             container=r.container.id,
                             messages=[{"role": "user", "content": "Now add a trend line."}])
 ```
@@ -821,7 +821,7 @@ def sources(message):
             for c in (b.citations or []) if c.type == "search_result_location"]
 ```
 
-> **Tip:** Checked against the official documentation on 2026-12-21: tool reference, web search, web fetch, code execution, citations, search results and pricing. All four current tiers (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5) appear in the supported-model list of each page used here. The snippets ran with `anthropic` 2.14.0 against scripted replies, never against the live tools.
+> **Tip:** Checked against the official documentation on 2026-12-21: tool reference, web search, web fetch, code execution, citations, search results and pricing. On 2026-12-23 the supported-model lists of web search, web fetch, code execution, memory and the tool-definition page were read again for the move to Opus 5.6 and Sonnet 5.6, and both are listed on each. The other pages were not reread. The snippets ran with `anthropic` 2.14.0 against scripted replies, never against the live tools.
 
 ::: deeper
 **Which model supports which.** The tool reference says supported models vary by tool and tool version, and that you can check a model's support from code through the `capabilities` object of the Models API. Read it at startup instead of hard-coding a table, as in [Models, ids and the model lifecycle](#claudeplatform).
@@ -878,7 +878,7 @@ def with_tool_search(catalog, always_loaded=("get_order",)):
     return [SEARCH] + [{**t, "defer_loading": t["name"] not in always_loaded} for t in catalog]
 
 def step(messages, catalog):
-    r = client.messages.create(model="claude-sonnet-5-5", max_tokens=2048,
+    r = client.messages.create(model="claude-sonnet-5-6", max_tokens=2048,
                                tools=with_tool_search(catalog), messages=messages)
     # keep r.content unchanged: it holds server_tool_use and tool_search_tool_result blocks
     messages.append({"role": "assistant", "content": r.content})
@@ -911,7 +911,7 @@ TOOLS = [
 def run(question, db):
     messages, container = [{"role": "user", "content": question}], None
     while True:
-        r = client.messages.create(model="claude-opus-5-5", max_tokens=4096, tools=TOOLS,
+        r = client.messages.create(model="claude-opus-5-6", max_tokens=4096, tools=TOOLS,
                                    messages=messages, container=container)
         container = r.container.id                          # required while a call is pending
         if r.stop_reason != "tool_use":
@@ -925,7 +925,7 @@ def run(question, db):
 
 The scripted run sent two requests. The second carried `container_abc` and one message containing only a `tool_result`, which is what the paused call needs.
 
-> **Tip:** Checked against the official documentation on 2026-12-21: tool reference, tool search tool and programmatic tool calling. Both features list Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5. The token numbers are the docs' figures, not our measurements.
+> **Tip:** Checked against the official documentation on 2026-12-21: tool reference, tool search tool and programmatic tool calling. On 2026-12-23 the tool search and programmatic tool calling pages were read again, and both list Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5. The token numbers are the docs' figures, not our measurements.
 
 ::: deeper
 **Pick by problem.** Many tools, few used per task: tool search. Many calls per task with big raw results: programmatic calling. Both together work, since a deferred tool can also be callable from code. Few tools and short results: neither, as plain tool use is simpler.
@@ -983,7 +983,7 @@ client = anthropic.Anthropic()
 memory = BetaLocalFilesystemMemoryTool(base_path="./memory")   # rejects paths outside /memories
 
 runner = client.beta.messages.tool_runner(
-    model="claude-opus-5-5", max_tokens=1024, tools=[memory],
+    model="claude-opus-5-6", max_tokens=1024, tools=[memory],
     messages=[{"role": "user", "content": "Remember that Acme Corp prefers email follow-ups."}],
 )
 print(runner.until_done().content)
@@ -1049,7 +1049,7 @@ TOOLS = [{"type": "computer_toolset_20260801"}]      # no beta header, no name
 
 With three scripted calls where the second failed, the helper returned the first result, an error for the second and the halt text for the third.
 
-**The advisor tool.** A cheaper executor model asks a stronger advisor for a plan, all inside one request. Add `{"type": "advisor_20260301", "name": "advisor", "model": "..."}` with beta header `advisor-tool-2026-03-01`. The executor emits `server_tool_use` with `name: "advisor"` and an empty input. The advisor reads the transcript and its answer comes back as `advisor_tool_result`. The pair must be valid: for example Haiku 5.5 or Sonnet 5.5 can use Opus 5.5 or Fable 5.2, while Opus 5.5 can use Opus 5.5, Fable 5.2 or Mythos models. Anything else is a 400. The advisor is billed at its own rates, reported in `usage.iterations`. Limit it with `max_uses` and `max_tokens` (minimum 1,024), and count calls yourself across a conversation, since there is no such cap. Some advisors return encrypted advice that your code cannot read.
+**The advisor tool.** A cheaper executor model asks a stronger advisor for a plan, all inside one request. Add `{"type": "advisor_20260301", "name": "advisor", "model": "..."}` with beta header `advisor-tool-2026-03-01`. The executor emits `server_tool_use` with `name: "advisor"` and an empty input. The advisor reads the transcript and its answer comes back as `advisor_tool_result`. The pair must be valid: for example Haiku 5.5 or Sonnet 5.6 can use Opus 5.6 or Fable 5.2, while Opus 5.6 can use Opus 5.6, Fable 5.2 or Mythos models. Sonnet 5.6 rejects Sonnet 5.5 as its advisor. Anything else is a 400. The advisor is billed at its own rates, reported in `usage.iterations`. Limit it with `max_uses` and `max_tokens` (minimum 1,024), and count calls yourself across a conversation, since there is no such cap. Some advisors return encrypted advice that your code cannot read.
 
 [[fig:claudeplatform_advisor]]
 
@@ -1058,10 +1058,10 @@ import anthropic
 
 client = anthropic.Anthropic()
 r = client.beta.messages.create(
-    model="claude-sonnet-5-5", max_tokens=16000,
+    model="claude-sonnet-5-6", max_tokens=16000,
     betas=["advisor-tool-2026-03-01"],
     tools=[{"type": "advisor_20260301", "name": "advisor",
-            "model": "claude-opus-5-5", "max_uses": 3}],
+            "model": "claude-opus-5-6", "max_uses": 3}],
     messages=[{"role": "user", "content": "Plan and build a retry-safe webhook handler in Python."}])
 for it in r.usage.iterations:       # "message" rows: the executor. "advisor_message" rows: the advisor
     who = getattr(it, "model", None) or "executor"
@@ -1136,7 +1136,7 @@ The scripted `parse` call returned `high`, and the request body held `output_con
 
 [[fig:claudeplatform_context]]
 
-**Context editing (beta).** Header `context-management-2025-06-27`, parameter `context_management`. Two strategies. `clear_tool_uses_20250919` clears the oldest tool results once a trigger is passed (default 100,000 input tokens), keeps the latest three tool uses by default, and takes `clear_at_least`, `exclude_tools` and `clear_tool_inputs` (default `false`). `clear_thinking_20251015` controls older thinking blocks with `keep`, default one turn when you include it. List it first when you combine them. The API edits the prompt on the way in and your stored history stays complete. Clearing breaks the cached prefix, so use `clear_at_least` to make each clearing worth it. The response lists `applied_edits` with counts of cleared tool uses and tokens.
+**Context editing (beta).** Header `context-management-2025-06-27`, parameter `context_management`. Two strategies. `clear_tool_uses_20250919` clears the oldest tool results once a trigger is passed (default 100,000 input tokens), keeps the latest three tool uses by default, and takes `clear_at_least`, `exclude_tools` and `clear_tool_inputs` (default `false`). `clear_thinking_20251015` controls older thinking blocks with `keep`, default one turn when you include it. List it first when you combine them. The API edits the prompt on the way in and your stored history stays complete. Clearing breaks the cached prefix, so use `clear_at_least` to make each clearing worth it. The response lists `applied_edits` with counts of cleared tool uses and tokens. Opus 5.6 and Sonnet 5.6 get no warning before old tool results are cleared (Opus 5.5 and Sonnet 5.5 do), so save what the agent needs, for example with the memory tool, or list those tools in `exclude_tools`.
 
 **Compaction (beta).** The API writes a summary of older turns. Two kinds. On demand: send a request with `compaction={"type": "summarize"}` and header `compact-2026-09-04`. The reply is one `compaction` block, `stop_reason` is `"compaction"`, and you put that block first in `messages` in place of the summarised turns, unchanged, with its signature. At a token threshold: add `{"type": "compact_20260112"}` to `context_management.edits` with header `compact-2026-01-12`. The default trigger is 150,000 input tokens and the minimum 50,000, and `instructions` replaces the default summary prompt. The docs say to use on-demand compaction where available. It lets you control timing, keep recent turns word for word and compact in the background. The on-demand page lists all four tiers. The tool runner supports both kinds, but one runner cannot do on-demand compaction while its `context_management` holds a `compact_20260112` entry.
 
@@ -1155,7 +1155,7 @@ CONTEXT = {"edits": [
 
 def step(messages, tools):
     r = client.beta.messages.create(
-        model="claude-opus-5-5", max_tokens=4096, tools=tools, messages=messages,
+        model="claude-opus-5-6", max_tokens=4096, tools=tools, messages=messages,
         betas=["context-management-2025-06-27"], context_management=CONTEXT)
     cm = r.context_management                      # what the API cleared on this request
     return r, [e.type for e in (cm.applied_edits if cm else [])]
@@ -1168,14 +1168,14 @@ client = anthropic.Anthropic()
 BETAS = ["compact-2026-09-04"]                     # send it on every request that carries the block
 
 def compact(messages):
-    r = client.beta.messages.create(model="claude-opus-5-5", max_tokens=16000, betas=BETAS,
+    r = client.beta.messages.create(model="claude-opus-5-6", max_tokens=16000, betas=BETAS,
                                     messages=messages, compaction={"type": "summarize"})
     assert r.stop_reason == "compaction"           # the whole reply is one compaction block
     return [{"role": "assistant", "content": r.content}]   # block first; older messages dropped
 
 def threshold_request(messages):                   # the other kind: the API decides
     return client.beta.messages.create(
-        model="claude-opus-5-5", max_tokens=4096, messages=messages,
+        model="claude-opus-5-6", max_tokens=4096, messages=messages,
         betas=["compact-2026-01-12"],
         context_management={"edits": [{"type": "compact_20260112",
                                        "trigger": {"type": "input_tokens", "value": 150000}}]})
@@ -1232,7 +1232,7 @@ import anthropic
 
 client = anthropic.Anthropic()
 r = client.beta.messages.create(
-    model="claude-sonnet-5-5", max_tokens=1000,
+    model="claude-sonnet-5-6", max_tokens=1000,
     betas=["mcp-client-2026-11-21"],               # one mcp-client header only
     mcp_servers=[{"type": "url", "url": "https://mcp.example.com/mcp",   # https, public
                   "name": "tickets", "authorization_token": "<OAuth token you obtained>"}],
@@ -1260,7 +1260,7 @@ client = anthropic.Anthropic()
 
 # 1. A prebuilt skill: needs only the code execution tool and a container.skills list.
 r = client.messages.create(
-    model="claude-opus-5-5", max_tokens=4096,
+    model="claude-opus-5-6", max_tokens=4096,
     container={"skills": [{"type": "anthropic", "skill_id": "xlsx", "version": "latest"}]},
     tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
     messages=[{"role": "user", "content": "Build a monthly budget workbook."}])
@@ -1268,7 +1268,7 @@ r = client.messages.create(
 # 2. Your own skill: upload the folder that holds SKILL.md, then reference its id.
 skill = client.skills.create(files=files_from_dir("refund-policy"))
 r = client.messages.create(
-    model="claude-opus-5-5", max_tokens=4096,
+    model="claude-opus-5-6", max_tokens=4096,
     container={"skills": [{"type": "custom", "skill_id": skill.id, "version": "latest"}]},
     tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
     messages=[{"role": "user", "content": "Can I refund order A-1042?"}])
@@ -1319,7 +1319,7 @@ The fourth topic is about where all of this runs: the same Claude models are sol
 A Managed Agent is like hiring a contractor who brings their own workshop. You describe the job and the tools they may use, point them at a workshop (the sandbox), and send messages. They work for as long as it takes, and you can watch the log, steer them or stop them. With the Messages API you are the one holding the tools and running every step yourself.
 :::
 
-**What it is.** Claude Managed Agents is a pre-built agent harness that runs on Anthropic's infrastructure. You get the agent loop, tool execution, a sandbox, prompt caching and compaction without writing them. It is in beta: every endpoint needs the header `managed-agents-2026-04-01`, and the Python SDK sets it for you. The docs say it suits long-running and asynchronous work, and the Messages API suits custom loops with fine control. It accepts the whole current model list, including `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5`.
+**What it is.** Claude Managed Agents is a pre-built agent harness that runs on Anthropic's infrastructure. You get the agent loop, tool execution, a sandbox, prompt caching and compaction without writing them. It is in beta: every endpoint needs the header `managed-agents-2026-04-01`, and the Python SDK sets it for you. The docs say it suits long-running and asynchronous work, and the Messages API suits custom loops with fine control. It accepts the whole current model list, including `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5`.
 
 **Four objects.** An **agent** holds the model, system prompt, tools, MCP servers and skills, is versioned, and you create it once. An **environment** says where sessions run: `config.type` is `cloud` (an Anthropic-managed sandbox) or `self_hosted` (a worker on your own machines). A **session** is a running agent in an environment doing one task. **Events** are the messages between your code and the agent. The endpoints are `/v1/agents`, `/v1/environments` and `/v1/sessions`.
 
@@ -1333,7 +1333,7 @@ client = Anthropic()
 
 agent = client.beta.agents.create(
     name="Ops assistant",
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     system="You inspect data files and report row counts. Never modify files.",
     tools=[{
         "type": "agent_toolset_20260401",
@@ -1364,7 +1364,7 @@ with client.beta.sessions.events.stream(session.id) as stream:
             break
 ```
 
-I ran the three create calls and the event send against a scripted HTTP transport. The requests went to `/v1/agents`, `/v1/sessions` and `/v1/sessions/{id}/events` with `anthropic-beta: managed-agents-2026-04-01` and `anthropic-version: 2026-10-21`. The live session and stream were not run, because they need a key and cost money.
+The three create calls and the event send were run against a scripted HTTP transport. The requests went to `/v1/agents`, `/v1/sessions` and `/v1/sessions/{id}/events` with `anthropic-beta: managed-agents-2026-04-01` and `anthropic-version: 2026-10-21`. The live session and stream were not run, because they need a key and cost money.
 
 **Built-in tools.** The toolset `agent_toolset_20260401` has `bash`, `read`, `write`, `edit`, `glob`, `grep`, `web_fetch` and `web_search`, all on by default. `default_config` sets the baseline and `configs` entries override it by `name`. Output over 100,000 characters is written to a file in the sandbox, and the model gets a preview and the path. **Custom tools** use `"type": "custom"` with `name`, `description` and `input_schema`, like Messages API tools. Claude does not run them. The session emits `agent.custom_tool_use`, your code runs the operation, and you answer with a `user.custom_tool_result` event. New custom tool names cannot start with `mcp__` or `ant__`. MCP servers are declared on the agent, and their calls appear as `agent.mcp_tool_use`.
 
@@ -1426,7 +1426,7 @@ from claude_agent_sdk import (query, ClaudeAgentOptions, AssistantMessage,
 
 async def main():
     options = ClaudeAgentOptions(
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         allowed_tools=["Read", "Grep", "Glob"],     # auto-approved, no prompt
         permission_mode="default",
         max_turns=10,
@@ -1485,7 +1485,7 @@ print(asyncio.run(block_destructive_bash(
     {"hook_event_name": "PreToolUse", "tool_input": {"command": "rm -rf /data"}}, "t1", None)))
 ```
 
-I ran this block. It printed the tool result `{'content': [{'type': 'text', 'text': '42'}]}` and the hook's `deny` decision, and the options object built with one server, one hook matcher and one subagent. No model call was made.
+This block was run. It printed the tool result `{'content': [{'type': 'text', 'text': '42'}]}` and the hook's `deny` decision, and the options object built with one server, one hook matcher and one subagent. No model call was made.
 
 [[fig:claudeplatform_sdk_order]]
 
@@ -1617,7 +1617,7 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: "Review this pull request for SQL that writes to shared tables."
-          claude_args: "--max-turns 5 --model claude-sonnet-5-5"
+          claude_args: "--max-turns 5 --model claude-sonnet-5-6"
 ```
 
 The JSON blocks above were parsed with Python's `json` module and the YAML with a YAML parser. Nothing was run in Claude Code or in GitHub, so treat the workflow as a starting point.
@@ -1667,36 +1667,36 @@ The same Claude models are sold in several shops. Anthropic's own shop has every
 | Offering | Operated by | Python client | Endpoint shape |
 |---|---|---|---|
 | Claude API | Anthropic | `Anthropic` | `api.anthropic.com/v1/messages` |
-| Claude in Amazon Bedrock | AWS | `AnthropicBedrockMantle` | `bedrock-mantle.{region}.api.aws/anthropic/v1/messages` |
+| Claude in Amazon Bedrock (mantle) | AWS | `AnthropicBedrockMantle` | `bedrock-mantle.{region}.api.aws/anthropic/v1/messages` |
 | Claude Platform on AWS | Anthropic, billed through AWS Marketplace | `AnthropicAWS` (beta client) | `aws-external-anthropic.{region}.api.aws` |
 | Claude Models on Google Cloud, Google managed | Google Cloud | `AnthropicVertex` | `aiplatform.googleapis.com/.../publishers/anthropic/models/{id}:rawPredict` |
 | Claude Models on Google Cloud, Anthropic managed | Anthropic, billed through Google Cloud Marketplace | `AnthropicGoogleCloud` (beta client) | `claude.googleapis.com/v1/projects/{project}/locations/global/workspaces/{workspace}/invoke` |
 | Claude in Microsoft Foundry | Microsoft, billed through Azure Marketplace | `AnthropicFoundry` | `{resource}.services.ai.azure.com/anthropic/v1/*` |
 
-Install the extras you need with `pip install -U "anthropic[bedrock]"`, `"anthropic[aws]"`, `"anthropic[vertex]"` or `"anthropic[google_cloud]"`. The Foundry client is in the base package and needs `azure-identity` for Microsoft Entra ID login. The older Bedrock runtime endpoint has its own `AnthropicBedrock` client, which the docs mention only in a comparison table.
+Install the extras you need with `pip install -U "anthropic[bedrock]"`, `"anthropic[aws]"`, `"anthropic[vertex]"` or `"anthropic[google_cloud]"`. The Foundry client is in the base package and needs `azure-identity` for Microsoft Entra ID login. The Bedrock runtime endpoint has its own `AnthropicBedrock` client. It is the one that serves Opus 5.6 and Sonnet 5.6, and the code below uses it for them.
 
-**Model ids differ.** The ids below come from each page's table. The Bedrock id carries an `anthropic.` prefix, Google managed takes the model in the URL, and on Foundry the value you pass is your deployment name (the default is the Claude id).
+**Model ids differ.** The ids below come from each page's table. The Bedrock id carries an `anthropic.` prefix (and `global.` for the models served only on the `bedrock-runtime` endpoint), Google managed takes the model in the URL, and on Foundry the value you pass is your deployment name (the default is the Claude id).
 
 | Model | Claude API, AWS Platform, Google, Foundry | Bedrock |
 |---|---|---|
-| Opus 5.5 | `claude-opus-5-5` | `anthropic.claude-opus-5-5` |
-| Sonnet 5.5 | `claude-sonnet-5-5` | `anthropic.claude-sonnet-5-5` |
+| Opus 5.6 | `claude-opus-5-6` | `global.anthropic.claude-opus-5-6` |
+| Sonnet 5.6 | `claude-sonnet-5-6` | `global.anthropic.claude-sonnet-5-6` |
 | Haiku 5.5 | `claude-haiku-5-5` | `anthropic.claude-haiku-5-5` |
 
-Older models use other shapes, for example Google managed writes `claude-haiku-4-5@20251001` and Anthropic managed writes `claude-haiku-4-5-20251001`. The Bedrock page also says the 5.5 models are not open to all customers and that access is set per model in the AWS console.
+Older models use other shapes, for example Google managed writes `claude-haiku-4-5@20251001` and Anthropic managed writes `claude-haiku-4-5-20251001`. Opus 5.6 and Sonnet 5.6 are listed only for the `bedrock-runtime` endpoint (client `AnthropicBedrock`, request URL `bedrock-runtime.{region}.amazonaws.com/model/{id}/invoke`), not for the `bedrock-mantle` endpoint, whose table still lists the 5.5 models. The mantle page also says access is set per model in the AWS console.
 
 ```python
 import anthropic
 
-MODEL_IDS = {"api": "claude-sonnet-5-5", "bedrock": "anthropic.claude-sonnet-5-5",
-             "aws": "claude-sonnet-5-5", "vertex": "claude-sonnet-5-5",
-             "foundry": "claude-sonnet-5-5"}          # Foundry: your deployment name
+MODEL_IDS = {"api": "claude-sonnet-5-6", "bedrock": "global.anthropic.claude-sonnet-5-6",
+             "aws": "claude-sonnet-5-6", "vertex": "claude-sonnet-5-6",
+             "foundry": "claude-sonnet-5-6"}          # Foundry: your deployment name
 
 def make_client(platform: str, **kw):
     if platform == "api":
         return anthropic.Anthropic(**kw)                                  # ANTHROPIC_API_KEY
     if platform == "bedrock":
-        return anthropic.AnthropicBedrockMantle(aws_region="us-east-1", **kw)
+        return anthropic.AnthropicBedrock(aws_region="us-east-1", **kw)   # bedrock-runtime serves Sonnet 5.6
     if platform == "aws":                                                 # needs a workspace id
         return anthropic.AnthropicAWS(aws_region="us-east-1", workspace_id="wrkspc_demo", **kw)
     if platform == "vertex":
@@ -1712,7 +1712,7 @@ def ask(platform: str, prompt: str, **kw) -> str:
     return r.content[0].text
 ```
 
-I ran this with fake credentials and a scripted transport. The five calls went to `api.anthropic.com/v1/messages`, `bedrock-mantle.us-east-1.api.aws/anthropic/v1/messages`, `aws-external-anthropic.us-east-1.api.aws/v1/messages`, `aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/anthropic/models/claude-sonnet-5-5:rawPredict` and `my-resource.services.ai.azure.com/anthropic/v1/messages`, with the model ids above. No cloud account was used. Real calls need each platform's own login, shown next.
+This was run with fake credentials and a scripted transport. The five calls went to `api.anthropic.com/v1/messages`, `bedrock-runtime.us-east-1.amazonaws.com/model/global.anthropic.claude-sonnet-5-6/invoke`, `aws-external-anthropic.us-east-1.api.aws/v1/messages`, `aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/anthropic/models/claude-sonnet-5-6:rawPredict` and `my-resource.services.ai.azure.com/anthropic/v1/messages`, with the model ids above. No cloud account was used. Real calls need each platform's own login, shown next.
 
 [[fig:claudeplatform_platforms]]
 
@@ -1742,8 +1742,8 @@ I ran this with fake credentials and a scripted transport. The five calls went t
 :::
 
 ::: check
-?? What is the Sonnet 5.5 model id on Bedrock?
-`anthropic.claude-sonnet-5-5`.
+?? What is the Sonnet 5.6 model id on Bedrock?
+`global.anthropic.claude-sonnet-5-6`, served on the `bedrock-runtime` endpoint.
 
 ?? Which platforms do not support Managed Agents?
 Google Cloud (Google managed) and Microsoft Foundry.
@@ -1790,7 +1790,7 @@ A 400 error, by design.
 | Hook block | Exit code 2 or `permissionDecision: "deny"`. |
 | Headless | `claude -p`, `--output-format json`, `--allowedTools`, `--max-turns`. |
 | CI | `anthropics/claude-code-action@v1` with `prompt` and `claude_args`. |
-| Bedrock id | `anthropic.claude-sonnet-5-5`. Other platforms use `claude-sonnet-5-5`. |
+| Bedrock id | `global.anthropic.claude-sonnet-5-6` (bedrock-runtime). Other platforms use `claude-sonnet-5-6`. |
 | Platform gaps | Check the unsupported list before you design. Managed Agents is missing on Google managed and Foundry. |
 
 ### Practice

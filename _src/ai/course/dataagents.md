@@ -622,7 +622,7 @@ Now put the pieces together into one assistant: an analyst asks a question, the 
 
 Tool errors go back as `tool_result` blocks with `is_error: true`, so the model sees the database's message and can correct itself. The final answer must be **grounded**: every number in it must appear in a query result. And the whole agent runs over an evaluation set on every change.
 
-**The complete program.** The SQLite warehouse, the guarded tools, the grounding check and the evaluation run locally; the model is Claude Sonnet 5.5 through the Messages API (`tools=`, `tool_use` and `tool_result` blocks), so running it live needs `ANTHROPIC_API_KEY` and a few cents. The tests inject a scripted client so the program runs offline. Its script calls `search_schema` first, then sends fixed SQL for each question (some first attempts are wrong on purpose, and the October query forgets the `status` filter), charts multi-row results and writes the answer. That is why the output below is exactly reproducible, and why a live model will score differently: expect it to avoid the first mistake and perhaps the second, and measure it with this same evaluation. For a free run, swap in a Gemini or Ollama model through the router in [Building agents with real models](#realmodels); the loop and the guards do not change.
+**The complete program.** The SQLite warehouse, the guarded tools, the grounding check and the evaluation run locally; the model is Claude Sonnet 5.6 through the Messages API (`tools=`, `tool_use` and `tool_result` blocks), so running it live needs `ANTHROPIC_API_KEY` and a few cents. The tests inject a scripted client so the program runs offline. Its script calls `search_schema` first, then sends fixed SQL for each question (some first attempts are wrong on purpose, and the October query forgets the `status` filter), charts multi-row results and writes the answer. That is why the output below is exactly reproducible, and why a live model will score differently: expect it to avoid the first mistake and perhaps the second, and measure it with this same evaluation. For a free run, swap in a Gemini or Ollama model through the router in [Building agents with real models](#realmodels); the loop and the guards do not change.
 
 ```python
 import json, re, sqlite3
@@ -702,7 +702,7 @@ SYSTEM = ("You are a data analyst agent. Use search_schema first, then run_sql. 
           "the question, then a colon, then the numbers, and use only numbers from query results.")
 
 # ======== 4. the agent loop ========
-def run_agent(question, client, model="claude-sonnet-5-5", max_steps=8, verbose=False):
+def run_agent(question, client, model="claude-sonnet-5-6", max_steps=8, verbose=False):
     messages = [{"role": "user", "content": question}]
     trace = {"sql": None, "rows": None, "retries": 0}
     for _ in range(max_steps):
