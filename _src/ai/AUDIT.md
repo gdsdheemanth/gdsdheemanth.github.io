@@ -592,3 +592,5 @@ Progress 2026-12-23 (night): pushed 2d2dca9 (`agentbuilders`). `codingagents` mo
 Progress 2026-12-23 (night): `codingagents` complete locally (6 topics, 9 figures, 37 links ok, decheck 0 problems, figures pass bbox and contrast in both themes). Not pushed yet. Next: A2 vector stores and rerankers (memory), P3 sections (`multimodal`, `tuning`), A3 protocols, A4 guardrail services, final pass.
 
 Progress 2026-12-23 (night): memory group "Vector stores, embeddings and rerankers beyond the big four" (A2) written locally: 2 topics, 2 figures, 77 links ok, decheck 0 problems, figures pass in both themes. Chroma, LanceDB, FAISS ran offline; Weaviate, Pinecone, Voyage, Cohere, BGE docs-only. Next: P3 `multimodal`, `tuning`, A3 protocols, A4 guardrail services, final pass.
+
+Progress 2026-12-23 (night): `multimodal` complete locally (5 topics, 9 figures, 50 links ok, decheck 0 problems, figures pass both themes). `tuning` parked again in `skeleton_pending.json` (unwritten; move back into `skeleton.json` after `production` when starting). Not pushed. Next: `tuning` (N6), A3 protocols, A4 guardrail services, final pass.

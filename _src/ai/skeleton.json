@@ -915,6 +915,48 @@
   "part": [
    "Build real agents",
    "stream",
+   ""
+  ],
+  "id": "multimodal",
+  "t": "Voice and multimodal agents",
+  "d": "Agents that hear, speak and see: voice pipelines, realtime APIs, documents, images and video.",
+  "groups": [
+   {
+    "t": "Voice agents",
+    "topics": [
+     {
+      "t": "Voice agent architectures",
+      "sub": "speech to text, model, text to speech cascade versus speech-to-speech, turn taking, interruption, telephony"
+     },
+     {
+      "t": "Realtime APIs and voice frameworks",
+      "sub": "OpenAI Realtime, Gemini Live API, LiveKit Agents, Pipecat, latency budgets, tool calls during a call"
+     },
+     {
+      "t": "Testing and operating voice agents",
+      "sub": "latency metrics, scripted call tests, recording consent, handoff to humans"
+     }
+    ]
+   },
+   {
+    "t": "Vision and documents",
+    "topics": [
+     {
+      "t": "Images, PDFs and documents as inputs",
+      "sub": "Claude vision and PDF input, Files API reuse, Gemini multimodal input, extraction pipelines, citations on documents"
+     },
+     {
+      "t": "Multimodal agent patterns",
+      "sub": "screenshot understanding, charts and tables, video, cost per image, evaluating multimodal outputs"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Build real agents",
+   "stream",
    "Real models end to end, project blueprints across domains, and the AI engineer and forward deployed engineer roles."
   ],
   "id": "realmodels",

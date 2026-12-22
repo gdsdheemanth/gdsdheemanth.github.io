@@ -1,1 +1,44 @@
-[]
+[
+ {
+  "part": [
+   "Quality, production and security",
+   "spark",
+   ""
+  ],
+  "id": "tuning",
+  "t": "Fine-tuning, distillation and prompt optimisation for agents",
+  "d": "When and how to improve a model or prompt for tool use, and when not to.",
+  "groups": [
+   {
+    "t": "Improving the model",
+    "topics": [
+     {
+      "t": "When to fine-tune an agent model",
+      "sub": "prompt, retrieval or tuning decision, tool-call error analysis, data needed, cost, what providers allow"
+     },
+     {
+      "t": "Fine-tuning for tool use with LoRA",
+      "sub": "building tool-call training data from traces, PEFT and TRL basics, evaluating before and after, serving adapters on vLLM"
+     },
+     {
+      "t": "Distillation and small models",
+      "sub": "teacher traces, filtering by outcome, small model routers, quality and cost trade-offs"
+     }
+    ]
+   },
+   {
+    "t": "Improving prompts and programs",
+    "topics": [
+     {
+      "t": "Automatic prompt optimisation with DSPy",
+      "sub": "signatures, optimisers, metrics from your eval set, when it beats hand editing, links to the frameworks section"
+     },
+     {
+      "t": "Reinforcement learning from outcomes",
+      "sub": "verifiable rewards, trajectory data, what is practical for a small team, risks"
+     }
+    ]
+   }
+  ]
+ }
+]
