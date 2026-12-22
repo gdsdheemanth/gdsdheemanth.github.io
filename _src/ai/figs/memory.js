@@ -80,6 +80,37 @@ memory_vecfilter:{ t:"Filtering inside the search versus after it", cap:"Post-fi
   B(390, 146, 170, 50, "pr", ["Top 2 of allowed", "rows, ranked"]) +
   B(590, 146, 150, 50, "okf", ["Full top 2", "nothing else read"]) +
   A("mem5", "M160 171 L184 171") + A("mem5", "M360 171 L384 171") + A("mem5", "M560 171 L584 171") +
-  T(380, 232, "bind the filter from the authenticated user, never from the model", "sm", "middle")) }
+  T(380, 232, "bind the filter from the authenticated user, never from the model", "sm", "middle")) },
+
+memory_storechoice:{ t:"Three ways to run a vector store", cap:"Libraries run inside your process and keep data in files, servers run next to your app and add filters, hybrid search and tenants, managed services remove the operations work. Whatever you pick, keep the chunk table as the source of truth and test every store on the same filter and recall questions.", svg:S("mem6", 290, "Three columns: in-process libraries FAISS, Chroma and LanceDB; self-hosted server Weaviate; managed service Pinecone and Weaviate Cloud; all fed by one chunk table and checked by one test set",
+  B(20, 20, 220, 44, "st", ["In your process", "files on disk"]) +
+  B(270, 20, 220, 44, "pr", ["Your own server", "container or Kubernetes"]) +
+  B(520, 20, 220, 44, "sp", ["Managed service", "someone else runs it"]) +
+  B(20, 84, 220, 40, "fill", ["FAISS", "vectors and ids only"]) +
+  B(20, 134, 220, 40, "fill", ["Chroma", "documents and metadata"]) +
+  B(20, 184, 220, 40, "fill", ["LanceDB", "tables, SQL-style filters"]) +
+  B(270, 84, 220, 56, "fill", ["Weaviate", "hybrid, tenants, index types"]) +
+  B(270, 160, 220, 64, "box", ["Also the big four", "pgvector, Qdrant, Milvus,", "OpenSearch"]) +
+  B(520, 84, 220, 56, "fill", ["Pinecone", "namespaces, no server to run"]) +
+  B(520, 160, 220, 64, "box", ["Weaviate Cloud,", "Chroma Cloud,", "LanceDB Enterprise"]) +
+  T(380, 258, "one chunk table feeds all of them; the same recall and filter test judges them", "sm", "middle")) },
+
+memory_embedflow:{ t:"Embedding and reranking in a retrieval pipeline", cap:"Documents and queries go through the same embedding model and dimension, but with different input types. The index returns a wide candidate list, a reranker orders the best few, and a labelled question set measures recall@k and MRR after every change of model, dimension or reranker.", svg:S("mem7", 270, "Top row: document to embed as document to index. Bottom row: query to embed as query to top 50 to rerank to top 5. A labelled set with recall and MRR checks both rows",
+  T(20, 24, "index time", "b") +
+  B(20, 36, 150, 50, "box", ["Chunks", "text + metadata"]) +
+  B(200, 36, 190, 50, "fill", ["Embed: document", "model, dimension"]) +
+  B(420, 36, 150, 50, "pr", ["Index", "vectors + filters"]) +
+  A("mem7", "M170 61 L194 61") + A("mem7", "M390 61 L414 61") +
+  T(20, 120, "query time", "b") +
+  B(20, 132, 110, 50, "ka", ["Query"], false) +
+  B(150, 132, 160, 50, "fill", ["Embed: query", "same model"]) +
+  B(330, 132, 120, 50, "pr", ["Top 50", "candidates"]) +
+  B(470, 132, 130, 50, "st", ["Rerank", "cross-encoder"]) +
+  B(620, 132, 120, 50, "okf", ["Top 5", "to the model"]) +
+  A("mem7", "M130 157 L144 157") + A("mem7", "M310 157 L324 157") + A("mem7", "M450 157 L464 157") + A("mem7", "M600 157 L614 157") +
+  A("mem7", "M495 86 L390 126", "ln dash") +
+  B(610, 36, 130, 50, "sp", ["Labelled set", "recall@k, MRR"]) +
+  A("mem7", "M675 86 L675 126", "ln dash") +
+  T(380, 232, "change one thing at a time and re-measure on the same questions", "sm", "middle")) }
 
 });

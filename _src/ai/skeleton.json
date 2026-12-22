@@ -279,6 +279,19 @@
       "sub": "self-hosted options, choosing one, managed cloud equivalents as notes"
      }
     ]
+   },
+   {
+    "t": "Vector stores, embeddings and rerankers beyond the big four",
+    "topics": [
+     {
+      "t": "Weaviate, Pinecone, Chroma, LanceDB and FAISS",
+      "sub": "when each fits, filters, hybrid search, hosting, index types, migration between stores"
+     },
+     {
+      "t": "Embedding and reranker models: Voyage, Cohere and BGE",
+      "sub": "choosing a model, dimensions, cost, multilingual, evaluating retrieval on your own data"
+     }
+    ]
    }
   ]
  },

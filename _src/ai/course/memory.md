@@ -299,7 +299,7 @@ compaction = EventsCompactionConfig(compaction_interval=5, overlap_size=1)
 # app = App(name="oncall", root_agent=root_agent, events_compaction_config=compaction)
 ```
 
-I ran the three Claude functions against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform).
+The three Claude functions were run against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform).
 
 **Prompt caching.** Clearing and compaction reduce the tokens you send. Prompt caching reduces what you pay for the tokens you keep sending. The provider stores the processed state of a request's prefix; a later request with a byte-identical prefix reuses it at a fraction of the price and with lower latency. On Claude you mark cache breakpoints with `cache_control` on a block (or set a top-level `cache_control` that marks the last cacheable block automatically); cache writes cost more than normal input (1.25 times base for the default five-minute lifetime, more for one hour) and cache reads much less (about a tenth). The response's `usage` reports `cache_creation_input_tokens` and `cache_read_input_tokens`, which you should log. Self-hosted models get the same benefit from the inference server: vLLM's automatic prefix caching keeps the KV cache (the model's processed state for each token) of recent prefixes in GPU memory and reuses it for any request that starts the same way, which cuts latency and raises throughput rather than a bill. Hosted Gemini models offer implicit caching and explicit context caches with a TTL.
 
@@ -1854,6 +1854,275 @@ pgvector with PostgreSQL full-text search fused by RRF in SQL, or OpenSearch wit
 - Benchmark: [ANN-Benchmarks](https://ann-benchmarks.com/) · recall against throughput for nearest-neighbour algorithms
 :::
 
+## Vector stores, embeddings and rerankers beyond the big four
+
+The previous group chose between pgvector, Qdrant, Milvus and OpenSearch. This group widens the view in two steps. First, the five other stores that agent projects meet most often: the ones you embed in a process (Chroma, LanceDB, FAISS) and the ones you run as a service or rent (Weaviate, Pinecone). Second, the models that feed any store: the embedding model and the reranker. Everything reuses the runbook corpus, the labelled questions and the scoring helpers from [Vector databases for agents](#memory) and [Hybrid search, reranking and evaluation](#memory), so the numbers are comparable.
+
+### Weaviate, Pinecone, Chroma, LanceDB and FAISS
+
+::: plain
+Think of three ways to keep a card catalogue. A box of cards on your own desk (FAISS, Chroma, LanceDB) costs nothing and goes where you go. A catalogue office down the hall (Weaviate on your own servers) serves many people and enforces rules. A subscription catalogue run by someone else (Pinecone, Weaviate Cloud) needs no upkeep but lives on their premises. The questions to ask are the same for all three: can it filter inside the search, does it mix keyword and meaning, and can many tenants share it safely?
+:::
+
+**What each one is.** **FAISS** is a library of index algorithms, not a database: it stores vectors and integer ids and nothing else, so metadata and text live in a table you keep. **Chroma** and **LanceDB** are embedded databases that keep documents, metadata and vectors together and run with a `pip install`. **Weaviate** is a database server (Go) with a collection and schema model, hybrid search and multi-tenancy; its Python client can also start an embedded instance. **Pinecone** is a managed service: no server to run, data organised in indexes and namespaces. The table compares them. Cells marked "not checked" were not confirmed on the official pages in this check, and are left open rather than guessed.
+
+| Store | Hosting | Index types | Filter and hybrid | Multi-tenancy | Licence | Free local run |
+|---|---|---|---|---|---|---|
+| Weaviate | Server, embedded (`connect_to_embedded`), Weaviate Cloud | `Configure.VectorIndex`: `hnsw`, `flat`, `dynamic` | `Filter.by_property(...)`; `query.hybrid(alpha=...)` | `Configure.multi_tenancy(enabled=True)` | Client BSD 3-clause; server not checked | Container or embedded |
+| Pinecone | Managed only | Not chosen by you (not checked) | `filter` argument on `query`; docs describe dense, sparse and full-text search in one index | Namespaces (`namespace=`) | SDK Apache-2.0; service is managed | No local emulator found; free account exists |
+| Chroma | Library, server, Chroma Cloud | Not checked | `where` on metadata, `where_document` on text; hybrid documented for Cloud | Tenant and database on `CloudClient`; local not checked | Apache 2.0 | `pip install chromadb` |
+| LanceDB | Library over Lance files; LanceDB Enterprise | `create_index`; types not checked | `.where()`, `create_fts_index`, hybrid query builder | Not checked | Apache (PyPI classifier) | `pip install lancedb` |
+| FAISS | Library | Flat, HNSW, IVF, IVFPQ | Id selectors only; no metadata, no text | None: keep an id to tenant map | MIT | `pip install faiss-cpu` |
+
+**The same test on three stores that ran.** The code was run offline in a throwaway virtual environment with chromadb 1.5.9, lancedb 0.42.1 and faiss-cpu 1.16.1. It uses `CHUNKS` and `toy_embed` from the Qdrant example, and `DOCS`, `QRELS`, `recall_at` and `mrr` from the hybrid example (saved together as `common.py`; `score(search, k)` averages them over the four questions). Test one is the filter test: the payments team asks about a late file. Test two is recall@2 and MRR over the eight labelled documents.
+
+```python
+import tempfile, numpy as np
+from common import *                      # CHUNKS, DOCS, QRELS, toy_embed, score(...)
+question, DIDS = "what happens when the file is late", list(DOCS)
+
+# Chroma: documents, metadata and vectors together; `where` filters inside the search
+import chromadb
+chroma = chromadb.Client()                # in memory; chromadb.PersistentClient(path=...) keeps files
+col = chroma.create_collection("runbooks")
+col.add(ids=[str(i) for i in range(len(CHUNKS))], embeddings=[toy_embed(t) for _, _, t in CHUNKS],
+        documents=[t for _, _, t in CHUNKS], metadatas=[{"team": tm, "doc": d} for tm, d, _ in CHUNKS])
+r = col.query(query_embeddings=[toy_embed(question)], n_results=2, where={"team": "payments"})
+print("chroma filter:", [m["doc"] for m in r["metadatas"][0]])
+
+# LanceDB: a table with a vector column; `where` with prefilter=True filters inside the search
+import lancedb
+tbl = lancedb.connect(tempfile.mkdtemp()).create_table(
+    "runbooks", data=[{"vector": toy_embed(t), "team": tm, "doc": d} for tm, d, t in CHUNKS])
+q = tbl.search(toy_embed(question)).metric("cosine")
+print("lancedb pre :", [x["doc"] for x in q.where("team = 'payments'", prefilter=True).limit(2).to_list()])
+q = tbl.search(toy_embed(question)).metric("cosine")
+print("lancedb post:", [x["doc"] for x in q.where("team = 'payments'", prefilter=False).limit(2).to_list()])
+
+# FAISS: vectors and integer ids only; an IDSelector restricts the search to allowed ids
+import faiss
+X = np.array([toy_embed(t) for _, _, t in CHUNKS], dtype="float32")
+index = faiss.IndexIDMap(faiss.IndexFlatIP(64)); index.add_with_ids(X, np.arange(len(CHUNKS)).astype("int64"))
+qv = np.array([toy_embed(question)], dtype="float32")
+allowed = np.array([i for i, c in enumerate(CHUNKS) if c[0] == "payments"], dtype="int64")
+_, ids = index.search(qv, 2, params=faiss.SearchParameters(sel=faiss.IDSelectorBatch(allowed)))
+print("faiss filter:", [CHUNKS[i][1] for i in ids[0]])
+
+# Test two: recall on the labelled questions, exact (Flat) versus graph (HNSW) in FAISS
+Y = np.array([toy_embed(DOCS[i]) for i in DIDS], dtype="float32")
+for name, ix in [("flat", faiss.IndexFlatIP(64)), ("hnsw", faiss.IndexHNSWFlat(64, 8, faiss.METRIC_INNER_PRODUCT))]:
+    ix.add(Y)
+    print("faiss", name, score(lambda s: [DIDS[i] for i in ix.search(np.array([toy_embed(s)], dtype="float32"), 5)[1][0] if i >= 0]))
+dc = chroma.create_collection("docs"); dc.add(ids=DIDS, embeddings=[toy_embed(DOCS[i]) for i in DIDS])
+print("chroma", score(lambda s: dc.query(query_embeddings=[toy_embed(s)], n_results=5)["ids"][0]))
+# chroma filter: ['runbook/orders_daily.md', 'runbook/refunds_daily.md']
+# lancedb pre : ['runbook/orders_daily.md', 'runbook/refunds_daily.md']
+# lancedb post: []
+# faiss filter: ['runbook/orders_daily.md', 'runbook/refunds_daily.md']
+# faiss flat recall@2=0.62 MRR=0.88
+# faiss hnsw recall@2=0.62 MRR=0.88
+# chroma recall@2=0.62 MRR=0.88
+```
+
+[[fig:memory_storechoice]]
+
+All three return the same full top 2 from the payments runbooks, and the LanceDB post-filter variant returns nothing for the reason shown with Qdrant. Without the id selector, FAISS returns the two marketing runbooks. Recall@2 is 0.62 and MRR 0.88 on every store, equal to the exact Flat index: on eight documents the approximate HNSW graph finds every true neighbour, and the stores differ in features, not in this arithmetic. The embedding sets the ceiling, which the next topic measures.
+
+**Weaviate, local.** Docs-checked only: the Weaviate documentation site did not load in this check, so the names below were checked against the installed `weaviate-client` 4.25.1 (objects constructed, signatures read), and no Weaviate server was started.
+
+```python
+import weaviate
+from weaviate.classes.config import Configure, Property, DataType
+from weaviate.classes.data import DataObject
+from weaviate.classes.query import Filter
+
+client = weaviate.connect_to_embedded()      # starts a local instance; connect_to_local() reaches a container
+try:
+    runbooks = client.collections.create(
+        "Runbook",
+        vector_config=Configure.Vectors.self_provided(),                 # you supply the vectors
+        properties=[Property(name="team", data_type=DataType.TEXT), Property(name="doc", data_type=DataType.TEXT)],
+        # multi_tenancy_config=Configure.multi_tenancy(enabled=True),    # one tenant per customer
+    )
+    runbooks.data.insert_many([DataObject(properties={"team": tm, "doc": d}, vector=toy_embed(t)) for tm, d, t in CHUNKS])
+    hits = runbooks.query.near_vector(near_vector=toy_embed(question), limit=2,
+                                      filters=Filter.by_property("team").equal("payments"))
+    # hybrid: runbooks.query.hybrid(query="ERR-1102", vector=toy_embed("ERR-1102"), alpha=0.5, limit=2)
+    print([o.properties["doc"] for o in hits.objects])
+finally:
+    client.close()
+```
+
+**Pinecone, managed.** No call was made. The Pinecone Python SDK is `pinecone` 11.1.0; its README now documents a document-oriented form (`pc.indexes.create(name=..., schema=..., deployment=...)`, `index.documents.upsert`, `index.documents.search`), and the earlier vector form still exists in the installed package (its signatures were read, `ServerlessSpec` was constructed):
+
+```python
+from pinecone import Pinecone, ServerlessSpec
+pc = Pinecone(api_key=...)                                    # read the key from the environment, never from code
+pc.create_index(name="runbooks", dimension=64, metric="cosine",
+                spec=ServerlessSpec(cloud="aws", region="us-east-1"))
+index = pc.Index("runbooks")
+index.upsert(vectors=[("0", toy_embed(CHUNKS[0][2]), {"team": "payments"})], namespace="payments")
+index.query(vector=toy_embed(question), top_k=2, namespace="payments", include_metadata=True)
+```
+
+A namespace per tenant keeps each team's vectors in separate partitions, which is the tenancy mechanism Pinecone documents.
+
+> **Pitfall:** Choosing a store before measuring. All five stores agreed on both tests above. Pick by the operational questions (who runs it, which filters, how many tenants, which licence), then confirm recall on your own questions.
+
+> **Tip:** Checked against the official documentation on 2026-12-23: Chroma, Pinecone (README and hybrid guide), FAISS wiki and package pages. Weaviate documentation could not be read, so Weaviate names come from the installed client only. Server licences, index types for Chroma and LanceDB, and Pinecone's local options were not confirmed and are left out.
+
+::: deeper
+**Migration between stores.** Keep the chunk table (text, metadata, embedding model name) in PostgreSQL or Parquet. A vector index is derived data: moving stores means reading the table, upserting in batches into the new store, running the labelled set against both, then switching traffic. Vectors exported from a store are fine to copy only if the embedding model is unchanged.
+
+**FAISS in production.** `faiss.write_index` and `faiss.read_index` save and load an index; the wiki warns that `read_index` does no integrity check, so load only files you wrote. IVF and PQ indexes trade recall for memory and need training on a sample. Because FAISS stores no metadata, tenants need either one index per tenant or an id-to-tenant map with a selector, as above.
+
+**Hybrid search.** Weaviate fuses BM25 and vector scores in one `hybrid` call (`HybridFusion.RANKED` and `RELATIVE_SCORE` exist in the client). Pinecone documents dense, sparse and full-text search with server-side or client-side RRF. In Chroma's local library and in FAISS, run BM25 yourself and fuse with the `rrf` function from the hybrid topic.
+
+> **Interview:** "When would you use FAISS, Chroma or LanceDB instead of a database server?" When the data is small or read-mostly and the agent runs in one process: a prototype, a desktop or CLI tool, a notebook, an evaluation harness. They need no operations and ship as files. I would switch to a server when many processes write, when tenants and permissions matter, or when recall must be monitored centrally.
+:::
+
+::: check
+?? Why does FAISS need an id-to-tenant map for permissions?
+It stores only vectors and integer ids. The map says which ids a tenant may see, and an `IDSelector` restricts the search to them.
+
+?? Chroma, LanceDB and FAISS all returned the same recall here. Does that make them equal?
+No. Eight documents cannot separate them. They differ in filters, persistence, concurrency, hybrid search and operations, and recall must be re-measured at real scale.
+
+?? Why keep a chunk table outside the vector store?
+Stores differ and change; the table lets you rebuild an index, switch stores or re-embed after a model change.
+:::
+
+::: resources
+- Docs: [Weaviate documentation](https://docs.weaviate.io/) · collections, hybrid search, multi-tenancy, embedded and cloud
+- Docs: [Pinecone documentation](https://docs.pinecone.io/) · indexes, namespaces, hybrid search, Python SDK
+- Docs: [Chroma documentation](https://docs.trychroma.com/) · clients, collections, metadata and full-text filters
+- Docs: [LanceDB documentation](https://lancedb.github.io/lancedb/) · tables, search, full-text and hybrid queries
+- Docs: [FAISS](https://faiss.ai/) · index types and installation
+- Wiki: [FAISS indexes](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) · Flat, HNSW, IVF and PQ index classes
+- Wiki: [Searching with a subset of ids](https://github.com/facebookresearch/faiss/wiki/Setting-search-parameters-for-one-query) · id selectors and search parameters
+:::
+
+### Embedding and reranker models: Voyage, Cohere and BGE
+
+::: plain
+A vector store is only a filing cabinet; the embedding model decides which folder each page goes in, and the reranker is the clerk who re-reads the top pile. A better cabinet cannot rescue pages filed under the wrong label. Choosing models is therefore a measurement job: try two or three, on your own questions, with the same cabinet, and keep the one that finds the right pages at a cost and speed you can accept.
+:::
+
+**The candidates.** **Voyage AI** offers hosted embeddings (`voyage-4-large`, `voyage-4`, `voyage-4-lite`, `voyage-code-4`, with domain models such as `voyage-finance-2` and `voyage-law-2`) and rerankers (`rerank-3`, `rerank-3-lite`). **Cohere** offers `embed-v5.0-pro` and `embed-v5.0-fast`, the older `embed-v4.0` and multilingual v3 models, and rerankers from `rerank-v3.5` up to `rerank-v5.0-pro` and `rerank-v5.0-fast`. **BGE** (BAAI) are open-weight models you host yourself: `BAAI/bge-m3` (multilingual, 1024 dimensions, 8192-token inputs, MIT licence), `BAAI/bge-small-en-v1.5` (English, 384 dimensions, MIT) and the cross-encoder `BAAI/bge-reranker-v2-m3` (multilingual, Apache-2.0). Hosted models bill per token and send your text to a vendor; open weights cost compute and operations and keep data inside your network.
+
+**Where Claude fits.** Claude is a generation model, not an embedding model. Anthropic's embeddings guide says it plainly: "Anthropic does not offer its own embedding model." It names Voyage AI as one provider (the page now routes access through MongoDB's AI Model APIs) and advises assessing several vendors. A Claude agent therefore pairs with any embedding model of your choice, and the vector store only sees numbers.
+
+| | Voyage | Cohere | BGE (open weights) |
+|---|---|---|---|
+| Embedding dimensions | 1024 by default; 256, 512, 2048 via `output_dimension` for the `voyage-4` family | `embed-v5.0-*`: 2048 default, 256 to 1536 selectable; `embed-v4.0`: 1536 default | `bge-m3` 1024, `bge-small-en-v1.5` 384 |
+| Query versus document | `input_type="query"` or `"document"` | `input_type="search_query"` or `"search_document"` | `bge-small-en-v1.5`: instruction text on queries; `bge-m3`: none needed |
+| Multilingual | Multilingual models listed; `voyage-4` family not checked | More than 100 languages for the multilingual v3 models | `bge-m3`: more than 100 languages |
+| Reranker | `rerank-3`, `rerank-3-lite` (32,000-token context) | `rerank-v5.0-pro`, `-fast` (32k), `rerank-v3.5` (4k) | `bge-reranker-v2-m3` |
+| Price per 1M tokens | See below | Not found on the pricing page read | Your compute |
+
+**Cost, as read on 2026-12-23.** Voyage's pricing page (last updated 2026-11-25) lists, per million tokens: `voyage-4-large` $0.12, `voyage-4` $0.06, `voyage-4-lite` $0.02, `rerank-3` $0.05 and `rerank-3-lite` $0.02, with 200 million free tokens per account for these models. Cohere's pricing page showed no per-token embedding or rerank price when read, so none is quoted. Prices change; check the page before budgeting.
+
+**Dimensions and Matryoshka truncation.** Storage and search cost scale with dimension: a million 1024-dimension `float32` vectors take about 4 GB, a 256-dimension truncation about 1 GB. Models trained with Matryoshka representation learning put the most information in the first dimensions, so you can keep a prefix and renormalise. Voyage (`output_dimension`) and Cohere's newer models expose this as a parameter; with sentence-transformers, the `truncate_dim` argument of `SentenceTransformer` does it for models trained for it. The check below is a harness, not a Matryoshka model: truncating a hashed bag-of-words vector shows how the numbers move and why every truncation needs a measurement.
+
+**Evaluate on your own data.** The code was run offline (numpy 2.5.5, throwaway virtual environment) and reuses `DOCS`, `QRELS`, `recall_at`, `mrr`, `score`, `toy_embed`, `CONCEPTS` and the stand-in `rerank` from the previous topics. Any real model plugs in as an `embed(text)` function.
+
+```python
+import numpy as np
+from common import *                      # DOCS, QRELS, toy_embed, score(search, k)
+from emb import concept_embed, rerank     # the concept embedding and stand-in reranker of the hybrid topic
+
+def truncate(vec, dims):                  # Matryoshka style: keep a prefix, renormalise
+    v = np.array(vec[:dims]); return (v / (np.linalg.norm(v) or 1)).tolist()
+
+def make_search(embed_query, embed_doc, k=5):
+    index = {i: np.array(embed_doc(t)) for i, t in DOCS.items()}
+    def search(q):
+        qv = np.array(embed_query(q))
+        s = {i: float(qv @ v) for i, v in index.items()}
+        return [i for i, x in sorted(s.items(), key=lambda p: -p[1]) if x > 0][:k]
+    return search
+
+for d in (64, 32, 16, 8):
+    e = lambda t, d=d: truncate(toy_embed(t), d)
+    print(f"hash {d:2d} dims", score(make_search(e, e)))
+base = make_search(toy_embed, toy_embed)
+print("hash 64 + rerank", score(lambda q: rerank(q, base(q))))
+for k in (1, 2, 3, 5): print("k =", k, score(base, k))
+# hash 64 dims recall@2=0.62 MRR=0.88
+# hash 32 dims recall@2=0.38 MRR=0.52
+# hash 16 dims recall@2=0.38 MRR=0.56
+# hash  8 dims recall@2=0.12 MRR=0.31
+# hash 64 + rerank recall@2=0.75 MRR=1.00
+# k = 1 recall@1=0.38 MRR=0.88
+# k = 2 recall@2=0.62 MRR=0.88
+# k = 3 recall@3=0.75 MRR=0.88
+# k = 5 recall@5=0.88 MRR=0.88
+```
+
+[[fig:memory_embedflow]]
+
+Three readings. Cutting dimensions costs recall, and this toy loses more than a trained Matryoshka model would, which is why the cut has to be measured on your data. A reranker on the same candidates lifts recall@2 from 0.62 to 0.75 and MRR from 0.88 to 1.00, the pattern of the hybrid topic. And the recall@k sweep shows how many candidates must reach the reranker or the model: at k = 5 the harness finds 0.88 of the relevant documents.
+
+**Calling the three families.** Voyage and Cohere calls were not made (no paid calls); the clients were constructed with a dummy key and their method signatures read from the installed packages (`voyageai` 0.6.1, `cohere` 7.4.0). BGE code is copied from the model cards and was not run: `sentence-transformers` did not import in the existing environment and no weights were downloaded.
+
+```python
+import voyageai, cohere
+vo = voyageai.Client()                    # reads VOYAGE_API_KEY from the environment
+docs = vo.embed(texts, model="voyage-4", input_type="document", output_dimension=512).embeddings
+qry  = vo.embed([question], model="voyage-4", input_type="query", output_dimension=512).embeddings
+top  = vo.rerank(question, candidates, model="rerank-3", top_k=5)          # results carry index and relevance_score
+
+co = cohere.ClientV2()                    # reads CO_API_KEY from the environment
+docs = co.embed(texts=texts, model="embed-v5.0-fast", input_type="search_document", embedding_types=["float"])
+top  = co.rerank(model="rerank-v5.0-pro", query=question, documents=candidates, top_n=5)
+
+# BGE, from the model cards (docs only, not run)
+from sentence_transformers import SentenceTransformer, CrossEncoder
+enc = SentenceTransformer("BAAI/bge-m3")                      # 1024 dimensions, no query instruction
+vecs = enc.encode(texts)
+rr = CrossEncoder("BAAI/bge-reranker-v2-m3")
+scores = rr.predict([(question, c) for c in candidates])
+```
+
+> **Pitfall:** Mixing models or dimensions. Queries and documents must come from the same model, the same dimension and the same truncation, with the correct input types. A changed model means re-embedding the whole corpus into a new index and switching after the labelled set agrees.
+
+> **Tip:** Checked against the official documentation on 2026-12-23: the Anthropic embeddings guide, Voyage embedding, reranker and pricing pages, Cohere embed and rerank pages, and the Hugging Face cards for the BGE models. Cohere prices, Voyage multilingual details for the `voyage-4` family and any benchmark scores were not confirmed, so none are stated.
+
+::: deeper
+**Query versus document types.** Many retrieval models are trained with different prefixes for the two sides. Voyage's `input_type` prepends a prompt for you; Cohere's `input_type` selects it; `bge-small-en-v1.5` expects the sentence "Represent this sentence for searching relevant passages:" on queries (documents get none). Leaving it out is a quiet quality loss, not an error.
+
+**Other knobs.** Voyage offers `output_dtype` (`float`, `int8`, `uint8`, `binary`, `ubinary`) and Cohere `embedding_types`, which shrink storage further. Voyage's embedding context is 32,000 tokens and Cohere's newer models 128k, `bge-m3` 8192: longer inputs allow bigger chunks but do not make large chunks a good idea ([RAG fundamentals](#memory)).
+
+**Choosing.** Shortlist by constraints first: data may not leave the network (BGE), languages (`bge-m3` or a multilingual hosted model), latency and volume, and cost. Then measure recall@k and MRR with your labelled questions, and repeat with the reranker on and off. A reranker usually adds more than a larger embedding model, at the price of tens to hundreds of milliseconds.
+
+> **Interview:** "How would you choose an embedding model for a RAG agent?" Shortlist two or three models that meet the privacy, language and cost constraints, embed the same corpus with each, and run a labelled question set to compare recall@k and MRR, then add a reranker and re-measure. I would keep the model name and dimension on every row so the index can be rebuilt, and I would not trust public leaderboard scores over my own data.
+
+> **Interview:** "Does Claude have embeddings?" No. Anthropic's documentation states it does not offer its own embedding model and points to providers such as Voyage AI. The agent can use any embedding model for retrieval and Claude for generation.
+:::
+
+::: check
+?? Why must a query and its documents use the same model and dimension?
+Similarity is only meaningful inside one embedding space; vectors from different models or truncations are not comparable.
+
+?? What does `input_type` change, and what goes wrong without it?
+It tells the model whether text is a query or a document so it applies the matching prompt. Skipping it lowers retrieval quality without any error.
+
+?? Truncating to 256 dimensions saves memory. How do you know it is safe?
+Re-run the labelled set at the shorter dimension and compare recall@k and MRR with the full size; accept the cut only if the loss is small.
+:::
+
+::: resources
+- Docs: [Anthropic embeddings guide](https://platform.claude.com/docs/en/build-with-claude/embeddings) · states that Anthropic offers no embedding model and points to Voyage AI
+- Docs: [Voyage AI embeddings](https://docs.voyageai.com/docs/embeddings) · models, dimensions, input types
+- Docs: [Voyage AI reranker](https://docs.voyageai.com/docs/reranker) · rerank models and the `rerank` call
+- Docs: [Voyage AI pricing](https://docs.voyageai.com/docs/pricing) · price per million tokens
+- Docs: [Cohere Embed](https://docs.cohere.com/docs/cohere-embed) · models, dimensions, input types
+- Docs: [Cohere Rerank](https://docs.cohere.com/docs/rerank) · rerank models and parameters
+- Model: [bge-m3](https://huggingface.co/BAAI/bge-m3) · multilingual open embedding model
+- Model: [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) · small English model and its query instruction
+- Docs: [Matryoshka embeddings in sentence-transformers](https://sbert.net/examples/sentence_transformer/training/matryoshka/README.html) · training and truncating with `truncate_dim`
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -1879,6 +2148,9 @@ pgvector with PostgreSQL full-text search fused by RRF in SQL, or OpenSearch wit
 | GraphRAG | Traverse entities for multi-hop questions; community summaries for global ones |
 | Vector databases | pgvector first (vectors next to rows), Qdrant for filter-heavy search at scale, Milvus for billions, OpenSearch when search already runs there |
 | Filtering | Filter inside the search for permissions; post-filtering returns too few and leaks; pgvector needs iterative scans |
+| Other vector stores | FAISS is a library of indexes (ids only); Chroma and LanceDB embed with metadata filters; Weaviate for hybrid and tenants on a server; Pinecone is managed |
+| Embedding models | Same model, dimension and input type for queries and documents; Claude has no embedding model; Voyage, Cohere or open BGE |
+| Choosing models | Measure recall@k and MRR on your own questions; truncate dimensions and add a reranker only after re-measuring |
 
 ### Practice
 
@@ -1995,4 +2267,4 @@ The tenant filter runs after the search (post-filtering): the inner query picks 
 
 ### What comes next
 
-You can now decide what an agent sees at every step: build and order its context, keep it within budget with clearing, compaction and caching, carry state across steps with checkpoints, remember across sessions with semantic, episodic and procedural memory, and bring in knowledge with RAG, agentic retrieval, hybrid search, rerankers and graphs, on a self-hosted vector database. One technique kept appearing: giving a piece of work its own clean context, as a sub-agent. The next section, **Multi-agent systems**, takes that idea further: when several agents beat one, how they divide work and share context, how they communicate, and how to keep them from multiplying cost and errors.
+You can now decide what an agent sees at every step: build and order its context, keep it within budget with clearing, compaction and caching, carry state across steps with checkpoints, remember across sessions with semantic, episodic and procedural memory, and bring in knowledge with RAG, agentic retrieval, hybrid search, rerankers and graphs, on a self-hosted vector database or one of the alternatives, with embedding and reranker models chosen by measurement. One technique kept appearing: giving a piece of work its own clean context, as a sub-agent. The next section, **Multi-agent systems**, takes that idea further: when several agents beat one, how they divide work and share context, how they communicate, and how to keep them from multiplying cost and errors.
