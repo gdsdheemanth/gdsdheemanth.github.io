@@ -573,3 +573,12 @@ Printed outputs come from scripted replies (examples 2, 3, 4, 5, 6, 8, 9, 10 mir
 
 ### Progress update 2026-12-21 (evening)
 Pushed (15f8ff0): mock-example conversion, PROJECT_MAP.md. In `course/projects.md` (written, built locally, NOT yet pushed because decheck fails until all groups exist): groups "Claude platform projects" (4) and "Memory, retrieval and multi-agent projects" (3). Still to write: "Data, evaluation and cost projects" (3), "Security and production capstone" (2). After that: update the intro table and "nine" wording and cross-links in `course/projects.md` (Wrap-up too), run decheck, linkcheck, build, figure bounding-box check, then push. Then P2/P3 sections from section 4 of this file.
+
+### Progress update 2026-12-21 (night)
+Pushed (8c3fd8b): all 21 projects. Registered in `skeleton.json` (text NOT yet written; build/decheck will show missing topics until written): `models` (3 groups: 4+2+3 topics), `agentbuilders` (3 groups: 4+3+2), `codingagents` (2 groups: 3+3), each with scope notes from the N2/N3/N4 specs above. Write each section one group at a time into `course/<id>.md` (intro with group 1; Wrap-up with the last group), figures in `figs/<id>.js`, same checks as `claudeplatform`. Do not push until a section passes decheck (or push only after all three are written). Then memory additions (A2), P3 sections `multimodal`, `tuning`, A3, A4, final pass.
+
+### Progress update 2026-12-21 (late)
+Written, local only (not pushed): `course/models.md` intro + group 1 "Proprietary model platforms" (4 topics, 7 figures; linkcheck clean; needs dark/light re-render of `models_agentsdk` after four arrows were reversed). Remaining for `models`: group 2 "Open-weight models" (2 topics), group 3 "Gateways, hosted inference and local runtimes" (3 topics), Wrap-up. Then `agentbuilders`, `codingagents`, memory additions A2, P3 sections, final pass.
+TO FIX (verified 2026-12-21 on ai.google.dev): Gemini's recommended interface for new projects is now the Interactions API (GA June 2026); `generateContent` is called legacy but remains fully supported. `realmodels.md` and `claudeplatform`-adjacent text use `generate_content` for Gemini: add a short note there pointing to `#models` (Gemini topic), and keep the code (it still works).
+
+Note 2026-12-23: `models` is complete (9 topics, 13 figures). `agentbuilders` and `codingagents` entries are parked in `skeleton_pending.json` (so the page never shows placeholders); move them back into `skeleton.json` when starting to write them.

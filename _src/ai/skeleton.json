@@ -728,6 +728,69 @@
  },
  {
   "part": [
+   "Claude and the model ecosystem",
+   "stream",
+   ""
+  ],
+  "id": "models",
+  "t": "Other models and providers",
+  "d": "OpenAI, Google and open-weight models for agents, and the gateways, hosted inference and local runtimes that serve them.",
+  "groups": [
+   {
+    "t": "Proprietary model platforms",
+    "topics": [
+     {
+      "t": "OpenAI: Responses API, function calling and structured outputs",
+      "sub": "Responses versus Chat Completions, built-in tools, function calling and strict schemas, reasoning effort, Agents SDK relation, mapping each concept to Claude"
+     },
+     {
+      "t": "OpenAI Realtime and Codex",
+      "sub": "Realtime API for voice agents, Codex CLI and cloud agent, AGENTS.md, what each is for and how it differs from Claude Code"
+     },
+     {
+      "t": "Google Gemini API",
+      "sub": "function calling, structured output, grounding with Google Search, Live API, free tier limits, embeddings, ADK relation"
+     },
+     {
+      "t": "Comparing tool calling across providers",
+      "sub": "schema dialects, parallel calls, tool result formats, streaming of arguments, reasoning round trips, a side by side adapter in Python"
+     }
+    ]
+   },
+   {
+    "t": "Open-weight models",
+    "topics": [
+     {
+      "t": "The open-weight families for agents",
+      "sub": "Llama, Qwen, Mistral, DeepSeek, Gemma, gpt-oss: sizes, licences, tool calling quality, reasoning variants, how to read model cards"
+     },
+     {
+      "t": "Choosing a model for an agent step",
+      "sub": "capability, cost, latency, context, tool-calling reliability, evaluation on your own tasks, routing and fallback"
+     }
+    ]
+   },
+   {
+    "t": "Gateways, hosted inference and local runtimes",
+    "topics": [
+     {
+      "t": "Gateways: LiteLLM and OpenRouter",
+      "sub": "one API for many models, routing, fallbacks, budgets, keys, logging, what you lose by going through a gateway"
+     },
+     {
+      "t": "Hosted open-model inference",
+      "sub": "Together, Fireworks, Groq, NVIDIA NIM and Hugging Face inference: what each offers, OpenAI-compatible endpoints, pricing models, data handling"
+     },
+     {
+      "t": "Local runtimes beyond Ollama and vLLM",
+      "sub": "llama.cpp, LM Studio, SGLang and TGI: quantisation formats, structured decoding, tool-call parsers, when each fits, links to the platforms section"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
    "Build real agents",
    "stream",
    "Real models end to end, project blueprints across domains, and the AI engineer and forward deployed engineer roles."

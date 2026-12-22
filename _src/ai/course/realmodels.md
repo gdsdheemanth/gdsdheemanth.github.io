@@ -72,6 +72,8 @@ Both SDKs read their key from the environment (`ANTHROPIC_API_KEY`, `GOOGLE_API_
 
 The practical consequence: one `openai` client class with a different `base_url` reaches Gemini (`https://generativelanguage.googleapis.com/v1beta/openai/`), Ollama (`http://localhost:11434/v1`) and vLLM (`http://localhost:8000/v1`). Claude needs the `anthropic` client because its tools and content blocks are different. The router in "Swapping models and running locally" wraps exactly this split.
 
+> **Note:** Gemini has two native interfaces: `generateContent` (`generate_content` in the Python SDK, used in many older examples) and the Interactions API. Google now recommends the Interactions API for new projects (generally available since June 2026), while `generateContent` is legacy but fully supported; the topic "Google Gemini API" in [Other models and providers](#models) shows the Interactions API with its tool-calling steps.
+
 Here is the smallest real call in the Messages shape; the OpenAI shape appears in the router later:
 
 ```python
