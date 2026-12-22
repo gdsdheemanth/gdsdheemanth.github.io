@@ -1758,6 +1758,11 @@ A 400 error, by design.
 - Docs: [Claude Models on Google Cloud, Google managed](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed) · Vertex
 - Docs: [Claude Models on Google Cloud, Anthropic managed](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed) · Anthropic-operated
 - Docs: [Claude in Microsoft Foundry](https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry) · Azure resource and auth
+- Docs: [Claude by Anthropic - Models in Amazon Bedrock](https://aws.amazon.com/bedrock/anthropic/) · AWS page for Claude
+- Docs: [Anthropic Claude Messages API - Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages.html) · AWS request reference
+- Docs: [Anthropic's Claude on Google Cloud models](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude) · Google Cloud model page
+- Docs: [Request predictions with Claude models](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/use-claude) · Google Cloud usage
+- Docs: [Deploy and use Claude models in Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-claude) · Microsoft page
 - Docs: [Models overview](https://platform.claude.com/docs/en/models/overview) · ids per platform
 :::
 

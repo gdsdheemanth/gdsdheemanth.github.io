@@ -582,3 +582,7 @@ Written, local only (not pushed): `course/models.md` intro + group 1 "Proprietar
 TO FIX (verified 2026-12-21 on ai.google.dev): Gemini's recommended interface for new projects is now the Interactions API (GA June 2026); `generateContent` is called legacy but remains fully supported. `realmodels.md` and `claudeplatform`-adjacent text use `generate_content` for Gemini: add a short note there pointing to `#models` (Gemini topic), and keep the code (it still works).
 
 Note 2026-12-23: `models` is complete (9 topics, 13 figures). `agentbuilders` and `codingagents` entries are parked in `skeleton_pending.json` (so the page never shows placeholders); move them back into `skeleton.json` when starting to write them.
+
+Progress 2026-12-23: pushed 6c28480 (models). `agentbuilders` back in `skeleton.json`; written locally: intro + group 1 (4 topics, 6 figures). Next: groups 2 (cloud and vendor platforms, 3 topics) and 3 (low-code and workflow builders, 2 topics) + Wrap-up, then decheck/linkcheck/figures, push. `codingagents` still parked in `skeleton_pending.json`.
+
+Progress 2026-12-23 (later): `agentbuilders` complete (9 topics, 12 figures, links to official AWS, Microsoft and Google docs), "Microsoft Foundry" naming applied course-wide, decheck no longer forbids AWS/Azure links. Local only until pushed. Next: `codingagents` (in `skeleton_pending.json`), memory additions A2 (vector stores and rerankers), then P3: `multimodal`, `tuning`, A3 protocols, A4 guardrail services, final pass.

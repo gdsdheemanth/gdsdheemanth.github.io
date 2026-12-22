@@ -26,3 +26,7 @@ Do not re-teach what other sections cover: link to them (`#tools`, `#mcp`, `#pat
 - `roles`: 6 topics, 5,500 to 7,000 words. Role definitions grounded in how job posts and teams describe them (stay general, do not claim specifics of a named company's internal process), skills matrix by level, a 12-week learning path that maps to course sections by `#id`, discovery and scoping templates (a one-page agent project brief, success metrics, risk register), customer rollout checklist, portfolio guidance, and three worked case studies (invented but realistic, labelled as examples) with diagrams.
 
 Plain English, no em dashes, no hype. Report back in under 100 words: topics, words, figures, what code was run or construct-checked, anything unverified.
+
+## Format reminders learned the hard way
+- A `[[fig:key]]` tag must be on a line of its own with blank lines around it. Written at the end of a sentence it shows as raw text.
+- AWS and Microsoft documentation links are allowed in this course (Bedrock, AgentCore and Foundry are topics). Microsoft's product is now called "Microsoft Foundry" (formerly Azure AI Foundry).

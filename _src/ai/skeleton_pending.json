@@ -5,69 +5,6 @@
    "prep",
    ""
   ],
-  "id": "agentbuilders",
-  "t": "More frameworks, cloud agent platforms and low-code builders",
-  "d": "The remaining agent frameworks, the managed agent products of AWS, Microsoft and Google, and low-code tools.",
-  "groups": [
-   {
-    "t": "More code-first frameworks",
-    "topics": [
-     {
-      "t": "Vercel AI SDK and Mastra for TypeScript agents",
-      "sub": "tool loops in TypeScript, streaming to UIs, workflows, memory, evals, choosing TypeScript over Python"
-     },
-     {
-      "t": "smolagents, Haystack and Agno",
-      "sub": "code agents, pipelines and components, lightweight multi-agent teams, how each compares with the frameworks already covered"
-     },
-     {
-      "t": "Typed-output libraries: Instructor, Outlines and Guidance",
-      "sub": "validated structured output, constrained decoding, grammar-based generation, use with local models, comparison with provider structured outputs"
-     },
-     {
-      "t": "Memory frameworks: Letta, Mem0 and Zep",
-      "sub": "memory blocks and archival memory, extraction and retrieval, temporal knowledge graphs, when to adopt one, links to the memory section"
-     }
-    ]
-   },
-   {
-    "t": "Cloud and vendor agent platforms",
-    "topics": [
-     {
-      "t": "AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents",
-      "sub": "Strands model-driven loop, AgentCore runtime, memory, identity, gateway and observability, how Bedrock Agents differs"
-     },
-     {
-      "t": "Microsoft: Copilot Studio and Azure AI Foundry",
-      "sub": "low-code agents, Foundry agent service, links to Microsoft Agent Framework, Claude on Foundry"
-     },
-     {
-      "t": "Google: Genkit and the agent platform in practice",
-      "sub": "Genkit flows and tools, relation to ADK, deploying to the managed runtime, when each fits"
-     }
-    ]
-   },
-   {
-    "t": "Low-code and workflow builders",
-    "topics": [
-     {
-      "t": "n8n, Dify, Flowise, Langflow and Zapier",
-      "sub": "visual agent builders, self-hosting, connectors, limits, security of shared credentials, when low-code beats code"
-     },
-     {
-      "t": "Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow",
-      "sub": "scheduling agent runs, retries, assets, human approval, choosing among four orchestrators"
-     }
-    ]
-   }
-  ]
- },
- {
-  "part": [
-   "Frameworks and platforms",
-   "prep",
-   ""
-  ],
   "id": "codingagents",
   "t": "Coding, browser and computer-use agents",
   "d": "How coding agents, browser agents and sandboxes work, and the products you will meet.",
