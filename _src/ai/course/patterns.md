@@ -21,7 +21,7 @@ If you build pipelines, you already know most of the ideas under other names. Pr
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** Every from-scratch example runs with plain `python3` and a scripted **mock model**, as in the earlier sections, so you see the real control flow without an API key. Framework examples were run offline with plain functions in place of model calls, against `langgraph` 1.2.24, `langchain` 1.5.2 and `google-adk` 2.15.0. Swapping a function for a real model call or an ADK `LlmAgent` node does not change the graph.
+> **Tip:** The model-calling examples use the real `anthropic` SDK (or `ChatAnthropic` for LangChain) and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. The LangGraph and ADK examples with plain functions in place of model calls were run offline against `langgraph` 1.2.24, `langchain` 1.5.2 and `google-adk` 2.15.0. Swapping a function for a real model call or an ADK `LlmAgent` node does not change the graph.
 
 ## Workflow patterns
 
@@ -43,29 +43,22 @@ Prompt chaining is an assembly line. Instead of asking one worker to build a who
 
 ```python
 import json
+import anthropic
 
 SAMPLE = """order_id,customer_id,order_ts,amount_eur
 A-1001,C-17,2026-11-23T08:14:00Z,42.50
 A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
 
-def mock_llm(prompt):
-    """Scripted stand-in for a model call, keyed on the step's instruction."""
-    if prompt.startswith("Infer"):
-        return json.dumps({"columns": [
-            {"name": "order_id", "type": "TEXT"},
-            {"name": "customer_id", "type": "TEXT"},
-            {"name": "order_ts", "type": "TIMESTAMPTZ"},
-            {"name": "amount_eur", "type": "NUMERIC"}]})
-    if prompt.startswith("Write DDL"):
-        return ("CREATE TABLE raw.orders (order_id TEXT, customer_id TEXT, "
-                "order_ts TIMESTAMPTZ, amount_eur NUMERIC) PARTITION BY RANGE (order_ts);")
-    if prompt.startswith("Describe"):
-        return "One row per customer order from the shop backend, partitioned by order date."
-    return ""
+def claude_llm(client, model="claude-sonnet-5-6"):
+    """One Messages API call as llm(prompt) -> text. The chain and its gates stay plain code."""
+    def llm(prompt):
+        resp = client.messages.create(model=model, max_tokens=1000,
+                                      messages=[{"role": "user", "content": prompt}])
+        return resp.content[0].text.strip()
+    return llm
 
 PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
 
-# ---- gates: plain code that checks one step's output before the next step runs ----
 def gate_schema(text, header):
     schema = json.loads(text)                                   # raises if not JSON
     names = [c["name"] for c in schema["columns"]]
@@ -90,7 +83,6 @@ def gate_description(text):
     return text
 
 def run_step(llm, prompt, gate, retries=1):
-    """One link of the chain: call, check, and retry once with the error if the gate fails."""
     for attempt in range(retries + 1):
         output = llm(prompt)
         try:
@@ -102,15 +94,17 @@ def run_step(llm, prompt, gate, retries=1):
 
 def onboard_source(sample, llm):
     header = sample.splitlines()[0].split(",")
-    schema = run_step(llm, f"Infer a PostgreSQL schema as JSON for this CSV:\n{sample}",
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
                       lambda out: gate_schema(out, header))
-    ddl = run_step(llm, f"Write DDL for raw.orders from this schema:\n{json.dumps(schema)}",
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
                    lambda out: gate_ddl(out, schema))
-    description = run_step(llm, f"Describe the table in one sentence for the catalog:\n{ddl}",
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
                            gate_description)
     return {"schema": schema, "ddl": ddl, "description": description}
 
-result = onboard_source(SAMPLE, mock_llm)
+result = onboard_source(SAMPLE, claude_llm(anthropic.Anthropic()))
 print([c["type"] for c in result["schema"]["columns"]])
 # ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
 print(result["ddl"][:39])
@@ -118,7 +112,7 @@ print(result["ddl"][:39])
 print(result["description"])
 # One row per customer order from the shop backend, partitioned by order date.
 
-def bad_llm(prompt):
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
     return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
 try:
     onboard_source(SAMPLE, bad_llm)
@@ -126,6 +120,8 @@ except RuntimeError as exc:
     print(exc)
 # step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
 ```
+
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that answered each step with a fixed reply (three `claude-sonnet-5-6` requests for the three steps, so no key or network was used); `bad_llm` is a plain function on purpose, a deliberately bad model that shows the gate stopping the chain. A live Sonnet writes its own schema, DDL and sentence, and may add a code fence that the gate then rejects; the prompts say "JSON only" for that reason. The gates and the retry are what the example teaches. For a free run, pass `lambda prompt: model.invoke(prompt).content` as `llm`, with `model` from `make_model("gemini")` or `make_model("ollama")` in [Building agents with real models](#realmodels).
 
 Read the structure, not the strings:
 
@@ -428,57 +424,78 @@ If you have twelve tables to check, you do not check them one by one while eleve
 **A data engineering example.** The nightly run profiles three tables and asks a model to summarise each profile (sectioning). Separately, a data governance job asks whether a column contains personal data (PII) and votes over several samples.
 
 ```python
-import asyncio, time
+import asyncio, json, time
 from collections import Counter
+import anthropic
 
 # ---- Sectioning: one independent call per table, run concurrently ----
 PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
             "stg.orders": "rows=1200, duplicate order_id=4",
             "mart.daily_revenue": "rows=31, negative revenue days=1"}
 
-async def mock_llm(prompt):
-    await asyncio.sleep(0.2)                       # pretend network and generation time
-    if "duplicate" in prompt:
-        return "WARN: 4 duplicate order_id values in staging"
-    if "negative" in prompt:
-        return "WARN: one day has negative revenue"
-    return "OK"
+def claude_llm(client, model="claude-haiku-5-5"):
+    """One async Messages API call as await llm(prompt) -> text."""
+    async def llm(prompt):
+        resp = await client.messages.create(model=model, max_tokens=200,
+                                            messages=[{"role": "user", "content": prompt}])
+        return resp.content[0].text.strip()
+    return llm
 
 async def summarise_all(profiles, llm, max_concurrency=2):
     gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
     async def one(table, profile):
         async with gate:
-            return table, await llm(f"Summarise data quality for {table}: {profile}")
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
     pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
     return dict(pairs)                             # aggregation step: plain code
 
-start = time.perf_counter()
-report = asyncio.run(summarise_all(PROFILES, mock_llm))
-print(report)
-# {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
-print(f"{time.perf_counter() - start:.1f} s")       # 0.4 s (3 calls, 2 at a time; 0.6 s one by one)
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+VERDICT = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"label": {"type": "string", "enum": ["PII", "NOT_PII", "UNSURE"]}},
+    "required": ["label"]}}}
 
-# ---- Voting: the same question several times, then a majority with a quorum ----
-SAMPLED = {"contact_value": ["PII", "PII", "NOT_PII", "PII", "PII"],    # what 5 samples said
-           "sku_code":      ["NOT_PII", "PII", "NOT_PII", "PII", "UNSURE"]}
-
-def vote(column, n=5, quorum=0.6):
-    answers = SAMPLED[column][:n]                  # real code: n calls at temperature > 0
+async def vote(column, client, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        resp = await client.messages.create(
+            model="claude-haiku-5-5", max_tokens=50, output_config=VERDICT,
+            messages=[{"role": "user", "content": f"{wording} Column: {column}. "
+                                                  f"Sample values: {SAMPLES[column]}"}])
+        return json.loads(resp.content[0].text)["label"]
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
     label, count = Counter(answers).most_common(1)[0]
-    share = count / n
+    share = count / len(answers)
     if share < quorum:
         return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
     return {"column": column, "label": label, "agreement": share}
 
-print(vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
-print(vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+async def main():
+    client = anthropic.AsyncAnthropic()
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm(client)))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # 0.4 s (3 calls, 2 at a time; 0.6 s one by one)
+    print(await vote("contact_value", client))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code", client))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
 ```
+
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (thirteen `claude-haiku-5-5` requests: three summaries and five votes for each of two columns). The transport waits 0.2 s per reply, so the 0.4 s is the real effect of the semaphore on three calls. The votes were scripted to the same five answers as before for each column (four of five say `PII`, a split for the SKU column), so the agreement numbers show the quorum rule, not how Haiku judges these columns. Current Claude models take no `temperature`, so the five voters differ in the wording of the question, which also makes their errors less alike. For a free run, give `claude_llm` and `vote` a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 The details that matter:
 
 - **Bounded concurrency.** The semaphore keeps at most two calls in flight. Without it, a fan-out over 300 tables sends 300 requests at once and turns into a wall of rate-limit errors. Set the limit from your quota or your model server's capacity, exactly as you would cap parallel queries against a shared Trino cluster.
 - **Order-preserving aggregation.** `asyncio.gather` returns results in the order of its inputs, whatever order they finish in, so the report is deterministic.
-- **A quorum, not just a majority.** For `contact_value`, four of five samples agree, so the label is accepted. For `sku_code` the most common answer has only 40% agreement, which signals that the model is unsure; the column goes to a person instead of getting a coin-flip label.
+- **A quorum, not just a majority.** For `contact_value`, four of five voters agree, so the label is accepted. For `sku_code` the most common answer has only 40% agreement, which signals that the model is unsure; the column goes to a person instead of getting a coin-flip label.
 
 **How to combine votes.**
 
@@ -490,7 +507,7 @@ The details that matter:
 | Average score | Mean of numeric scores | Graded quality with a pass mark |
 | Judge over candidates | A final call picks or merges the best answer | Open-ended text where votes cannot be counted |
 
-> **Pitfall:** Voting with identical samples. If you call the same model with the same prompt at a temperature near zero, the "voters" will usually agree for the same wrong reason. Votes only help when the errors are independent: vary the sampling, the prompt wording, or the model. Some current models do not accept a temperature setting, so vary prompts or models instead.
+> **Pitfall:** Voting with identical samples. If you call the same model with the same prompt, the "voters" will usually agree for the same wrong reason. Votes only help when the errors are independent: vary the prompt wording, the model, or the sampling where the model allows it. Current Claude models do not accept a temperature setting, so vary the prompt or the model, as `vote` does.
 
 > **Tip:** Sectioning by review aspect is a cheap, strong pattern for code and SQL review: one call per concern (security, cost, correctness, style), each with a short focused prompt, combined with an any-flag rule.
 
@@ -757,47 +774,55 @@ A junior analyst writes a report, a senior reviews it with a checklist and sends
 
 ```python
 import json
+import anthropic
 
 TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
          "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
 
-DRAFTS = [  # what the generator writes on each round, given the feedback so far
-    "Customer orders table.",
-    "One row per order, partitioned by order_date. Owned by sales-data@.",
-    "One row per order, partitioned by order_date. Owned by sales-data@. "
-    "Contains PII (email): query through the masked view.",
-]
+VERDICT = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"pass": {"type": "boolean"}, "feedback": {"type": "string"}},
+    "required": ["pass", "feedback"]}}}
 
-def generator(task, feedback):
-    return DRAFTS[min(len(feedback), len(DRAFTS) - 1)]
+def generator(client, task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    resp = client.messages.create(
+        model="claude-sonnet-5-6", max_tokens=500,
+        messages=[{"role": "user", "content":
+                   f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                   f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}"}])
+    return resp.content[0].text.strip()
 
-def evaluator(task, draft):
-    """A second model call with a rubric; scripted here. Returns JSON, like a structured output."""
-    missing = [k for k, needle in [("grain", "one row per"), ("partitioning", "partitioned by"),
-                                   ("owner", "owned by"), ("pii", "pii")]
-               if needle not in draft.lower()]
-    return json.dumps({"pass": not missing,
-                       "feedback": f"Missing: {', '.join(missing)}." if missing else "Good."})
+def evaluator(client, task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns JSON."""
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=300, output_config=VERDICT,
+        messages=[{"role": "user", "content":
+                   "Check a table description against this rubric. Each item is pass or fail: states the "
+                   "grain; states the partitioning; states the owner; mentions personal data and how to "
+                   "handle it. Set pass to true only if every item passes. Otherwise set feedback to "
+                   f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}"}])
+    return resp.content[0].text
 
 def cheap_checks(draft):
     return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
 
-def evaluate_optimize(task, max_rounds=4):
+def evaluate_optimize(client, task, max_rounds=4):
     feedback, history = [], []
     for round_no in range(1, max_rounds + 1):
-        draft = generator(task, feedback)
+        draft = generator(client, task, feedback)
         problems = cheap_checks(draft)                 # code checks first: free and exact
         if problems:
             verdict = {"pass": False, "feedback": "; ".join(problems)}
         else:
-            verdict = json.loads(evaluator(task, draft))
+            verdict = json.loads(evaluator(client, task, draft))
         history.append((round_no, verdict["pass"], verdict["feedback"]))
         if verdict["pass"]:
             return draft, history
         feedback.append(verdict["feedback"])           # the critique drives the next draft
     return None, history                               # never passed: escalate, do not ship
 
-draft, history = evaluate_optimize(json.dumps(TABLE))
+draft, history = evaluate_optimize(anthropic.Anthropic(), json.dumps(TABLE))
 for h in history:
     print(h)
 # (1, False, 'Missing: grain, partitioning, owner, pii.')
@@ -806,6 +831,8 @@ for h in history:
 print(draft)
 # One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
 ```
+
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (six requests: three `claude-sonnet-5-6` drafts and three `claude-haiku-5-5` verdicts). The scripted generator improves by one fact per round and the scripted evaluator applies the same four-item keyword rubric as before, so the loop, the cheap check and the escalation path run exactly as written. A live Sonnet will usually include all four facts in its first draft, so a live run often ends after round 1; to see the loop work, remove one fact from `TABLE`. The evaluator uses Haiku 5.5 on purpose: a different model with a fresh context grades more strictly than the model that wrote the text. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels) for either role.
 
 The design choices:
 
@@ -1051,12 +1078,11 @@ Three lines of the text loop carry the lessons that still apply:
 
 > **Tip:** Ask the model, in the system prompt, to state briefly what it expects a tool call to show before making it. It costs a few tokens, and the trace becomes much easier to debug when the observation contradicts the expectation.
 
-**The same agent in a framework.** LangChain 1.x builds a ReAct agent on LangGraph with `create_agent`. A scripted chat model makes it run offline (checked with `langchain` 1.5.2 and `langchain-core` 1.8.4; for a real run, pass a model such as `"anthropic:<model-id>"` or a chat model object instead):
+**The same agent in a framework.** LangChain 1.x builds a ReAct agent on LangGraph with `create_agent`. The model is `ChatAnthropic` from `langchain-anthropic` (checked with `langchain` 1.5.2 and `langchain-anthropic` 1.9.1). For a free run, replace the `model` line with `make_model("gemini")` or `make_model("ollama")` from [Building agents with real models](#realmodels):
 
 ```python
 from langchain.agents import create_agent
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
+from langchain_anthropic import ChatAnthropic
 from langchain_core.tools import tool
 
 @tool
@@ -1069,26 +1095,15 @@ def get_file_size(uri: str) -> dict:
     """Size in bytes of a file in object storage (MinIO or S3)."""
     return {"uri": uri, "bytes": 0}
 
-class ScriptedModel(GenericFakeChatModel):
-    """Offline stand-in: replays scripted AIMessages, accepts tools like a real chat model."""
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-script = iter([
-    AIMessage(content="", tool_calls=[{"name": "get_table_stats", "id": "c1",
-                                        "args": {"table": "analytics.orders"}}]),
-    AIMessage(content="", tool_calls=[{"name": "get_file_size", "id": "c2",
-                                        "args": {"uri": "s3://raw/orders/2026-11-23.csv"}}]),
-    AIMessage(content="The source file was empty (0 bytes); ask for a re-delivery."),
-])
-agent = create_agent(ScriptedModel(messages=script), tools=[get_table_stats, get_file_size],
+model = ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000)   # reads ANTHROPIC_API_KEY
+agent = create_agent(model, tools=[get_table_stats, get_file_size],
                      system_prompt="You investigate failed loads. Use tools; cite evidence.")
 result = agent.invoke({"messages": [{"role": "user", "content": "Why did analytics.orders load 0 rows?"}]})
 for m in result["messages"]:
-    print(type(m).__name__, m.content or [c["name"] for c in m.tool_calls])
+    print(type(m).__name__, [c["name"] for c in getattr(m, "tool_calls", [])] or m.content)
 ```
 
-It prints the same investigation as messages:
+It needs `ANTHROPIC_API_KEY`. The output below is real output of this code with `ChatAnthropic`'s `http_client` pointed at a scripted local HTTP transport that replied with two tool calls and then the answer (three `claude-sonnet-5-6` requests, the second and third carrying the tool results). The tools ran for real; the model's choices were scripted. It prints the same investigation as messages:
 
 ```text
 HumanMessage Why did analytics.orders load 0 rows?
@@ -1156,6 +1171,7 @@ Before a big data migration, you write a runbook: the steps, in order, with chec
 
 ```python
 import json
+import anthropic
 
 # ---- Tools: the executor runs these directly ----
 FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
@@ -1181,27 +1197,34 @@ def swap_partition(day):
     return {"day": day, "prod_rows": PROD[day]}
 
 TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
 
-# ---- Planner and replanner: scripted model calls that return JSON plans ----
-def mock_planner(prompt):
-    if prompt.startswith("REPLAN"):
-        return json.dumps([                        # revised remaining steps only
-            {"tool": "check_file", "args": {"uri": "s3://landing/late/orders/2026-11-22.csv"}},
-            {"tool": "load_staging", "args": {"uri": "s3://landing/late/orders/2026-11-22.csv",
-                                              "day": "2026-11-22"}},
-            {"tool": "validate", "args": {"day": "2026-11-22", "min_rows": 1000}},
-            {"tool": "swap_partition", "args": {"day": "2026-11-22"}}])
-    steps = []
-    for day in ("2026-11-21", "2026-11-22"):
-        uri = f"s3://landing/orders/{day}.csv"
-        steps += [{"tool": "check_file", "args": {"uri": uri}},
-                  {"tool": "load_staging", "args": {"uri": uri, "day": day}},
-                  {"tool": "validate", "args": {"day": day, "min_rows": 1000}},
-                  {"tool": "swap_partition", "args": {"day": day}}]
-    return json.dumps(steps)
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+def nullable(t):
+    return {"anyOf": [{"type": t}, {"type": "null"}]}       # an argument a step does not use is null
+
+PLAN_FORMAT = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"steps": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "properties": {"tool": {"type": "string", "enum": sorted(TOOLS)},
+                       "uri": nullable("string"), "day": nullable("string"), "min_rows": nullable("integer")},
+        "required": ["tool", "uri", "day", "min_rows"]}}},
+    "required": ["steps"]}}}
+
+def claude_planner(client, model="claude-opus-5-6"):
+    def planner(prompt):
+        resp = client.messages.create(model=model, max_tokens=2000, output_config=PLAN_FORMAT,
+                                      messages=[{"role": "user", "content": prompt}])
+        steps = json.loads(resp.content[0].text)["steps"]
+        return json.dumps([{"tool": s["tool"], "args": {k: v for k, v in s.items()
+                                                        if k != "tool" and v is not None}} for s in steps])
+    return planner
 
 def plan_and_execute(goal, planner, tools, max_replans=2):
-    plan = json.loads(planner(f"PLAN as JSON steps using {sorted(tools)}: {goal}"))
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
     done, replans = [], 0
     while plan:
         step = plan.pop(0)
@@ -1215,15 +1238,19 @@ def plan_and_execute(goal, planner, tools, max_replans=2):
                 return {"status": "failed", "error": str(exc), "done": done}
             replans += 1
             plan = json.loads(planner(
-                f"REPLAN goal={goal}\ndone={json.dumps(done)}\n"
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
                 f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
     return {"status": "ok", "replans": replans, "steps": len(done)}
 
-print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22", mock_planner, TOOLS))
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(anthropic.Anthropic()), TOOLS))
 # {'status': 'ok', 'replans': 1, 'steps': 8}
 print(PROD)
 # {'2026-11-21': 1180, '2026-11-22': 1203}
 ```
+
+Needs `ANTHROPIC_API_KEY`. The two printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport: the first `claude-opus-5-6` request got the eight-step plan, the second (after the missing-file error on the 22nd) got the four steps from the late-file path. The tools ran for real, and the two requests are the only model calls. A live Opus writes its own plan and may find the late path only because the replan prompt carries the runbook line, which is why `RUNBOOK` is passed in. The step arguments are flat nullable fields because a free-form `args` object cannot be listed key by key in a strict schema; the planner function turns them back into the `args` dictionaries that the executor uses. For a free run, give `claude_planner` a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 How it behaves:
 
@@ -1355,6 +1382,7 @@ The evidence says grounded reflection works much better. "Large Language Models 
 
 ```python
 import sqlite3
+import anthropic
 
 db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
 db.executescript("""
@@ -1364,18 +1392,13 @@ INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','p
 """)
 CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
 
-def mock_llm(prompt):
-    """Scripted SQL writer and reflector. It improves only when the prompt carries lessons."""
-    if prompt.startswith("REFLECT"):
-        if "no such column" in prompt:
-            return "Lesson: the amount column is amount_eur; read the schema before writing SQL."
-        return "Lesson: revenue excludes cancelled orders; filter on status = 'paid'."
-    if "status = 'paid'" in prompt:
-        return ("SELECT order_date, SUM(amount_eur) FROM orders "
-                "WHERE status = 'paid' GROUP BY order_date")
-    if "amount_eur" in prompt.split("LESSONS:")[1]:
-        return "SELECT order_date, SUM(amount_eur) FROM orders GROUP BY order_date"
-    return "SELECT order_date, SUM(amount) FROM orders GROUP BY order_date"
+def claude_llm(client, model="claude-sonnet-5-6"):
+    """One Messages API call as llm(prompt) -> text. It writes the SQL and it writes the lessons."""
+    def llm(prompt):
+        resp = client.messages.create(model=model, max_tokens=1000,
+                                      messages=[{"role": "user", "content": prompt}])
+        return resp.content[0].text.strip()
+    return llm
 
 def verify(sql):
     """Ground truth comes from tools, not from the model's opinion of its own work."""
@@ -1391,21 +1414,25 @@ def verify(sql):
 def solve_with_reflection(task, llm, max_attempts=3):
     lessons = []                                     # Reflexion-style memory across attempts
     for attempt in range(1, max_attempts + 1):
-        sql = llm(f"Write SQLite for: {task}\nLESSONS: {' '.join(lessons) or 'none'}")
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
         ok, feedback = verify(sql)
         print(f"attempt {attempt}: {feedback}")
         if ok:
             return sql, lessons
-        lessons.append(llm(f"REFLECT on why this failed.\nSQL: {sql}\nRESULT: {feedback}"))
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
     return None, lessons
 
-sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", mock_llm)
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm(anthropic.Anthropic()))
 # attempt 1: SQL error: no such column: amount
 # attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
 # attempt 3: matches control totals
 print(lessons[-1])
 # Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
 ```
+
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (five `claude-sonnet-5-6` requests: three SQL attempts and two reflections), with the real SQLite engine and control total doing the verification. The scripted writer only improves when the prompt carries the right lesson, so the failures are reproducible. A live Sonnet may get the column name right on attempt 1 or the status filter on attempt 2; the loop then stops earlier and prints fewer lines, which is the point of grounded checks. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels) as `llm`.
 
 What the loop shows:
 
@@ -1552,6 +1579,7 @@ Here is that in plain Python, extending the loop from the foundations section wi
 
 ```python
 import json, pathlib, tempfile
+import anthropic
 
 # ---- Tools and the approval policy (lives in code, not in the prompt) ----
 def count_rows(table, day):
@@ -1563,20 +1591,22 @@ def delete_partition(table, day):
 TOOLS = {"count_rows": count_rows, "delete_partition": delete_partition}
 POLICY = {"count_rows": "auto", "delete_partition": "approve"}  # unknown tools: denied
 
-def mock_model(messages):
-    """Scripted Messages-API-shaped replies, chosen by what the history contains."""
-    last = messages[-1]["content"]
-    if isinstance(last, str):
-        call = {"type": "tool_use", "id": "t1", "name": "count_rows",
-                "input": {"table": "stg.orders", "day": "2026-11-23"}}
-    elif last[0]["tool_use_id"] == "t1":
-        call = {"type": "tool_use", "id": "t2", "name": "delete_partition",
-                "input": {"table": "stg.orders", "day": "2026-11-23"}}
-    else:
-        verdict = "rejected" if last[0].get("is_error") else "done"
-        return {"stop_reason": "end_turn",
-                "content": [{"type": "text", "text": f"Cleanup {verdict}: {last[0]['content']}"}]}
-    return {"stop_reason": "tool_use", "content": [call]}
+TOOL_SPECS = [
+    {"name": "count_rows", "description": "Row count of one daily partition of a table.",
+     "input_schema": {"type": "object", "properties": {"table": {"type": "string"}, "day": {"type": "string"}},
+                      "required": ["table", "day"]}},
+    {"name": "delete_partition", "description": "Delete one daily partition of a table. Irreversible.",
+     "input_schema": {"type": "object", "properties": {"table": {"type": "string"}, "day": {"type": "string"}},
+                      "required": ["table", "day"]}},
+]
+
+def claude_model(client, model="claude-sonnet-5-6"):
+    """One Messages API call, returned as plain dictionaries so a checkpoint can be saved as JSON."""
+    def call(messages):
+        resp = client.messages.create(model=model, max_tokens=2000, tools=TOOL_SPECS, messages=messages)
+        return {"stop_reason": resp.stop_reason,
+                "content": [b.model_dump(exclude_none=True) for b in resp.content]}
+    return call
 
 CHECKPOINTS = pathlib.Path(tempfile.mkdtemp())
 REVIEW_QUEUE = []                                    # in production: a table or a ticket queue
@@ -1587,7 +1617,8 @@ def run(run_id, messages, model, decision=None, max_steps=8):
             reply = model(messages)
             messages.append({"role": "assistant", "content": reply["content"]})
             if reply["stop_reason"] == "end_turn":
-                return {"status": "done", "answer": reply["content"][0]["text"]}
+                answer = "".join(b.get("text", "") for b in reply["content"])   # skip thinking blocks
+                return {"status": "done", "answer": answer}
         calls = [b for b in messages[-1]["content"] if b["type"] == "tool_use"]
         results = []
         for call in calls:
@@ -1614,17 +1645,20 @@ def resume(run_id, decision, model):
     return run(run_id, messages, model, decision=decision)
 
 goal = [{"role": "user", "content": "stg.orders has duplicates for 2026-11-23; clean it up."}]
-print(run("run-42", goal, mock_model))     # {'status': 'waiting_for_approval'}
+model = claude_model(anthropic.Anthropic())
+print(run("run-42", goal, model))     # {'status': 'waiting_for_approval'}
 print(REVIEW_QUEUE[0])
 # {'run_id': 'run-42', 'tool': 'delete_partition', 'input': {'table': 'stg.orders', 'day': '2026-11-23'}}
 
 # a reviewer looks at the queue (maybe hours later) and decides
 print(resume("run-42", {"approved": False, "reason": "reload from raw instead of deleting"},
-             mock_model))
+             model))
 # {'status': 'done', 'answer': 'Cleanup rejected: Not executed: reload from raw instead of deleting'}
-print(resume("run-42", {"approved": True}, mock_model))
+print(resume("run-42", {"approved": True}, model))
 # {'status': 'done', 'answer': 'Cleanup done: {"deleted": "stg.orders$20261123"}'}
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (four `claude-sonnet-5-6` requests: count, delete request, and one final reply after each of the two resumes), with the real policy, checkpoint file and review queue. The scripted model asks for `count_rows` and then `delete_partition`, and words its last reply from the tool result; a live Sonnet writes its own text, so the `answer` strings will differ. `claude_model` returns plain dictionaries (`model_dump(exclude_none=True)`) so the checkpoint can be saved as JSON and sent back unchanged on resume, thinking blocks included. For a free run, use the OpenAI-compatible loop from [Building agents with real models](#realmodels) with the same `run` and `POLICY`.
 
 The example resumes the same checkpoint twice only to show both outcomes; a real run is resumed once. The details:
 
@@ -1840,7 +1874,7 @@ The point is that a replan trigger can be any check on a result, not only an exc
 (a) Sectioning (one call per DAG, bounded concurrency) with a final reduce step; control: a semaphore sized to the rate limit and per-call timeouts. (b) Routing at the front (metric lookups to fixed SQL tools, open questions to an agent), then a ReAct agent with read-only tools and reflection grounded in query execution; control: a read-only role, a scan limit (`query_max_scan_physical_bytes` in Trino) and a step limit. (c) Orchestrator-workers or evaluator-optimizer to propose checks, then a review queue; control: proposals land as pull requests that a person merges, never applied directly. (d) A ReAct agent with read tools and a `rerun_dag` tool behind an approval gate; control: policy in code, exact arguments stored with the approval, idempotency key per rerun.
 
 ::: try
-**5. Make resume safe to repeat.** In "Human-in-the-loop", a reviewer double-clicks "approve" and `resume("run-42", {"approved": True}, mock_model)` is called twice. Change the code so the delete runs only once.
+**5. Make resume safe to repeat.** In "Human-in-the-loop", a reviewer double-clicks "approve" and `resume("run-42", {"approved": True}, model)` is called twice. Change the code so the delete runs only once.
 :::
 
 ?? A solution to 5

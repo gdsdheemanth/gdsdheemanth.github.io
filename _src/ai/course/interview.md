@@ -14,7 +14,7 @@ An agentic AI interview checks three things: that you **understand** the agent l
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** The code in this section runs with plain `python3` and the standard library, using a scripted mock model in the Anthropic Messages API shape (`tool_use` and `tool_result` blocks). The two model adapters at the end of the coding round were checked against anthropic 2.13.0 and openai 3.58.0 without a network call: the clients were constructed and the conversion functions were run on response objects built locally.
+> **Tip:** The coding-round code runs with plain `python3` and the standard library, using a scripted mock model in the Anthropic Messages API shape (`tool_use` and `tool_result` blocks), plus one run of the same loop on the real `anthropic` SDK against a scripted local HTTP transport. Step 5b ran on anthropic 2.14.0. The OpenAI-compatible adapter at the end of the coding round was checked against openai 3.58.0 without a network call: the clients were constructed and the conversion functions were run on response objects built locally.
 
 ## Rounds
 
@@ -280,6 +280,28 @@ orders has 1,204,331 rows; last loaded 2026-11-28T02:00Z.
 
 Six messages: the question, then three assistant turns and two user turns of tool results. Walk the interviewer through them; it proves you know the shape.
 
+**Step 5b: the same loop on the real SDK.** The scripted model is the right tool for the interview and for tests, but the loop was written for the Messages API shape, so a real Claude is only a different `model` function. This one converts the SDK's response objects to the dictionaries the loop uses:
+
+```python
+import anthropic
+
+MODEL = "claude-sonnet-5-6"
+
+def claude_model(client):
+    def model(system, messages, tools):
+        r = client.messages.create(model=MODEL, max_tokens=2048, system=system,
+                                   messages=messages, tools=tools)
+        return {"content": [b.model_dump(exclude_none=True) for b in r.content],
+                "stop_reason": r.stop_reason}
+    return model
+
+answer, messages = run_agent("How big is orders and is it fresh?", claude_model(anthropic.Anthropic()))
+print(answer)
+print(len(messages), "messages")
+```
+
+Needs `ANTHROPIC_API_KEY`. The three lines printed by this block are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that replayed the same three responses (so the run shows the same tool errors and the same six messages, and no key or network was used). A live Sonnet 5.6 will phrase its answer differently and may not make the typo in the first call. For a free run, write the same function around a Gemini or Ollama model, or use the OpenAI-compatible adapter in the follow-ups below.
+
 **Step 6: tests.** Three tests cover the behaviour that matters: an error reaches the model, an unknown tool is handled, and the loop stops. They use `model.seen` to check what the model was actually sent on its second turn.
 
 ```python
@@ -478,19 +500,7 @@ Load is stale; I could not rerun it without approval.
 
 Points to make: the retry wraps only the model call, so a retry never re-runs a tool; the denial and the repeat are results the model can reason about; results keep the order of the calls even though they ran in parallel; the approval callback is where a real system would create an approval request and suspend the run ([Human-in-the-loop](#patterns), [Durable execution and long-running agents](#production)).
 
-**Follow-up: swap in a real model.** Keep your internal shape and write one adapter per provider. For Claude, the internal shape *is* the Messages API, so the adapter only converts the SDK's response objects to dictionaries (checked with anthropic 2.13.0):
-
-```python
-import anthropic
-
-client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY from the environment
-
-def claude_model(system, messages, tools):
-    r = client.messages.create(model=MODEL, max_tokens=2048, system=system,
-                               messages=messages, tools=tools)
-    return {"content": [b.model_dump(exclude_none=True) for b in r.content],
-            "stop_reason": r.stop_reason}
-```
+**Follow-up: swap in another provider.** Keep your internal shape and write one adapter per provider. For Claude, the internal shape *is* the Messages API, so the adapter is the `claude_model` function from step 5b: it only converts the SDK's response objects to dictionaries.
 
 On-prem, the model is usually an open-weight model served by vLLM (started with `--enable-auto-tool-choice` and the right `--tool-call-parser`) or Ollama, both of which expose the OpenAI-compatible Chat Completions API. The adapter maps `tool_use` blocks to `tool_calls` and `tool_result` blocks to `role: "tool"` messages, and back (checked with openai 3.58.0):
 
@@ -1379,4 +1389,4 @@ Check each story against the list: the Situation and Task take under 30 seconds 
 
 ### What comes next
 
-This is the last section of the course. In the days before the interview, rotate through three things: write the agent loop from a blank file, work one system design aloud on paper, and go through the question bank, re-reading the linked sections for every answer you hesitate on. The [glossary](agentic-ai-glossary.html) is a quick way to check any term the night before. After the interview, start again from [Agentic AI foundations](#foundations) with the questions you were actually asked; they show you which parts of the course matter most for the job you are going into.
+This is the last section of the course. In the days before the interview, rotate through three things: write the agent loop from a blank file, work one system design aloud on paper, and go through the question bank, re-reading the linked sections for every answer you hesitate on. The [glossary](agentic-ai-guide.html#glossary) is a quick way to check any term the night before. After the interview, start again from [Agentic AI foundations](#foundations) with the questions you were actually asked; they show you which parts of the course matter most for the job you are going into.

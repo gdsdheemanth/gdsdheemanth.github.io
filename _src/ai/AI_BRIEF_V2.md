@@ -17,7 +17,7 @@ Each topic should have a diagram where it helps: aim for 4 to 6 new figures per 
 
 ## Reuse and cost
 
-Do not re-teach what other sections cover: link to them (`#tools`, `#mcp`, `#patterns`, `#memory`, `#multiagent`, `#frameworks`, `#platforms`, `#dataagents`, `#eval`, `#production`, `#interview`, glossary `agentic-ai-glossary.html`). Prefer assembling answers from material already in those sections plus new, working code. Read each input once, write the file in 3 or 4 appends, run code in one batch, render figures once, run linkcheck once.
+Do not re-teach what other sections cover: link to them (`#tools`, `#mcp`, `#patterns`, `#memory`, `#multiagent`, `#frameworks`, `#platforms`, `#dataagents`, `#eval`, `#production`, `#interview`, glossary `#glossary`). Prefer assembling answers from material already in those sections plus new, working code. Read each input once, write the file in 3 or 4 appends, run code in one batch, render figures once, run linkcheck once.
 
 ## Section-specific
 
@@ -30,3 +30,24 @@ Plain English, no em dashes, no hype. Report back in under 100 words: topics, wo
 ## Format reminders learned the hard way
 - A `[[fig:key]]` tag must be on a line of its own with blank lines around it. Written at the end of a sentence it shows as raw text.
 - AWS and Microsoft documentation links are allowed in this course (Bedrock, AgentCore and Foundry are topics). Microsoft's product is now called "Microsoft Foundry" (formerly Azure AI Foundry).
+
+## Code tabs
+
+To show the same example in several frameworks, use a `tabs` block (the reader's choice is remembered and applies to every tab group on the page with that label):
+
+```
+::: tabs
+@@ Claude SDK
+Optional intro line.
+
+(fenced python code)
+@@ LangGraph
+(fenced python code)
+:::
+```
+
+Each `@@ Label` line starts a panel; any normal markdown works inside. At least 2 tabs, non-empty labels, closing `:::`. Use these label names exactly: `Claude SDK`, `Claude Agent SDK`, `LangGraph`, `Google ADK`, `OpenAI Agents SDK`, `CrewAI`, `PydanticAI`, `Microsoft Agent Framework`. The saved choice is in `localStorage` key `agentic.codeTab`. `decheck.py` enforces the structure.
+
+## Glossary
+
+The glossary is part of `agentic-ai-guide.html` (`#glossary`, sections `#gloss-<category>`), built by `build.py` from `glossary/*.md` and `gloss_order.json`. Learn-more links are written as `agentic-ai-guide.html#sid:g.t` and are rewritten to in-page links at build time.

@@ -23,6 +23,20 @@ for sid in sids:
         if fence: continue
         if re.match(r"^:::\s*\w+\s*$", l): opens += 1
         elif re.match(r"^:::\s*$", l): closes += 1
+    fence = False; intabs = False; labels = []; tline = 0
+    for l in t.split("\n"):
+        if l.startswith("```"): fence = not fence
+        if fence: continue
+        if re.match(r"^:::\s*tabs\s*$", l): intabs = True; labels = []
+        elif intabs and re.match(r"^@@", l):
+            m = re.match(r"^@@\s+(\S.*?)\s*$", l)
+            if not m: P(sid, "tabs: empty or malformed @@ label:", repr(l))
+            else: labels.append(m.group(1))
+        elif intabs and re.match(r"^:::\s*$", l):
+            if len(labels) < 2: P(sid, "tabs block needs at least 2 tabs, has", len(labels))
+            if len(set(labels)) != len(labels): P(sid, "tabs: duplicate label in", labels)
+            intabs = False
+    if intabs: P(sid, "tabs block not closed")
     if opens != closes: P(sid, "unbalanced ::: blocks", opens, closes)
     groups = []; cur = top = None
     for l in t.split("\n"):
@@ -46,6 +60,6 @@ for sid in sids:
             m = re.search(r"^:::\s*resources\s*$(.*?)^:::\s*$", b, re.M | re.S)
             if m and len(re.findall(r"^\s*-\s+", m.group(1), re.M)) < 3: P(sid, "fewer than 3 resources in", tp["t"][:50])
             # AWS and Azure documentation links are allowed here: Bedrock, AgentCore and Foundry are topics of this course.
-            w = len(b.split()); total_t += 1; total_w += w
+            w = len(re.sub(r"^```.*?^```", "", b, flags=re.M | re.S).split()); total_t += 1; total_w += w
     print(f"{sid}: {sum(len(g['items']) for g in groups[:len(want)])} topics, {len(t.split())} words")
 print(json.dumps({"topics": total_t, "words": total_w, "problems": problems}))

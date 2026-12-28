@@ -20,7 +20,7 @@ One idea runs through all of it: **the model is the least reliable component, so
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and the standard library's `sqlite3`, with a scripted mock model in the provider's message shape, so you see the real control flow without an API key. Library snippets were run in a virtual environment with duckdb 2.0.1, sqlglot 30.35.0, psycopg 3.3.9, trino 0.340.0, docling 2.154.0 and unstructured 0.18.32.
+> **Tip:** From-scratch examples run with plain `python3` and the standard library's `sqlite3`, with real Claude calls through the `anthropic` SDK where a model is involved. Their printed outputs came from a scripted local HTTP transport under the real SDK, so no key, network or bill was involved; running them live needs `ANTHROPIC_API_KEY`. Library snippets were run in a virtual environment with duckdb 2.0.1, sqlglot 30.35.0, psycopg 3.3.9, trino 0.340.0, docling 2.154.0 and unstructured 0.18.32.
 
 ## Data agents
 
@@ -52,10 +52,11 @@ Text-to-SQL turns a question such as "what was revenue from EMEA last month?" in
 
 **Few-shot examples** are verified question and SQL pairs from your own warehouse, retrieved by similarity to the new question. They teach conventions that no schema states, such as "revenue always filters `status = 'completed'`". Keep them in a table, review them like code, and add one every time the agent gets a question wrong.
 
-**From scratch.** The program below has all five stages over a small SQLite warehouse. The catalog marks `orders_legacy` as deprecated, so linking never offers it; the value index connects "EMEA" to `customers.region`; validation runs SQLite's `EXPLAIN`, which parses and plans the query without running it (on PostgreSQL you would use the `EXPLAIN (FORMAT JSON)` guard from the [MCP section](#mcp)). The mock model makes a typical mistake on its first try (a column that does not exist) and fixes it after seeing the error.
+**From scratch.** The program below has all five stages over a small SQLite warehouse. The catalog marks `orders_legacy` as deprecated, so linking never offers it; the value index connects "EMEA" to `customers.region`; validation runs SQLite's `EXPLAIN`, which parses and plans the query without running it (on PostgreSQL you would use the `EXPLAIN (FORMAT JSON)` guard from the [MCP section](#mcp)). The model is Claude Sonnet 5.6 through the Messages API. In the shown run its first try makes a typical mistake (a column that does not exist) and it fixes the query after seeing the error.
 
 ```python
 import re, sqlite3
+import anthropic
 
 # ---- a tiny warehouse: the same shape as a PostgreSQL mart ----
 db = sqlite3.connect(":memory:")
@@ -132,20 +133,20 @@ def validate(sql, allowed):
         s += " LIMIT 200"                              # cap rows returned to the model
     return s, None
 
-# ---- a mock model: first answer has a wrong column, the fix comes after the error ----
-SCRIPT = iter([
-  "SELECT c.region, SUM(o.total) FROM orders o JOIN customers c ON c.customer_id = o.customer_id "
-  "WHERE o.status = 'completed' AND c.region = 'EMEA' GROUP BY c.region",
-  "SELECT c.region, SUM(o.amount_eur) AS revenue FROM orders o JOIN customers c "
-  "ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND c.region = 'EMEA' GROUP BY c.region",
-])
-def mock_model(prompt):
-    return next(SCRIPT)
+# ---- the model: one real Claude call that turns the prompt into one SQL statement ----
+client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY
+
+def claude_sql(prompt):
+    resp = client.messages.create(
+        model="claude-sonnet-5-6", max_tokens=500,
+        system="You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments.",
+        messages=[{"role": "user", "content": prompt}])
+    return resp.content[0].text.strip()
 
 def text_to_sql(question, max_tries=3):
     tables, prompt = build_prompt(question)
     for attempt in range(1, max_tries + 1):
-        sql = mock_model(prompt)
+        sql = claude_sql(prompt)
         safe, err = validate(sql, set(tables))
         if err is None:
             return attempt, safe, db.execute(safe).fetchall()
@@ -158,6 +159,8 @@ print("linked tables:", link_schema(q))      # linked tables: ['customers', 'ord
 attempt, sql, rows = text_to_sql(q)          # attempt 1 rejected: database error: no such column: o.total
 print(f"attempt {attempt} ok: {rows}")       # attempt 2 ok: [('EMEA', 360.0)]
 ```
+
+Needs `ANTHROPIC_API_KEY`. The three printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (two `claude-sonnet-5-6` requests; the second request carried the failed SQL and the error text back in the prompt), so no key or network was used. The first reply was scripted to use the wrong column on purpose; a live Sonnet that sees the catalog descriptions will often get it right on the first try, and the loop then never fires. For a free run, replace `claude_sql` with a call to a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 Read the self-correction loop carefully, because interviewers ask about it. The error message goes back **into the prompt**, with the failed SQL and a hint. The loop is **bounded** (three tries), because a model that cannot fix a query in three attempts usually needs a different context, not a fourth try. And only errors are corrected this way: a query that runs and returns a wrong number never triggers the loop. That is why the next topics add semantic layers and evaluation.
 
@@ -1033,8 +1036,9 @@ Every data team has the same backlog: tables without tests, columns without desc
 **From scratch: profile, propose tests, document, trace lineage.** The program profiles a staging table, turns the profile into dbt test proposals with simple rules, checks a model-drafted description against the profile, and walks dbt's lineage to find which dashboards depend on the table.
 
 ```python
-import sqlite3
+import json, sqlite3
 from collections import deque
+import anthropic
 
 db = sqlite3.connect(":memory:")
 db.executescript("""
@@ -1099,9 +1103,20 @@ print([c for d, c in downstream("model.shop.stg_orders") if c.startswith("exposu
 
 # ---- documentation: the model drafts, a check rejects claims the evidence does not support ----
 import re
-def mock_model(prompt):
-    return {"customer_id": "Customer key, joins customers. 16.7% null: guest checkouts since 2024.",
-            "coupon": "Coupon code applied at checkout, e.g. AUTUMN; null for 4 of 6 orders."}
+client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY
+DRAFT = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"customer_id": {"type": "string"}, "coupon": {"type": "string"}},
+    "required": ["customer_id", "coupon"]}}}
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=300, output_config=DRAFT,
+        messages=[{"role": "user", "content": f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+                   "Write one sentence per column for the data catalog. Use only these facts."}])
+    return json.loads(resp.content[0].text)
 
 def unsupported(text, p, n):
     facts = {str(p["null_pct"]), str(p["distinct"]), str(n)} | {str(v) for v in (p["values"] or [])}
@@ -1109,7 +1124,7 @@ def unsupported(text, p, n):
     claims = set(re.findall(r"\b[A-Z]{3,}\b|\d+(?:\.\d+)?", text))
     return sorted(claims - facts)
 
-for col, text in mock_model("...profile, SQL and lineage of stg_orders...").items():
+for col, text in draft_docs(n, prof).items():
     print(col, "unsupported:", unsupported(text, prof[col], n))
 ```
 
@@ -1129,6 +1144,8 @@ for col, text in mock_model("...profile, SQL and lineage of stg_orders...").item
 customer_id unsupported: ['2024']
 coupon unsupported: []
 ```
+
+The description draft is a Claude Haiku 5.5 call with a structured reply and needs `ANTHROPIC_API_KEY`; the last two lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (one `claude-haiku-5-5` request), so no key or network was used. The reply was scripted to include a claim with no evidence ("since 2024"); a live Haiku told to use only the facts may not, and then the check passes silently. The profile, test rules and lineage lines are plain SQL and Python and do not depend on the model.
 
 Look at the details. `customer_id` gets no `not_null` test, because 16.7% of rows are null today; that is a finding for a human (is it a bug or are these guest orders?), not something to encode as a test. `unique` is proposed only for `_id` columns, because in a small sample every amount is distinct too, and "unique amounts" is a classic false test. The description check rejects "since 2024", a fact the model added without evidence. And the lineage walk answers the question every engineer asks before a change: changing `stg_orders` reaches the finance dashboard and the churn model.
 

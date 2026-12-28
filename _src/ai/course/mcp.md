@@ -20,7 +20,7 @@ One rule runs through the whole section: **a protocol moves capability across a 
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and a scripted mock model. The MCP server examples were built and run with the official SDK (`mcp` 2.3.0, which speaks protocol revision 2026-07-28) against SQLite, both in-process and over stdio. Framework snippets were checked against the installed versions named next to them. Checked with these versions; newer releases exist, so read the changelog before upgrading.
+> **Tip:** The model-calling examples use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`; the tests inject a scripted local HTTP transport (see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. The MCP server examples were built and run with the official SDK (`mcp` 2.3.0, which speaks protocol revision 2026-07-28) against SQLite, both in-process and over stdio. Framework snippets were checked against the installed versions named next to them. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
 ## Model Context Protocol
 
@@ -77,6 +77,7 @@ The following from-scratch program shows all three roles. The server is a functi
 
 ```python
 import json
+import anthropic
 
 PROTOCOL = "2026-07-28"
 META = "io.modelcontextprotocol/"
@@ -143,14 +144,8 @@ def mcp_tool_to_claude(server_name, tool):
     return {"name": f"{server_name}__{tool['name']}", "description": tool["description"],
             "input_schema": tool["inputSchema"]}
 
-def mock_model(messages, tools):
-    """Scripted stand-in for the Messages API: first ask for a tool, then answer."""
-    last = messages[-1]["content"]
-    if isinstance(last, str):
-        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_1",
-                "name": tools[0]["name"], "input": {"table": "sales.orders", "day": "2026-11-23"}}]}
-    rows = json.loads(last[0]["content"])["rows"]
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text": f"{rows} rows were loaded."}]}
+model_client = anthropic.Anthropic()
+SYSTEM = "You answer data platform questions. Use the tools provided and report the result in one sentence."
 
 clients = {"warehouse": Client(server_handle)}
 print(clients["warehouse"].request("server/discover")["supportedVersions"])
@@ -160,23 +155,26 @@ print([t["name"] for t in tools])
 
 messages = [{"role": "user", "content": "How many orders loaded on 2026-11-23?"}]
 while True:
-    resp = mock_model(messages, tools)
-    messages.append({"role": "assistant", "content": resp["content"]})
-    if resp["stop_reason"] != "tool_use":
+    resp = model_client.messages.create(model="claude-sonnet-5-6", max_tokens=1000, system=SYSTEM,
+                                        tools=tools, messages=messages)
+    messages.append({"role": "assistant", "content": resp.content})
+    if resp.stop_reason != "tool_use":
         break
     results = []
-    for block in resp["content"]:
-        if block["type"] == "tool_use":
-            server, tool = block["name"].split("__", 1)        # route by prefix
-            out = clients[server].request("tools/call", {"name": tool, "arguments": block["input"]})
-            results.append({"type": "tool_result", "tool_use_id": block["id"],
+    for block in resp.content:
+        if block.type == "tool_use":
+            server, tool = block.name.split("__", 1)           # route by prefix
+            out = clients[server].request("tools/call", {"name": tool, "arguments": block.input})
+            results.append({"type": "tool_result", "tool_use_id": block.id,
                             "content": out["content"][0]["text"], "is_error": out["isError"]})
     messages.append({"role": "user", "content": results})
-print(messages[-1]["content"][0]["text"])
+print(next(b.text for b in resp.content if b.type == "text"))
 # ['2026-07-28']
 # ['warehouse__row_count']
 # 18234 rows were loaded.
 ```
+
+Needs `ANTHROPIC_API_KEY`. The three printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport for the model (two `claude-sonnet-5-6` requests, one asking for `warehouse__row_count` and one writing the answer); the JSON-RPC server and client ran for real. A live Sonnet writes its own sentence around the number. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels) in place of the Messages API call.
 
 Three details in that code match what real hosts do. Tool names get a server prefix so two servers can both offer `search` (Claude Code uses `mcp__<server>__<tool>`). A tool failure comes back as a normal result with `isError: true`, which the model can read and correct, while a protocol failure (unknown method, bad version) is a JSON-RPC `error`. And the host, not the server, turns MCP results into the model provider's `tool_result` blocks: on the model's side, MCP tools are ordinary tool definitions.
 
@@ -1279,6 +1277,9 @@ This plain-Python version builds a skill catalog on disk, puts only the metadata
 ```python
 import pathlib
 import tempfile
+import anthropic
+
+client = anthropic.Anthropic()
 
 # ---- two skills on disk, in the Agent Skills layout ----
 root = pathlib.Path(tempfile.mkdtemp()) / "skills"
@@ -1325,22 +1326,40 @@ def read_skill_file(name: str, path: str) -> str:
         return "error: path outside the skill directory"
     return target.read_text()
 
-def mock_model(user_msg: str) -> list[tuple[str, dict]]:
-    """Scripted: picks a skill by matching the request against descriptions."""
-    if "expensive" in user_msg:
-        return [("load_skill", {"name": "postgres-query-review"}),
-                ("read_skill_file", {"name": "postgres-query-review", "path": "references/partitioning.md"})]
-    return []
-
+SKILL_TOOLS = [
+    {"name": "load_skill", "description": "Load the full instructions of one skill by name.",
+     "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
+    {"name": "read_skill_file", "description": "Read a file that a skill's instructions refer to.",
+     "input_schema": {"type": "object", "properties": {"name": {"type": "string"}, "path": {"type": "string"}},
+                      "required": ["name", "path"]}}]
 TOOLS = {"load_skill": load_skill, "read_skill_file": read_skill_file}
-for tool, args in mock_model("Is this query on events expensive?"):
-    print(tool, "->", TOOLS[tool](**args).splitlines()[0])
+
+def ask(question, max_steps=6):
+    """Claude sees only the catalog. It loads a skill, then a file, only when it decides they are needed."""
+    messages = [{"role": "user", "content": question}]
+    for _ in range(max_steps):
+        resp = client.messages.create(model="claude-sonnet-5-6", max_tokens=1000, system=system_prompt,
+                                      tools=SKILL_TOOLS, messages=messages)
+        messages.append({"role": "assistant", "content": resp.content})
+        if resp.stop_reason != "tool_use":
+            return next(b.text for b in resp.content if b.type == "text")
+        results = []
+        for b in resp.content:
+            if b.type == "tool_use":
+                out = TOOLS[b.name](**b.input)
+                print(b.name, "->", out.splitlines()[0])
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": out})
+        messages.append({"role": "user", "content": results})
+
+ask("Is this query on events expensive?")
 print(read_skill_file("postgres-query-review", "../../../etc/passwd"))
 # 66 words of skill metadata in the prompt
 # load_skill -> # PostgreSQL query review
 # read_skill_file -> Always filter on the partition column.
 # error: path outside the skill directory
 ```
+
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport for the model (three `claude-sonnet-5-6` requests: load the skill, read the reference file, then answer); the catalog, the loader and the path check ran for real. Only the skill names and descriptions are in the system prompt, which is the 66 words counted first. A live Sonnet decides for itself whether to load a skill, so it may load fewer files or none. The path check does not depend on the model: the last line calls `read_skill_file` directly with a path that escapes the skill folder. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 In ADK (`google-adk` 2.15.0), `load_skill_from_dir` parses a skill directory and `SkillToolset` gives an agent the tools to list and load skills; both were run against a skill like the one above:
 
@@ -1507,10 +1526,11 @@ The docs also list a draft `MetaEvent` and mark the older `THINKING_*` events as
 
 **Packages and transports.** The project README lists `pip install ag-ui-protocol` for Python (imported as `ag_ui`, with `ag_ui.core` for the event classes and `ag_ui.encoder` for `EventEncoder`) and `npm install @ag-ui/client` for TypeScript, where `HttpAgent` calls a server URL and takes callbacks such as `onTextMessageContentEvent`. The npm packages `@ag-ui/core` and `@ag-ui/encoder` also exist. The README describes two bindings: HTTP with server-sent events (SSE) and a binary HTTP binding using Protobuf. The documentation's introduction page lists agent frameworks that support AG-UI, among them Google ADK, Pydantic AI and the Microsoft Agent Framework, plus community integrations; check that page for the current list, because it changes.
 
-The program below builds a tiny agent backend and front end. The backend reuses the `pipelines` MCP server from [the primitives topic](#mcp) (one tool, `dag_status`), uses a scripted stand-in for the model, and yields real `ag_ui` event objects. The front end parses the SSE text and folds the events into UI state, including a small JSON Patch for `STATE_DELTA`:
+The program below builds a tiny agent backend and front end. The backend reuses the `pipelines` MCP server from [the primitives topic](#mcp) (one tool, `dag_status`), lists its tool over MCP, lets Claude choose and call it, and yields real `ag_ui` event objects. The front end parses the SSE text and folds the events into UI state, including a small JSON Patch for `STATE_DELTA`:
 
 ```python
 import asyncio, json, uuid
+import anthropic
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
 from ag_ui.core import (RunAgentInput, RunStartedEvent, RunFinishedEvent, RunErrorEvent,
@@ -1526,22 +1546,23 @@ def dag_status(dag_id: str) -> dict:
     """Latest run state of one Airflow DAG."""
     return {"dag_id": dag_id, "state": "failed", "failed_task": "load_orders"}
 
-# ---- a scripted model: step 1 asks for a tool, step 2 answers (no real model call) ----
-def mock_model(history: list[dict]):
-    if history[-1]["role"] == "user":
-        return {"tool": ("dag_status", {"dag_id": "orders_daily"})}
-    st = json.loads(history[-1]["content"])
-    return {"text": f"{st['dag_id']} is {st['state']}; the failing task is {st['failed_task']}."}
+# ---- the model: Claude calls the MCP tool, then writes the answer ----
+claude = anthropic.AsyncAnthropic()
+SYSTEM = "You answer data platform questions. Call the tool you need, then answer in one sentence."
 
 async def run_agent(inp: RunAgentInput):
     """The agent backend: yields AG-UI events while it works."""
     yield RunStartedEvent(thread_id=inp.thread_id, run_id=inp.run_id)
     yield StateSnapshotEvent(snapshot={"step": "thinking", "tools_used": []})
-    history = [{"role": m.role, "content": m.content} for m in inp.messages]
+    messages = [{"role": m.role, "content": m.content} for m in inp.messages]
     async with Client(mcp) as client:
-        step = mock_model(history)
-        name, args = step["tool"]
-        call_id = "call_1"
+        listed = await client.list_tools()                   # MCP tool definitions become Claude tools
+        tools = [{"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                 for t in listed.tools]
+        first = await claude.messages.create(model="claude-sonnet-5-6", max_tokens=1000, system=SYSTEM,
+                                             tools=tools, messages=messages)
+        use = next(b for b in first.content if b.type == "tool_use")   # this demo assumes Claude calls the tool
+        name, args, call_id = use.name, use.input, use.id
         yield ToolCallStartEvent(tool_call_id=call_id, tool_call_name=name)
         raw = json.dumps(args)
         for i in range(0, len(raw), 8):                      # args stream in small deltas
@@ -1551,10 +1572,13 @@ async def run_agent(inp: RunAgentInput):
         result = await client.call_tool(name, args)
         text = result.content[0].text
         yield ToolCallResultEvent(message_id=str(uuid.uuid4()), tool_call_id=call_id, content=text)
-        history.append({"role": "tool", "content": text})
+    messages += [{"role": "assistant", "content": first.content},
+                 {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call_id, "content": text}]}]
+    final = await claude.messages.create(model="claude-sonnet-5-6", max_tokens=1000, system=SYSTEM,
+                                         tools=tools, messages=messages)
+    answer = next(b.text for b in final.content if b.type == "text")
     msg_id = str(uuid.uuid4())
     yield TextMessageStartEvent(message_id=msg_id, role="assistant")
-    answer = mock_model(history)["text"]
     for i in range(0, len(answer), 14):                      # the answer streams in deltas
         yield TextMessageContentEvent(message_id=msg_id, delta=answer[i:i + 14])
     yield TextMessageEndEvent(message_id=msg_id)
@@ -1605,11 +1629,13 @@ asyncio.run(main())
 # first frame: data: {"type":"RUN_STARTED","threadId":"t1","runId":"r1"}
 ```
 
-The front end never knew anything about the agent, only the event types. Swap the scripted model for the agent loop from [Tool use and function calling](#tools) and the front end would not change. In production the backend would return the encoded events as a `StreamingResponse` with `media_type=encoder.get_content_type()`, which is `text/event-stream`, exactly as the README's example does.
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code with `anthropic` 2.14.0, the real `ag_ui` package and the real `mcp` 2.3.0 server, against a scripted local HTTP transport for the model (two `claude-sonnet-5-6` requests: one that asks for `dag_status` and one that writes the answer; no key or network was used). A live Sonnet words the sentence differently, so the number of text deltas can change; the event order does not. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
+
+The front end never knew anything about the agent, only the event types. Swap the single tool call for the full agent loop from [Tool use and function calling](#tools) and the front end would not change. In production the backend would return the encoded events as a `StreamingResponse` with `media_type=encoder.get_content_type()`, which is `text/event-stream`, exactly as the README's example does.
 
 > **Pitfall:** Treating AG-UI as a model API. It carries what the agent did, not the model call itself. Do not put secrets, raw tool credentials or chain-of-thought you do not want users to see into events: whatever you emit reaches the browser. Filter at the backend, and keep tool results that contain private data out of `TOOL_CALL_RESULT` unless the user is allowed to see them.
 
-> **Tip:** Checked against the official documentation on 2026-12-29 (docs.ag-ui.com, the `ag-ui-protocol` 1.0.1 package from PyPI and the project README). Ran: the backend and front end above, in-process, with the real `ag_ui` package and the real `mcp` 2.3.0 server. Docs only: the TypeScript client, the Protobuf binding, any HTTP server and any specific framework integration.
+> **Tip:** Checked against the official documentation on 2026-12-29 (docs.ag-ui.com, the `ag-ui-protocol` 1.0.1 package from PyPI and the project README). Ran: the backend and front end above, in-process, with the real `ag_ui` package, the real `mcp` 2.3.0 server and the Anthropic SDK against a scripted local transport. Docs only: the TypeScript client, the Protobuf binding, any HTTP server and any specific framework integration.
 
 ::: deeper
 **Why not just stream text?** A chat box needs only tokens. An agent UI needs more: a card that says "running dag_status", arguments that fill in as they stream, a progress panel, a way to ask the person to approve a tool call, and a way to resume after a refresh. A typed event stream is a contract that any compatible front end understands.
@@ -1931,10 +1957,11 @@ Back to the shared kitchen of [the primitives topic](#mcp). A **prompt** is a re
 
 [[fig:mcp_sampling]]
 
-The program extends the `pipelines` server from [the primitives topic](#mcp). It adds a two-message prompt with an optional argument, and a tool, `summarize_failure`, that asks the host's model to summarise a log. The host side is a `sampling_callback` with a scripted approval decision and a stand-in model (no real model is called). The exact names were taken from the installed official SDK (`mcp` 2.3.0): `Client(..., sampling_callback=...)`, `InputRequiredResult`, `CreateMessageRequest`, `CreateMessageRequestParams`, `SamplingMessage`, `ModelPreferences`, `ModelHint`, `CreateMessageResult`, and `ctx.input_responses`.
+The program extends the `pipelines` server from [the primitives topic](#mcp). It adds a two-message prompt with an optional argument, and a tool, `summarize_failure`, that asks the host's model to summarise a log. The host side is a `sampling_callback` with a scripted approval decision and a real Claude call (Haiku 5.5, matching the server's `haiku` hint). The exact names were taken from the installed official SDK (`mcp` 2.3.0): `Client(..., sampling_callback=...)`, `InputRequiredResult`, `CreateMessageRequest`, `CreateMessageRequestParams`, `SamplingMessage`, `ModelPreferences`, `ModelHint`, `CreateMessageResult`, and `ctx.input_responses`.
 
 ```python
 import asyncio
+import anthropic
 from mcp import Client
 from mcp.server.mcpserver import MCPServer, Context
 from mcp.server.mcpserver.prompts import base
@@ -1977,6 +2004,8 @@ def summarize_failure(dag_id: str, log_tail: str, ctx: Context) -> str | InputRe
 
 LOG = "ERROR load_orders: connection to export-db timed out after 30s (3 retries)"
 
+claude = anthropic.AsyncAnthropic()
+
 def make_callback(decision: str):
     async def sampling(context, params):                 # the HOST: human approval + model
         shown = params.messages[0].content.text
@@ -1985,9 +2014,12 @@ def make_callback(decision: str):
         print(f"[host]   human decision: {decision}")
         if decision != "approve":
             return ErrorData(code=INVALID_REQUEST, message="User denied the sampling request")
-        reply = "The export database timed out three times. Check upstream export health first."
+        resp = await claude.messages.create(               # the host picks the model; the hint said "haiku"
+            model="claude-haiku-5-5", max_tokens=params.max_tokens, system=params.system_prompt,
+            messages=[{"role": m.role, "content": m.content.text} for m in params.messages])
+        reply = resp.content[0].text.strip()
         print("[host]   response shown to human, approved")
-        return CreateMessageResult(role="assistant", model="stub-model",
+        return CreateMessageResult(role="assistant", model=resp.model,
                                    content=TextContent(type="text", text=reply),
                                    stop_reason="endTurn")
     return sampling
@@ -2027,13 +2059,15 @@ asyncio.run(main())
 # MCPError Sampling not supported
 ```
 
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code with the real `mcp` 2.3.0 server and client and `anthropic` 2.14.0 against a scripted local HTTP transport for the model (one `claude-haiku-5-5` request, made only in the approved run; the denied run and the run without sampling never reach the model). A live Haiku words the summary its own way. The approval decision is scripted on purpose: in a real host it is a dialog a person answers.
+
 Three runs show the three outcomes. With approval, the server receives the host's reply. When the callback returns an error, the SDK client raises `MCPError` (the tool call fails and the reply never reaches the server). And a client that has no sampling callback declares no `sampling` capability, so it answers with "Sampling not supported". A careful server checks the client's capabilities first (see `ctx.client_capabilities`, as in the elicitation pitfall) and falls back to a plain tool result.
 
 The SDK also has a `Resolve` and `Sample` helper in `mcp.server.mcpserver.resolve` that builds this round trip for you; it was read in the SDK source but not run.
 
 > **Pitfall:** Putting approval in the server. In the example the approval gate belongs to the host's callback, because only the host can show the person what is really sent to the model. A server that says "the user approved" proves nothing. The spec also requires careful validation of prompt inputs and outputs.
 
-> **Tip:** Checked against the official documentation on 2026-12-29 (modelcontextprotocol.io, specification 2026-07-28: prompts and sampling pages) and against the installed `mcp` 2.3.0. Ran: the server and the three client runs above, in-process, with a stand-in for the model and a scripted approval. Docs only: sampling with tools, `includeContext`, `listChanged` notifications and any real host's approval interface. For where model calls belong in a production design see [Production engineering](#production).
+> **Tip:** Checked against the official documentation on 2026-12-29 (modelcontextprotocol.io, specification 2026-07-28: prompts and sampling pages) and against the installed `mcp` 2.3.0. Ran: the server and the three client runs above, in-process, with the Anthropic SDK against a scripted local transport and a scripted approval. Docs only: sampling with tools, `includeContext`, `listChanged` notifications and any real host's approval interface. For where model calls belong in a production design see [Production engineering](#production).
 
 ::: deeper
 **Why sampling was deprecated.** The [primitives topic](#mcp) summarises the reasons: few hosts supported it, every request needed approval, and it tied a server to whatever model the host used. If your server needs a model, give it its own provider call and key, which also gives you control over cost, model choice and evaluation. Use sampling only for compatibility with hosts that still offer it, and design the tool so that it works without it.

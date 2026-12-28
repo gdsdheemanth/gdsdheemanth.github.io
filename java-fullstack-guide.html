@@ -270,6 +270,19 @@ details.qa pre.code{ margin:0 16px 14px 48px; }
 .guides{ display:flex; flex-direction:column; gap:4px; padding:0 4px 12px; margin-bottom:10px; border-bottom:1px solid var(--rule); }
 .guides a{ font-size:12.5px; font-weight:700; color:var(--muted); text-decoration:none; padding:5px 6px; border-radius:6px; }
 .guides a:hover{ background:var(--sunk); color:var(--ink); }
+.courses{ margin:0 0 34px; }
+.courses h2{ font-size:18px; letter-spacing:-.01em; margin:0 0 4px; }
+.courses > p{ margin:0 0 12px; font-size:13.5px; color:var(--muted); }
+.cgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr)); gap:10px; }
+.ccard{ display:flex; flex-direction:column; gap:4px; min-width:0; padding:14px 16px; background:var(--surface); border:1px solid var(--rule); border-radius:12px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
+.ccard:hover{ border-color:var(--accent); }
+.ccard .ce{ font-size:22px; line-height:1; }
+.ccard b{ font-size:14.5px; }
+.ccard .cd{ font-size:12.5px; line-height:1.45; color:var(--muted); }
+.ccard em{ margin-top:auto; padding-top:6px; font-style:normal; font-size:12px; font-weight:800; color:var(--accent); }
+.ccard.here{ background:var(--sunk); border-color:var(--accent); }
+.guides a.here{ color:var(--ink); background:var(--sunk); }
+
 .lay.guide{ padding:12px 16px; border:1px solid var(--rule); border-left:4px solid var(--k); background:var(--surface); }
 .lbody .ctopic .res{ margin-top:8px; }
 .markrow{ display:flex; justify-content:center; margin:36px 0 8px; }
@@ -446,7 +459,7 @@ footer.foot{ margin-top:56px; padding-top:18px; border-top:1px solid var(--rule)
 </header>
 <div class="shell" id="shell">
   <nav class="nav" id="nav" aria-label="Sections">
-    <div class="guides"><a href="agentic-ai-guide.html">🤖 Agentic AI course</a><a href="agentic-ai-glossary.html">📖 Agentic AI glossary</a><a href="index.html">🗄️ Data engineering course</a><a href="pyspark-streaming-kafka-topic-map.html">⚡ PySpark + Kafka guide</a><a href="python-end-to-end-topic-map.html">🐍 Python guide</a></div>
+    <div class="guides" aria-label="All courses"><a href="index.html">🗄️ Data engineering course (Google Cloud edition)</a><a href="agentic-ai-guide.html">🤖 Agentic AI course (with glossary)</a><a href="python-end-to-end-topic-map.html">🐍 Python guide</a><a href="pyspark-streaming-kafka-topic-map.html">⚡ PySpark + Kafka guide</a><a href="java-fullstack-guide.html" class="here" aria-current="page">☕ Java full stack guide</a><a href="spark-config-calculator.html">🧮 Spark sizing calculator (tool)</a></div>
     <div id="navParts"></div>
   </nav>
   <main id="main" tabindex="-1"></main>
@@ -11210,6 +11223,14 @@ function md(src, sid){
   return {html:h, heads:heads};
 }
 
+function allCourses(){
+  var cs = [{"k": "de", "f": "index.html", "e": "🗄️", "t": "Data engineering course (Google Cloud edition)", "d": "SQL to petabyte-scale platforms on Google Cloud, with diagrams and self-tests: 30 sections and 412 topics."}, {"k": "ai", "f": "agentic-ai-guide.html", "e": "🤖", "t": "Agentic AI course (with glossary)", "d": "Agents, tool use, MCP, memory and RAG, multi-agent systems, evaluation and security, plus a glossary of agentic AI terms."}, {"k": "py", "f": "python-end-to-end-topic-map.html", "e": "🐍", "t": "Python guide", "d": "The language, CPython internals, concurrency, and data structures and algorithms: 48 sections and 976 topics."}, {"k": "spark", "f": "pyspark-streaming-kafka-topic-map.html", "e": "⚡", "t": "PySpark + Kafka guide", "d": "Spark internals, tuning, Structured Streaming and Kafka for data engineering work and interviews: 79 sections and 444 topics."}, {"k": "java", "f": "java-fullstack-guide.html", "e": "☕", "t": "Java full stack guide", "d": "A 24-week plan and Core Java in depth, then Spring Boot, React, microservices and interviews: 18 sections and 333 topics."}, {"k": "calc", "f": "spark-config-calculator.html", "e": "🧮", "t": "Spark sizing calculator (tool)", "d": "Work out how many Spark executors you need, whether it fits your YARN, Kubernetes or Google Cloud cluster, and what is wrong with an existing config."}], here = "java-fullstack-guide.html";
+  return '<section class="courses" aria-labelledby="allc"><h2 id="allc">All courses</h2><p>Every course and tool on this site. Progress is saved separately for each.</p><div class="cgrid">' + cs.map(function(c){
+    var me = c.f === here;
+    return '<a class="ccard' + (me ? ' here' : '') + '" href="' + (me ? '#' : c.f) + '"' + (me ? ' aria-current="page"' : '') + '><span class="ce" aria-hidden="true">' + c.e + '</span><b>' + c.t + '</b><span class="cd">' + c.d + '</span><em>' + (me ? 'You are here' : 'Open →') + '</em></a>';
+  }).join("") + '</div></section>';
+}
+
 /* views */
 function renderHome(){
   current = null; shell.classList.add("norail"); rail.innerHTML = "";
@@ -11218,7 +11239,8 @@ function renderHome(){
   var nles = SECS.length;
   var h = '<div class="col"><section class="hero"><p class="eyebrow">Java full stack career guide · 24-week plan</p><h1>Java full stack, <em>from switch to offer</em></h1><p>A complete plan for moving into Java full stack development: a 24-week roadmap, every skill track from Core Java to Spring Boot, React, microservices, Kafka, DevOps, testing and system design, one combined project that uses all of it, how to find roles and tell your switch story, and an interview question bank. Core Java is taught in full depth: every topic opens in plain words, explains how it really works with code and diagrams, keeps internals and interview angles in an optional "Go deeper" panel, ends with questions to check yourself and lists resources to learn more. The other tracks list every topic, mini projects and the best resources. Mark sections as read as you go; progress is saved in this browser.</p></section>';
   h += '<div class="stats"><div class="stat"><b>' + nles + '</b><span>sections · ' + Math.round(LESSON_WORDS / 1000) + 'k words</span></div><div class="stat"><b>' + TOTAL + '</b><span>topics, each fully explained</span></div><div class="stat"><b>' + nfig + '</b><span>diagrams</span></div><div class="stat"><b id="homePct">0%</b><span><span id="homeDone">0</span> sections read</span></div></div>';
-  h += '<div class="cta">' + (last ? '<a class="btn pri" href="#' + last.id + '">Continue: ' + esc(last.t) + ' →</a><a class="btn" href="#start">Start from the beginning</a>' : '<a class="btn pri" href="#start">Start with the plan →</a><a class="btn" href="#corebasics">Jump to Core Java</a>') + '<a class="btn" href="index.html">Data engineering course</a>' + '</div>';
+  h += '<div class="cta">' + (last ? '<a class="btn pri" href="#' + last.id + '">Continue: ' + esc(last.t) + ' →</a><a class="btn" href="#start">Start from the beginning</a>' : '<a class="btn pri" href="#start">Start with the plan →</a><a class="btn" href="#corebasics">Jump to Core Java</a>') + '' + '</div>';
+  h += allCourses();
   h += '<div class="howto"><div><b>Read in order</b>Each section builds on the previous ones. Read "In plain words" first, skip "Go deeper" on a first pass, and answer "Check yourself" before moving on.</div><div><b>Search everything</b>Press <code>/</code> and type an error, config or concept: search covers titles and explanations.</div><div><b>Move quickly</b>Use the sidebar, or <code>[</code> and <code>]</code> for the previous and next section. Click any diagram to enlarge it.</div></div>';
   h += '<div class="parts">';
   PARTS.forEach(function(p, pi){

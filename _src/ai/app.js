@@ -15,14 +15,17 @@ function fmt(s){ return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
 function plain(s){ return String(s).replace(/`/g, ""); }
 
 /* index the data */
-var SECS = [], BY = {}, TOTAL = 0;
+var SECS = [], GSECS = [], BY = {}, TOTAL = 0, GTERMS = 0;
 PARTS.forEach(function(p, pi){
   p.s.forEach(function(s){
-    s.pi = pi; s.k = p.k; s.ids = [];
+    s.pi = pi; s.k = p.k; s.ids = []; s.gloss = !!p.gloss;
     s.g.forEach(function(g, gi){ g[1].forEach(function(it, ii){ s.ids.push(s.id + "." + gi + "." + ii); }); });
-    TOTAL += s.ids.length; SECS.push(s); BY[s.id] = s;
+    if (s.gloss){ GSECS.push(s); GTERMS += s.ids.length; } else { TOTAL += s.ids.length; SECS.push(s); }
+    BY[s.id] = s;
   });
 });
+var GLOSS_INTRO = "Every term you will meet in the agentic AI world, explained in plain words: models and tokens, prompting, tools and protocols, agent patterns, memory and retrieval, multi-agent systems, frameworks and platforms, evaluation, safety and operations. Each entry gives a short definition, an example where it helps, and a link to the course topic that teaches it in depth.";
+var navId = null;
 
 var main = $("#main"), rail = $("#rail"), navParts = $("#navParts"), shell = $("#shell"), q = $("#q");
 var current = null;
@@ -37,6 +40,7 @@ function renderNav(){
     var secs = p.s.filter(lvOk); if (!secs.length) return;
     var collapsed = (prefs.collapsed || {})[pi] ? " collapsed" : "";
     h += '<div class="np' + collapsed + '" data-k="' + p.k + '" data-pi="' + pi + '"><button class="nph" type="button" aria-expanded="' + (!collapsed) + '"><i></i><span>' + ROMAN[pi] + ". " + esc(p.n) + '</span><b data-pc="' + pi + '"></b></button><ol>';
+    if (p.gloss) h += '<li><a href="#glossary" data-sec="glossary"><span>All categories</span><small>' + GTERMS + '</small></a></li>';
     secs.forEach(function(s){ h += '<li><a href="#' + s.id + '" data-sec="' + s.id + '"><span>' + esc(s.t) + '</span><small data-nc="' + s.id + '"></small></a></li>'; });
     h += "</ol></div>";
   });
@@ -49,15 +53,15 @@ navParts.addEventListener("click", function(e){
   if (e.target.closest("a")) document.body.classList.remove("navopen");
 });
 function markNav(){
-  $$(".np a").forEach(function(a){ if (current && a.dataset.sec === current.id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  var cur = current && navParts.querySelector('a[data-sec="' + current.id + '"]');
+  $$(".np a").forEach(function(a){ if (navId && a.dataset.sec === navId) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  var cur = navId && navParts.querySelector('a[data-sec="' + navId + '"]');
   if (cur){ var np = cur.closest(".np"); if (np.classList.contains("collapsed")){ np.classList.remove("collapsed"); } var r = cur.getBoundingClientRect(), nr = $("#nav").getBoundingClientRect(); if (r.top < nr.top + 60 || r.bottom > nr.bottom) cur.scrollIntoView({block:"center"}); }
 }
 
 /* reading progress: whole sections */
 function counts(){
   var all = 0;
-  PARTS.forEach(function(p, pi){ var d = p.s.filter(isRead).length; var el = navParts.querySelector('[data-pc="' + pi + '"]'); if (el) el.textContent = d + "/" + p.s.length; });
+  PARTS.forEach(function(p, pi){ if (p.gloss) return; var d = p.s.filter(isRead).length; var el = navParts.querySelector('[data-pc="' + pi + '"]'); if (el) el.textContent = d + "/" + p.s.length; });
   SECS.forEach(function(s){
     var r = isRead(s); if (r) all++;
     $$('[data-nc="' + s.id + '"]').forEach(function(el){ el.textContent = r ? "✓" : ""; el.parentElement.classList.toggle("full", r); });
@@ -144,7 +148,7 @@ function deepText(sid, gi, ii){
 }
 var LESSON_WORDS = 0; Object.keys(LESSON).forEach(function(k){ LESSON_WORDS += LESSON[k].split(/\s+/).length; });
 Object.keys(DEEP).forEach(function(k){ DEEP[k].forEach(function(g){ g.topics.forEach(function(t){ LESSON_WORDS += t.body.split(/\s+/).length; }); }); });
-Object.keys(COURSE).forEach(function(k){ LESSON_WORDS += COURSE[k].intro.split(/\s+/).length; COURSE[k].groups.forEach(function(g){ LESSON_WORDS += g.intro.split(/\s+/).length; g.topics.forEach(function(t){ LESSON_WORDS += t.body.split(/\s+/).length; }); }); });
+Object.keys(COURSE).forEach(function(k){ if (BY[k] && BY[k].gloss) return; LESSON_WORDS += COURSE[k].intro.split(/\s+/).length; COURSE[k].groups.forEach(function(g){ LESSON_WORDS += g.intro.split(/\s+/).length; g.topics.forEach(function(t){ LESSON_WORDS += t.body.split(/\s+/).length; }); }); });
 function inl(s){
   var codes = [];
   var t = String(s).replace(/`([^`]+)`/g, function(_, c){ codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
@@ -178,13 +182,51 @@ function layer(kind, inner){
   if (kind === "deeper") return '<details class="lay deeper"><summary><span>Go deeper</span><small>internals, edge cases and interview angles</small></summary><div class="layin">' + inner + '</div></details>';
   return '<div class="lay ' + esc(kind) + '"><div class="laytag">' + esc(LAYER[kind] || kind) + '</div>' + inner + '</div>';
 }
+var TABKEY = "agentic.codeTab", TABN = 0;
+function tabsBlock(lines, sid){
+  var tabs = [], cur = null, fence = false;
+  lines.forEach(function(l){
+    if (/^```/.test(l)) fence = !fence;
+    var m = !fence && l.match(/^@@\s+(.+?)\s*$/);
+    if (m){ cur = {label: m[1], body: []}; tabs.push(cur); } else if (cur) cur.body.push(l);
+  });
+  if (!tabs.length) return "";
+  var id = "tg" + (++TABN), bar = "", panels = "";
+  tabs.forEach(function(t, i){
+    bar += '<button type="button" role="tab" id="' + id + '-t' + i + '" aria-controls="' + id + '-p' + i + '" aria-selected="' + (i === 0) + '" tabindex="' + (i === 0 ? 0 : -1) + '" data-label="' + esc(t.label) + '">' + esc(t.label) + '</button>';
+    panels += '<div role="tabpanel" class="tabpanel" id="' + id + '-p' + i + '" aria-labelledby="' + id + '-t' + i + '"' + (i ? ' hidden' : '') + '>' + md(t.body.join("\n"), sid + "-" + id + "-" + i).html + '</div>';
+  });
+  return '<div class="tabs" data-tabs><div class="tabbar" role="tablist" aria-label="Choose a framework">' + bar + '</div><p class="tabcap">Your choice applies to every code example on this page that has this tab.</p>' + panels + '</div>';
+}
+function tabSelect(grp, label){
+  var btns = $$('[role="tab"]', grp), hit = null;
+  btns.forEach(function(b){ if (b.dataset.label === label) hit = b; });
+  if (!hit) return false;
+  btns.forEach(function(b){ var on = b === hit; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; var p = document.getElementById(b.getAttribute("aria-controls")); if (p) p.hidden = !on; });
+  return true;
+}
+function initTabs(){
+  var saved = null; try { saved = localStorage.getItem(TABKEY); } catch (e) {}
+  if (saved) $$("[data-tabs]", main).forEach(function(g){ tabSelect(g, saved); });
+}
+main.addEventListener("click", function(e){
+  var b = e.target.closest('.tabbar [role="tab"]'); if (!b) return;
+  var label = b.dataset.label; try { localStorage.setItem(TABKEY, label); } catch (er) {}
+  $$("[data-tabs]", main).forEach(function(g){ tabSelect(g, label); });
+});
+main.addEventListener("keydown", function(e){
+  var b = e.target.closest && e.target.closest('.tabbar [role="tab"]'); if (!b) return;
+  var all = $$('[role="tab"]', b.parentElement), i = all.indexOf(b), n = -1;
+  if (e.key === "ArrowRight") n = (i + 1) % all.length; else if (e.key === "ArrowLeft") n = (i - 1 + all.length) % all.length; else if (e.key === "Home") n = 0; else if (e.key === "End") n = all.length - 1;
+  if (n < 0) return; e.preventDefault(); all[n].focus(); all[n].click();
+});
 function md(src, sid){
   var lines = src.replace(/\r/g, "").split("\n"), i = 0, h = "", heads = [], m;
   while (i < lines.length){
     var L = lines[i];
     if (/^\s*$/.test(L)){ i++; continue; }
     if ((m = L.match(/^```(\w*)/))){ var code = []; i++; while (i < lines.length && !/^```/.test(lines[i])){ code.push(lines[i]); i++; } i++; h += '<pre class="code"' + (m[1] ? ' data-lang="' + m[1] + '"' : "") + "><code>" + esc(code.join("\n")) + "</code></pre>"; continue; }
-    if ((m = L.match(/^:::\s*(\w+)\s*$/))){ var inner = [], depth = 1, fence = false; i++; while (i < lines.length){ if (/^```/.test(lines[i])) fence = !fence; if (!fence){ if (/^:::\s*\w+\s*$/.test(lines[i])) depth++; else if (/^:::\s*$/.test(lines[i]) && !--depth) break; } inner.push(lines[i]); i++; } i++; if (m[1] === "resources"){ h += resList(inner); continue; } var sub = md(inner.join("\n"), sid); h += layer(m[1], sub.html); continue; }
+    if ((m = L.match(/^:::\s*(\w+)\s*$/))){ var inner = [], depth = 1, fence = false; i++; while (i < lines.length){ if (/^```/.test(lines[i])) fence = !fence; if (!fence){ if (/^:::\s*\w+\s*$/.test(lines[i])) depth++; else if (/^:::\s*$/.test(lines[i]) && !--depth) break; } inner.push(lines[i]); i++; } i++; if (m[1] === "resources"){ h += resList(inner); continue; } if (m[1] === "tabs"){ h += tabsBlock(inner, sid); continue; } var sub = md(inner.join("\n"), sid); h += layer(m[1], sub.html); continue; }
     if ((m = L.match(/^####\s+(.*)$/))){ h += '<h4 class="lh4">' + inl(m[1]) + "</h4>"; i++; continue; }
     if ((m = L.match(/^(#{2,3})\s+(.*)$/))){ if (m[1].length === 2){ var aid = sid + "--l" + heads.length; heads.push([aid, m[2]]); h += '<h2 class="lh" id="' + aid + '">' + inl(m[2]) + "</h2>"; } else h += '<h3 class="lh3">' + inl(m[2]) + "</h3>"; i++; continue; }
     if ((m = L.match(/^\[\[fig:([\w-]+)\]\]\s*$/))){ h += figs([m[1]]); i++; continue; }
@@ -211,22 +253,37 @@ function md(src, sid){
 }
 
 /* views */
+function allCourses(){
+  var cs = [{"k": "de", "f": "index.html", "e": "🗄️", "t": "Data engineering course (Google Cloud edition)", "d": "SQL to petabyte-scale platforms on Google Cloud, with diagrams and self-tests: 30 sections and 412 topics."}, {"k": "ai", "f": "agentic-ai-guide.html", "e": "🤖", "t": "Agentic AI course (with glossary)", "d": "Agents, tool use, MCP, memory and RAG, multi-agent systems, evaluation and security, plus a glossary of agentic AI terms."}, {"k": "py", "f": "python-end-to-end-topic-map.html", "e": "🐍", "t": "Python guide", "d": "The language, CPython internals, concurrency, and data structures and algorithms: 48 sections and 976 topics."}, {"k": "spark", "f": "pyspark-streaming-kafka-topic-map.html", "e": "⚡", "t": "PySpark + Kafka guide", "d": "Spark internals, tuning, Structured Streaming and Kafka for data engineering work and interviews: 79 sections and 444 topics."}, {"k": "java", "f": "java-fullstack-guide.html", "e": "☕", "t": "Java full stack guide", "d": "A 24-week plan and Core Java in depth, then Spring Boot, React, microservices and interviews: 18 sections and 333 topics."}, {"k": "calc", "f": "spark-config-calculator.html", "e": "🧮", "t": "Spark sizing calculator (tool)", "d": "Work out how many Spark executors you need, whether it fits your YARN, Kubernetes or Google Cloud cluster, and what is wrong with an existing config."}], here = "agentic-ai-guide.html";
+  return '<section class="courses" aria-labelledby="allc"><h2 id="allc">All courses</h2><p>Every course and tool on this site. Progress is saved separately for each.</p><div class="cgrid">' + cs.map(function(c){
+    var me = c.f === here;
+    return '<a class="ccard' + (me ? ' here' : '') + '" href="' + (me ? '#' : c.f) + '"' + (me ? ' aria-current="page"' : '') + '><span class="ce" aria-hidden="true">' + c.e + '</span><b>' + c.t + '</b><span class="cd">' + c.d + '</span><em>' + (me ? 'You are here' : 'Open →') + '</em></a>';
+  }).join("") + '</div></section>';
+}
+
 function renderHome(){
-  current = null; shell.classList.add("norail"); rail.innerHTML = "";
+  current = null; navId = null; shell.classList.add("norail"); rail.innerHTML = "";
   var last = prefs.last && BY[prefs.last];
   var nfig = Object.keys(FIGS).length;
   var nles = SECS.length;
-  var h = '<div class="col"><section class="hero"><p class="eyebrow">Complete agentic AI course · for data engineers</p><h1>Agentic AI, <em>explained end to end</em></h1><p>A complete course on building AI agents with an on-prem, open-source stack first, from how language models behave to multi-agent systems in production: tool use and function calling, the Model Context Protocol and A2A, design patterns, context engineering, memory and RAG, the main frameworks (LangGraph, Google ADK, the Claude and OpenAI agent SDKs, CrewAI), serving open-weight models on-prem with vLLM and Ollama and deploying on Kubernetes (with Google Cloud as an optional managed path), agents for data engineering on PostgreSQL, Trino and DuckDB, evaluation, security and cost, the Claude platform in depth (Messages API, thinking, caching, tools, Managed Agents, the Agent SDK and Claude Code), real-model code for Claude, Gemini, LangGraph, Google ADK and local models, more frameworks, cloud agent platforms and low-code builders (AWS, Microsoft, Google, n8n, Dify, Langflow), coding, browser and computer-use agents with sandboxes, voice and multimodal agents, fine-tuning, distillation and prompt optimisation, newer protocols (AG-UI, AP2, llms.txt), guardrail services and the EU AI Act, 21 end-to-end agent project blueprints across domains, the AI engineer and forward deployed engineer roles, and a full interview preparation part. Every topic opens in plain words, then explains how it really works with runnable code and diagrams, keeps internals and interview angles in an optional "Go deeper" panel, ends with questions to check yourself and lists resources to learn more. Mark sections as read as you go; progress is saved in this browser.</p></section>';
+  var h = '<div class="col"><section class="hero"><p class="eyebrow">Complete agentic AI course · for data engineers</p><h1>Agentic AI, <em>explained end to end</em></h1><p>A complete course on building AI agents with an on-prem, open-source stack first, from how language models behave to multi-agent systems in production: tool use and function calling, the Model Context Protocol and A2A, design patterns, context engineering, memory and RAG, the main frameworks (LangGraph, Google ADK, the Claude and OpenAI agent SDKs, CrewAI), serving open-weight models on-prem with vLLM and Ollama and deploying on Kubernetes (with Google Cloud as an optional managed path), agents for data engineering on PostgreSQL, Trino and DuckDB, evaluation, security and cost, the Claude platform in depth (Messages API, thinking, caching, tools, Managed Agents, the Agent SDK and Claude Code), real-model code for Claude, Gemini, LangGraph, Google ADK and local models, more frameworks, cloud agent platforms and low-code builders (AWS, Microsoft, Google, n8n, Dify, Langflow), coding, browser and computer-use agents with sandboxes, a "same task, every framework" section that shows one agent in the Claude SDK, LangGraph, Google ADK, OpenAI Agents SDK, CrewAI, PydanticAI and Microsoft Agent Framework with a code tab for each, voice and multimodal agents, fine-tuning, distillation and prompt optimisation, newer protocols (AG-UI, AP2, llms.txt), guardrail services and the EU AI Act, 21 end-to-end agent project blueprints across domains, the AI engineer and forward deployed engineer roles, a full interview preparation part, and the glossary of agentic AI terms built into the course. Every topic opens in plain words, then explains how it really works with runnable code and diagrams, keeps internals and interview angles in an optional "Go deeper" panel, ends with questions to check yourself and lists resources to learn more. Mark sections as read as you go; progress is saved in this browser.</p></section>';
   h += '<div class="stats"><div class="stat"><b>' + nles + '</b><span>sections · ' + Math.round(LESSON_WORDS / 1000) + 'k words</span></div><div class="stat"><b>' + TOTAL + '</b><span>topics, each fully explained</span></div><div class="stat"><b>' + nfig + '</b><span>diagrams</span></div><div class="stat"><b id="homePct">0%</b><span><span id="homeDone">0</span> sections read</span></div></div>';
-  h += '<div class="cta">' + (last ? '<a class="btn pri" href="#' + last.id + '">Continue: ' + esc(last.t) + ' →</a><a class="btn" href="#foundations">Start from the beginning</a>' : '<a class="btn pri" href="#foundations">Start with the foundations →</a><a class="btn" href="#projects">Project blueprints</a><a class="btn" href="#interview">Jump to interview prep</a>') + '<a class="btn" href="agentic-ai-glossary.html">Glossary</a><a class="btn" href="index.html">Data engineering course</a>' + '</div>';
+  h += '<div class="cta">' + (last ? '<a class="btn pri" href="#' + last.id + '">Continue: ' + esc(last.t) + ' →</a><a class="btn" href="#foundations">Start from the beginning</a>' : '<a class="btn pri" href="#foundations">Start with the foundations →</a><a class="btn" href="#projects">Project blueprints</a><a class="btn" href="#interview">Jump to interview prep</a>') + '<a class="btn" href="#glossary">Glossary</a>' + '</div>';
+  h += allCourses();
   h += '<div class="howto"><div><b>Read in order</b>Each section builds on the previous ones. Read "In plain words" first, skip "Go deeper" on a first pass, and answer "Check yourself" before moving on.</div><div><b>Search everything</b>Press <code>/</code> and type an error, config or concept: search covers titles and explanations.</div><div><b>Move quickly</b>Use the sidebar, or <code>[</code> and <code>]</code> for the previous and next section. Click any diagram to enlarge it.</div></div>';
   h += '<div class="parts">';
   PARTS.forEach(function(p, pi){
     var secs = p.s.filter(lvOk); if (!secs.length) return;
-    h += '<div class="pcard" data-k="' + p.k + '"><h3><small>' + ROMAN[pi] + '</small>' + esc(p.n) + '</h3><p>' + esc(p.i) + '</p><ul>' + secs.map(function(s){ return '<li><a href="#' + s.id + '"><span>' + esc(s.t) + '</span><span class="mini"><i data-mini="' + s.id + '"></i></span></a></li>'; }).join("") + '</ul></div>';
+    h += '<div class="pcard" data-k="' + p.k + '"><h3><small>' + ROMAN[pi] + '</small>' + esc(p.n) + '</h3><p>' + esc(p.i) + '</p><ul>' + secs.map(function(s){ return '<li><a href="#' + s.id + '"><span>' + esc(s.t) + '</span>' + (s.gloss ? '<small class="gct">' + s.ids.length + ' terms</small>' : '<span class="mini"><i data-mini="' + s.id + '"></i></span>') + '</a></li>'; }).join("") + '</ul></div>';
   });
   h += '</div>' + foot() + '</div>';
   main.innerHTML = h; document.title = "Agentic AI: complete course"; markNav(); counts();
+}
+function renderGlossHome(){
+  current = null; navId = "glossary"; shell.classList.add("norail"); rail.innerHTML = "";
+  var h = '<div class="col"><section class="hero"><p class="eyebrow">Glossary</p><h1>Agentic AI <em>glossary</em></h1><p>' + esc(GLOSS_INTRO) + ' ' + GTERMS + ' terms in ' + GSECS.length + ' categories. Press / to search.</p></section><div class="parts">';
+  GSECS.forEach(function(s){ h += '<a class="pcardx gcard" href="#' + s.id + '"><b>' + esc(s.t) + '</b><span>' + fmt(s.d) + '</span><em>' + s.ids.length + ' terms</em></a>'; });
+  main.innerHTML = h + '</div>' + foot() + '</div>'; document.title = "Glossary · Agentic AI course"; markNav(); window.scrollTo(0, 0);
 }
 function foot(){ return '<footer class="foot">Explanations, examples and diagrams written for this course. Facts checked against official documentation, specifications and papers as of November 2026. Agent frameworks change monthly: check the release notes of the versions you use.</footer>'; }
 
@@ -264,17 +321,17 @@ function renderCourse(s, focusItem){
 }
 
 function renderSection(s, focusItem){
-  current = s; var p = PARTS[s.pi], idx = SECS.indexOf(s), prev = SECS[idx - 1], next = SECS[idx + 1];
+  current = s; navId = s.id; var LIST = s.gloss ? GSECS : SECS, p = PARTS[s.pi], idx = LIST.indexOf(s), prev = LIST[idx - 1], next = LIST[idx + 1];
   shell.classList.remove("norail");
-  var h = '<div class="col"><article class="sec" data-k="' + s.k + '"><nav class="crumb" aria-label="Breadcrumb"><a href="#">Home</a><span>/</span><span>' + ROMAN[s.pi] + ". " + esc(p.n) + '</span></nav><h1>' + esc(s.t) + '</h1><div class="meta">' + s.lv.map(function(l){ return '<span class="lv lv-' + l + '">' + l + '</span>'; }).join("") + '</div><p class="lede">' + fmt(s.d) + '</p>';
+  var h = '<div class="col"><article class="sec" data-k="' + s.k + '"><nav class="crumb" aria-label="Breadcrumb"><a href="#">Home</a><span>/</span>' + (s.gloss ? '<a href="#glossary">' + ROMAN[s.pi] + ". " + esc(p.n) + '</a>' : '<span>' + ROMAN[s.pi] + ". " + esc(p.n) + '</span>') + '</nav><h1>' + esc(s.t) + '</h1><div class="meta">' + s.lv.map(function(l){ return '<span class="lv lv-' + l + '">' + l + '</span>'; }).join("") + '</div><p class="lede">' + fmt(s.d) + '</p>';
   if (COURSE[s.id]){
     var cr = renderCourse(s);
-    h += cr.html + '<div class="markrow"><button type="button" class="markbtn" data-mark="' + s.id + '" aria-pressed="false">Mark section as read</button></div>';
-    h += '<nav class="pager" aria-label="Section navigation">' + (prev ? '<a href="#' + prev.id + '"><small>← Previous</small><b>' + esc(prev.t) + '</b></a>' : '') + (next ? '<a class="nx" href="#' + next.id + '"><small>Next →</small><b>' + esc(next.t) + '</b></a>' : '') + '</nav>' + foot() + '</article></div>';
-    main.innerHTML = h;
+    h += cr.html + (s.gloss ? '' : '<div class="markrow"><button type="button" class="markbtn" data-mark="' + s.id + '" aria-pressed="false">Mark section as read</button></div>');
+    h += '<nav class="pager" aria-label="Section navigation">' + (prev ? '<a href="#' + prev.id + '"><small>← Previous</small><b>' + esc(prev.t) + '</b></a>' : (s.gloss ? '<a href="#glossary"><small>← Previous</small><b>All categories</b></a>' : '')) + (next ? '<a class="nx" href="#' + next.id + '"><small>Next →</small><b>' + esc(next.t) + '</b></a>' : '') + '</nav>' + foot() + '</article></div>';
+    main.innerHTML = h; initTabs();
     rail.innerHTML = '<div data-k="' + s.k + '"><h4>On this page</h4><ol>' + cr.rails.map(function(x){ return '<li><a href="#' + x[0] + '" data-jump="' + x[0] + '"><span>' + esc(plain(x[1]).replace(/\*\*/g, "")) + '</span></a></li>'; }).join("") + '</ol><h4>Keys</h4><div class="keys"><kbd>/</kbd> search<br><kbd>[</kbd> <kbd>]</kbd> previous / next section<br><kbd>Esc</kbd> clear search</div></div>';
-    document.title = s.t + " · Agentic AI course";
-    prefs.last = s.id; store("prefs", prefs);
+    document.title = s.t + (s.gloss ? " · Glossary · Agentic AI course" : " · Agentic AI course");
+    if (!s.gloss){ prefs.last = s.id; store("prefs", prefs); }
     markNav(); counts(); observe();
     if (focusItem){ var fe = document.getElementById(focusItem); if (fe){ fe.scrollIntoView({block:"center"}); fe.classList.add("flash"); } }
     else window.scrollTo(0, 0);
@@ -333,14 +390,14 @@ function snippet(text, ql){
   return (a ? "…" : "") + hl(t.slice(a, b), ql) + (b < t.length ? "…" : "");
 }
 function renderSearch(raw){
-  var ql = raw.trim().toLowerCase(); current = null; shell.classList.add("norail"); rail.innerHTML = "";
+  var ql = raw.trim().toLowerCase(); current = null; navId = null; shell.classList.add("norail"); rail.innerHTML = "";
   var hits = [];
-  SECS.forEach(function(s){
+  SECS.concat(GSECS).forEach(function(s){
     if (!lvOk(s)) return;
     s.g.forEach(function(g, gi){ g[1].forEach(function(it, ii){
       var body = deepText(s.id, gi, ii) || it[1] || "";
       var hay = plain(it[0] + " " + body + " " + g[0] + " " + s.t).toLowerCase();
-      if (hay.indexOf(ql) >= 0) hits.push({s:s, g:g, gi:gi, ii:ii, it:it, body:body.replace(/```[\s\S]*?```/g, " ").replace(/:::\s*\w*/g, " ").replace(/[#*>|]|\?\?|\[\[fig:[\w-]+\]\]/g, ""), score:(plain(it[0]).toLowerCase().indexOf(ql) >= 0 ? 0 : 1)});
+      if (hay.indexOf(ql) >= 0) hits.push({s:s, g:g, gi:gi, ii:ii, it:it, body:body.replace(/```[\s\S]*?```/g, " ").replace(/:::\s*\w*|^@@ /gm, " ").replace(/[#*>|]|\?\?|\[\[fig:[\w-]+\]\]/g, ""), score:(plain(it[0]).toLowerCase().indexOf(ql) >= 0 ? 0 : 1)});
     }); });
   });
   hits.sort(function(a, b){ return a.score - b.score; });
@@ -365,7 +422,7 @@ function renderSearch(raw){
   if (hits.length && lhits.length) h += '<h2 class="sh">In topics</h2>';
   hits.slice(0, 250).forEach(function(x){
     var id = x.s.id + "." + x.gi + "." + x.ii;
-    h += '<a class="hit" href="#' + x.s.id + ':' + x.gi + '.' + x.ii + '" data-k="' + x.s.k + '"><small>' + esc(x.s.t) + ' › ' + esc(plain(x.g[0])) + '' + '</small><b>' + hl(x.it[0], ql) + '</b>' + (x.body ? '<span>' + snippet(x.body, ql) + '</span>' : '') + '</a>';
+    h += '<a class="hit" href="#' + x.s.id + ':' + x.gi + '.' + x.ii + '" data-k="' + x.s.k + '"><small>' + (x.s.gloss ? '<span class="glt">Glossary</span> ' : '') + esc(x.s.t) + (x.s.gloss ? '' : ' › ' + esc(plain(x.g[0]))) + '</small><b>' + hl(x.it[0], ql) + '</b>' + (x.body ? '<span>' + snippet(x.body, ql) + '</span>' : '') + '</a>';
   });
   if (hits.length > 250) h += '<p class="empty">Showing the first 250. Refine your search to see more.</p>';
   main.innerHTML = h + '</div>'; markNav();
@@ -378,6 +435,7 @@ function route(){
   if (window.PRACTICE_VIEW && /^practice(\/|$)/.test(hash)){ current = null; markNav(); setPrac(true); document.body.classList.remove("navopen"); if (window.PRACTICE_VIEW) window.PRACTICE_VIEW(hash.split("/").slice(1)); return; }
   setPrac(false);
   if (!hash){ renderHome(); return; }
+  if (hash === "glossary"){ renderGlossHome(); return; }
   var parts = hash.split(":"), s = BY[parts[0]];
   if (!s){ var grp = hash.split("--"); if (BY[grp[0]]){ renderSection(BY[grp[0]]); var g = document.getElementById(hash); if (g) g.scrollIntoView(); return; } renderHome(); return; }
   renderSection(s, parts[1] ? "t-" + s.id + "-" + parts[1].replace(".", "-") : null);
@@ -397,7 +455,7 @@ document.addEventListener("keydown", function(e){
   var typing = /input|textarea|select/i.test((document.activeElement || {}).tagName || "");
   if (e.key === "/" && !typing){ e.preventDefault(); q.focus(); q.select(); return; }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-  if ((e.key === "]" || e.key === "[") && current){ var i = SECS.indexOf(current) + (e.key === "]" ? 1 : -1); if (SECS[i]) location.hash = SECS[i].id; }
+  if ((e.key === "]" || e.key === "[") && current){ var LS = current.gloss ? GSECS : SECS, i = LS.indexOf(current) + (e.key === "]" ? 1 : -1); if (LS[i]) location.hash = LS[i].id; }
   if (e.key === "Escape") document.body.classList.remove("navopen");
 });
 

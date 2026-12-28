@@ -19,7 +19,7 @@ The second idea is just as important: **most problems do not need an agent.** A 
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** The model-API examples in this section use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. Some smaller from-scratch examples still use a plain mock function to show the control flow.
+> **Tip:** The model-API examples in this section use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill.
 
 ## Agents and LLMs
 
@@ -1125,30 +1125,34 @@ This topic is the one interviewers probe most, because it separates people who h
 The [Agent design patterns](#patterns) section builds each of these. Here is a chain with a router and two gates, for triaging pipeline alerts. Note that the model never decides what happens next; the code does, and the code checks the model's output at each gate:
 
 ```python
-def mock_llm(prompt):
-    """Scripted stand-in for a model call, keyed on the step's instruction."""
-    if prompt.startswith("Classify"):
-        return "schema_change"
-    if prompt.startswith("Draft"):
-        return "ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;"
-    return "unknown"
+import anthropic
+
+def claude_llm(client, model="claude-haiku-5-5"):
+    """One Messages API call as llm(prompt) -> text. The workflow around it stays plain code."""
+    def llm(prompt):
+        resp = client.messages.create(model=model, max_tokens=300,
+                                      messages=[{"role": "user", "content": prompt}])
+        return resp.content[0].text.strip()
+    return llm
 
 ALLOWED = {"schema_change", "late_data", "bad_values"}
 
 def triage_workflow(alert, llm):
-    label = llm(f"Classify this alert as one of {sorted(ALLOWED)}: {alert}")
+    label = llm(f"Classify this alert as one of {sorted(ALLOWED)}. Reply with the label only.\n{alert}")
     if label not in ALLOWED:                       # gate: check the model's output in code
         return {"route": "human", "reason": f"unexpected label {label!r}"}
     if label != "schema_change":
         return {"route": "runbook", "label": label}
-    fix = llm(f"Draft a SQL fix for this schema change: {alert}")
+    fix = llm(f"Draft a SQL fix for this schema change. Reply with one SQL statement only.\n{alert}")
     if not fix.upper().startswith("ALTER TABLE"):  # gate: only one kind of statement allowed
         return {"route": "human", "reason": "unexpected SQL"}
     return {"route": "review", "label": label, "sql": fix}
 
-print(triage_workflow("KeyError: 'customer_id' in transform_orders", mock_llm))
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", claude_llm(anthropic.Anthropic())))
 # {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed line is real output of this code run through `anthropic` 2.14.0 against a scripted local HTTP transport that answered the classify request with `schema_change` and the draft request with the `ALTER TABLE` statement, so no key or network was used and the log showed two `claude-haiku-5-5` requests. A live Haiku writes its own answers, and the gates are what the example teaches. For a free run, pass `lambda prompt: model.invoke(prompt).content` as `llm`, with `model` from `make_model("gemini")` or `make_model("ollama")` in [Building agents with real models](#realmodels): the workflow only needs a function from prompt to text.
 
 Every path through this function can be listed, tested and costed in advance. It makes at most two model calls. It can be scheduled in Apache Airflow like any other task, and when it goes wrong, the log tells you which step failed.
 

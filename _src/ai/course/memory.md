@@ -282,10 +282,9 @@ def threshold_request(client, messages):
 # LangChain 1.5: the same ideas as agent middleware
 from langchain.agents.middleware import (SummarizationMiddleware, ContextEditingMiddleware,
                                          ClearToolUsesEdit)
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
+from langchain_anthropic import ChatAnthropic
 
-summarizer = GenericFakeChatModel(messages=iter([AIMessage("summary...")]))  # in production: a small chat model
+summarizer = ChatAnthropic(model="claude-haiku-5-5", max_tokens=400)   # a small, cheap model writes the summaries
 middleware = [
     ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=30_000, keep=3)]),
     SummarizationMiddleware(model=summarizer, trigger=("tokens", 60_000), keep=("messages", 20)),
@@ -299,7 +298,7 @@ compaction = EventsCompactionConfig(compaction_interval=5, overlap_size=1)
 # app = App(name="oncall", root_agent=root_agent, events_compaction_config=compaction)
 ```
 
-The three Claude functions were run against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform).
+The three Claude functions were run against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform). The LangChain block was run as far as building the `ChatAnthropic` summarizer and both middleware objects (`langchain-anthropic` 1.9.1); the summary call itself needs a key and a history past 60,000 tokens.
 
 **Prompt caching.** Clearing and compaction reduce the tokens you send. Prompt caching reduces what you pay for the tokens you keep sending. The provider stores the processed state of a request's prefix; a later request with a byte-identical prefix reuses it at a fraction of the price and with lower latency. On Claude you mark cache breakpoints with `cache_control` on a block (or set a top-level `cache_control` that marks the last cacheable block automatically); cache writes cost more than normal input (1.25 times base for the default five-minute lifetime, more for one hour) and cache reads much less (about a tenth). The response's `usage` reports `cache_creation_input_tokens` and `cache_read_input_tokens`, which you should log. Self-hosted models get the same benefit from the inference server: vLLM's automatic prefix caching keeps the KV cache (the model's processed state for each token) of recent prefixes in GPU memory and reuses it for any request that starts the same way, which cuts latency and raises throughput rather than a bill. Hosted Gemini models offer implicit caching and explicit context caches with a TTL.
 
@@ -388,6 +387,7 @@ A bank teller handling your request across three visits does not ask for your st
 
 ```python
 import json, sqlite3
+import anthropic
 
 class Checkpointer:
     """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
@@ -406,14 +406,17 @@ class Checkpointer:
         return [s for (s,) in self.db.execute(
             "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
 
-def mock_model(state):
-    """Scripted assistant: remembers the table named earlier in the same thread."""
-    last = state["messages"][-1]["content"]
-    if "orders_daily" in last:
-        return "orders_daily last loaded 2026-11-24 05:10 UTC."
-    if "it" in last.split() and state["focus"]:
-        return f"{state['focus']} has 3 upstream tasks."
-    return "Which table do you mean?"
+client = anthropic.Anthropic()
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    resp = client.messages.create(model="claude-haiku-5-5", max_tokens=200,
+                                  system=system, messages=state["messages"])
+    return resp.content[0].text.strip()
 
 def chat_turn(cp, thread_id, user_text):
     step, state = cp.latest(thread_id)
@@ -421,7 +424,7 @@ def chat_turn(cp, thread_id, user_text):
     state["messages"].append({"role": "user", "content": user_text})
     if "orders_daily" in user_text:
         state["focus"] = "orders_daily"                         # a typed field, not just chat text
-    state["messages"].append({"role": "assistant", "content": mock_model(state)})
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
     cp.put(thread_id, step + 1, state)
     return state["messages"][-1]["content"]
 
@@ -435,6 +438,8 @@ print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
 print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
 # [1, 2] orders_daily
 ```
+
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that answered with the three replies shown (three `claude-haiku-5-5` requests, so no key or network was used); a live Haiku words its answers differently. What the example teaches does not depend on the wording: the saved `focus` field reaches the model through the system prompt, so thread `t-1` resolves "it" and the fresh thread `t-2` has to ask. For a free run, put a Gemini or Ollama model from `make_model` in [Building agents with real models](#realmodels) behind `model_reply`.
 
 Every checkpoint is kept, not overwritten. That gives you replay (load step 1 and re-run step 2 with a new prompt), audit (what did the agent know when it acted?) and recovery after a crash mid-step.
 
@@ -585,6 +590,7 @@ Semantic memory answers "what is true?", episodic memory "what happened last tim
 
 ```python
 import json, math, re
+import anthropic
 
 def words(text):
     return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
@@ -622,19 +628,32 @@ class MemoryStore:
             del self.items[k]
         return len(stale)
 
-def mock_extract(conversation):
-    """Stand-in for a model call that turns a finished conversation into candidate memories."""
-    return json.dumps([
-        {"kind": "semantic", "key": "billing_project", "importance": 0.8,
-         "text": "Priya runs orders queries in the eu-billing project"},
-        {"kind": "episodic", "key": "2026-11-03-orders-late", "importance": 0.6,
-         "text": "orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00"},
-        {"kind": "procedural", "key": "answer_style", "importance": 0.9,
-         "text": "Show the SQL first, then a two-line explanation"},
-    ])
+MEMORIES = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"memories": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "properties": {"kind": {"type": "string", "enum": ["semantic", "episodic", "procedural"]},
+                       "key": {"type": "string"}, "importance": {"type": "number"}, "text": {"type": "string"}},
+        "required": ["kind", "key", "importance", "text"]}}},
+    "required": ["memories"]}}}
+
+def extract(client, conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=1000, output_config=MEMORIES,
+        system="Extract at most three durable memories from this conversation. Each text is one complete "
+               "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+               "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+               "importance is 0 to 1.",
+        messages=[{"role": "user", "content": conversation}])
+    return json.loads(resp.content[0].text)["memories"]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
 
 store = MemoryStore()
-for mem in json.loads(mock_extract("...")):
+for mem in extract(anthropic.Anthropic(), CONVERSATION):
     store.write("priya", mem, now=0)                            # day 0
 store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
                       "text": "Priya runs orders queries in the us-billing project"}, now=40)
@@ -649,6 +668,8 @@ print(store.items[("priya", "semantic", "billing_project")]["replaces"])
 print("forgotten:", store.forget(now=400))
 # forgotten: 1
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that answered the one `claude-haiku-5-5` extraction request with the three memories the output shows (no key or network was used). A live Haiku writes its own wording and keys, so the scores will differ a little; the structured output (`output_config` with a JSON schema) guarantees the shape, and stable keys are what make the day-40 update work, so keep the key instruction in the prompt. For a free run, ask a Gemini or Ollama model from `make_model` in [Building agents with real models](#realmodels) for the same JSON.
 
 What to notice:
 
@@ -716,11 +737,12 @@ Once you know what to remember, you still need a filing cabinet. Some cabinets a
 
 The rest of this topic shows the first three, all of which you can run on your own servers.
 
-**The Claude memory tool.** Anthropic provides a client-side tool, type `memory_20250818` with name `memory`. When it is in the request, Claude checks a `/memories` directory before starting and records progress and learnings as it works, using commands `view`, `create`, `str_replace`, `insert`, `delete` and `rename`. Your application runs those commands against storage you control and returns the results as `tool_result` blocks; the tool is generally available and needs no beta header. Because it is your code that touches storage, your code must make sure no path escapes the memory root. The handler below implements four commands with a path check and replays a scripted session of tool calls:
+**The Claude memory tool.** Anthropic provides a client-side tool, type `memory_20250818` with name `memory`. When it is in the request, Claude checks a `/memories` directory before starting and records progress and learnings as it works, using commands `view`, `create`, `str_replace`, `insert`, `delete` and `rename`. Your application runs those commands against storage you control and returns the results as `tool_result` blocks; the tool is generally available and needs no beta header. Because it is your code that touches storage, your code must make sure no path escapes the memory root. The handler below implements four commands with a path check, and Claude drives it across two separate conversations:
 
 ```python
 import json, tempfile
 from pathlib import Path
+import anthropic
 
 ROOT = Path(tempfile.mkdtemp()) / "priya"       # one directory per user in a real system
 ROOT.mkdir(parents=True)
@@ -757,30 +779,53 @@ def memory_tool(command, path=None, file_text=None, old_str=None, new_str="", **
         return f"Successfully deleted {path}"
     raise ValueError(f"unsupported command {command}")
 
-# A scripted model session: check memory, save a preference, later correct it, then try to escape
-calls = [
-    {"command": "view", "path": "/memories"},
-    {"command": "create", "path": "/memories/preferences.md",
-     "file_text": "- billing project: eu-billing\n- answer style: SQL first\n"},
-    {"command": "str_replace", "path": "/memories/preferences.md",
-     "old_str": "eu-billing", "new_str": "us-billing"},
-    {"command": "view", "path": "/memories/preferences.md"},
-    {"command": "view", "path": "/memories/../../etc/passwd"},
-]
-for i, call in enumerate(calls):
-    block = {"type": "tool_use", "id": f"tu_{i}", "name": "memory", "input": call}
+def handle(inp):
+    """Run one memory command; failures go back to the model as an error result."""
     try:
-        result = {"type": "tool_result", "tool_use_id": block["id"], "content": memory_tool(**block["input"])}
+        return memory_tool(**inp), False
     except (ValueError, OSError) as exc:
-        result = {"type": "tool_result", "tool_use_id": block["id"], "content": str(exc), "is_error": True}
-    print(("ERROR " if result.get("is_error") else "") + result["content"])
-# Directory /memories: (empty)
-# File created successfully at: /memories/preferences.md
-# The memory file has been edited.
+        return str(exc), True
+
+client = anthropic.Anthropic()
+MEMORY = [{"type": "memory_20250818", "name": "memory"}]      # the whole tool definition
+
+def session(user_text, max_steps=8):
+    """One conversation. The notes in ROOT survive between sessions; the messages list does not."""
+    messages = [{"role": "user", "content": user_text}]
+    for _ in range(max_steps):
+        resp = client.messages.create(model="claude-sonnet-5-6", max_tokens=1000,
+                                      tools=MEMORY, messages=messages)
+        messages.append({"role": "assistant", "content": resp.content})
+        if resp.stop_reason != "tool_use":
+            return
+        results = []
+        for b in resp.content:
+            if b.type == "tool_use":
+                content, is_error = handle(b.input)
+                print("  ", b.input["command"], b.input.get("path"), "(error)" if is_error else "")
+                results.append({"type": "tool_result", "tool_use_id": b.id,
+                                "content": content, "is_error": is_error})
+        messages.append({"role": "user", "content": results})
+
+print("session 1")
+session("I run orders queries in the eu-billing project and like the SQL first. Remember that.")
+print("session 2 (fresh conversation, same notes)")
+session("Correction: I moved to the us-billing project. Please update your notes.")
+print(handle({"command": "view", "path": "/memories/preferences.md"})[0])
+print(handle({"command": "view", "path": "/memories/../../etc/passwd"}))     # what a bad path gets back
+# session 1
+#    view /memories
+#    create /memories/preferences.md
+# session 2 (fresh conversation, same notes)
+#    view /memories
+#    view /memories/preferences.md
+#    str_replace /memories/preferences.md
 #      1	- billing project: us-billing
 #      2	- answer style: SQL first
-# ERROR path escapes the memory directory: /memories/../../etc/passwd
+# ('path escapes the memory directory: /memories/../../etc/passwd', True)
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that played the commands shown, then a closing sentence in each session (seven `claude-sonnet-5-6` requests, and no key or network was used); the file handler and the path check ran for real. A live Sonnet chooses its own file names and wording, so expect a different file; the API also adds its memory instruction to the system prompt for you. The last line cannot come from the model in practice, so the example calls the handler directly with a traversal path: it is the one check your code must enforce whatever the model sends. For a free run, the memory tool is a Claude feature; with another model, expose the same handler as an ordinary function tool through `make_model` in [Building agents with real models](#realmodels).
 
 With a real client, the tool definition is the whole configuration: `tools=[{"type": "memory_20250818", "name": "memory"}]`. The Python SDK (2.13.0) also ships `BetaAbstractMemoryTool` to subclass with your own storage and a ready-made `BetaLocalFilesystemMemoryTool(base_path=...)` that works with `client.beta.messages.tool_runner`. The memory tool pairs naturally with context editing: clear old tool results, but exclude `memory`, so the agent's notes survive while bulky results go.
 
@@ -1197,10 +1242,11 @@ Classic RAG is a vending machine: one button press, one search, whatever comes o
 
 The cost is more model calls and more latency. Use it when questions are open, multi-step or messy; keep one-shot RAG for simple lookups ([Agent design patterns](#patterns) on workflows versus agents applies directly).
 
-**From scratch.** The agent below has one tool, `search_docs`, that grades its own hits and returns `no_relevant_results` with a hint when nothing passes the threshold. The mock model, in the Messages API shape, starts with a vague query, rewrites it after an empty result, then makes a second hop from the lineage document to the owners of the source tables. A final check in code confirms that every citation in the answer was actually retrieved.
+**From scratch.** The agent below has one tool, `search_docs`, that grades its own hits and returns `no_relevant_results` with a hint when nothing passes the threshold. Claude calls it through `tools=[...]` in a plain loop. Told to use exact names, it starts with a vague query, rewrites it after an empty result, then makes a second hop from the lineage document to the owners of the source tables. A final check in code confirms that every citation in the answer was actually retrieved.
 
 ```python
 import json, re
+import anthropic
 
 CHUNKS = {
     "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
@@ -1222,37 +1268,30 @@ def search_docs(query, k=2, min_score=0.5):
     good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
     return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
 
-def mock_model(messages):
-    """Scripted model in the Messages API shape; it reads earlier tool results to decide."""
-    seen = " ".join(b["content"] for m in messages if isinstance(m["content"], list)
-                    for b in m["content"] if b["type"] == "tool_result")
-    def use(q, n):
-        return {"stop_reason": "tool_use", "content": [
-            {"type": "tool_use", "id": f"tu_{n}", "name": "search_docs", "input": {"query": q}}]}
-    if not seen:
-        return use("who owns revenue", 1)                       # vague first query
-    if "no_relevant_results" in seen and "lineage/" not in seen:
-        return use("finance.revenue_daily built from", 2)       # rewrite with exact names
-    if "lineage/revenue_daily" in seen and "runbook/orders_daily" not in seen:
-        return use("raw.orders raw.refunds owner", 3)           # second hop
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text":
-            "finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. "
-            "Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds "
-            "[runbook/refunds_daily]."}]}
+TOOLS = [{"name": "search_docs", "description": "Search the data platform docs. Returns the best matching "
+          "chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names.",
+          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}]
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+client = anthropic.Anthropic()
 
 def run(question, max_steps=6):
     messages = [{"role": "user", "content": question}]
     for _ in range(max_steps):
-        reply = mock_model(messages)
-        messages.append({"role": "assistant", "content": reply["content"]})
-        if reply["stop_reason"] == "end_turn":
-            return reply["content"][0]["text"], messages
+        reply = client.messages.create(model="claude-sonnet-5-6", max_tokens=1000, system=SYSTEM,
+                                       tools=TOOLS, messages=messages)
+        messages.append({"role": "assistant", "content": reply.content})
+        if reply.stop_reason != "tool_use":
+            return next(b.text for b in reply.content if b.type == "text"), messages
         results = []
-        for b in reply["content"]:
-            out = search_docs(**b["input"])
-            print("search:", b["input"]["query"], "->",
+        for b in reply.content:
+            if b.type != "tool_use":
+                continue
+            out = search_docs(**b.input)
+            print("search:", b.input["query"], "->",
                   "none" if isinstance(out, dict) else [h["id"] for h in out])
-            results.append({"type": "tool_result", "tool_use_id": b["id"], "content": json.dumps(out)})
+            results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out)})
         messages.append({"role": "user", "content": results})
     return "stopped: step limit", messages
 
@@ -1263,11 +1302,13 @@ answer, messages = run("Who should I contact about finance.revenue_daily being w
 print(answer)
 # finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
 cited = set(re.findall(r"\[([\w/]+)\]", answer))
-retrieved = {h["id"] for m in messages if isinstance(m["content"], list) for b in m["content"]
-             if b["type"] == "tool_result" for h in json.loads(b["content"]) if isinstance(h, dict)}
+retrieved = {h["id"] for m in messages if m["role"] == "user" and isinstance(m["content"], list)
+             for b in m["content"] for h in json.loads(b["content"]) if isinstance(h, dict)}
 print("all citations retrieved:", cited <= retrieved)
 # all citations retrieved: True
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that played the three searches and the final answer (four `claude-sonnet-5-6` requests; the retrieval tool and the citation check ran for real). A live Sonnet picks its own queries, so the first search may already use exact names and skip the empty result; the grading in the tool and the citation check do the same work either way. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 Four mechanisms are at work, and each maps to a research method:
 
@@ -1613,17 +1654,27 @@ def communities(triples):
         groups.append(sorted(group))
     return groups
 
-def mock_summarize(group):
-    """Stand-in for a model call that writes a community report at indexing time."""
-    owners = sorted(o for s, r, o in TRIPLES if r == "owned_by" and s in group)
-    tables = [n for n in group if "." in n]
-    return f"{len(tables)} tables; owners: {', '.join(owners)}"
+import anthropic
+client = anthropic.Anthropic()
+
+def summarize(group):
+    """One Haiku 5.5 call that writes a community report at indexing time, from the triples inside the group."""
+    facts = [t for t in TRIPLES if t[0] in group]
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=200,
+        system="Write a one-line report for a group of data platform entities. Use exactly this form: "
+               "'<n> tables; owners: <comma-separated owners>'. Count only names that contain a dot. "
+               "Use only the triples given.",
+        messages=[{"role": "user", "content": f"Entities: {group}\nTriples: {facts}"}])
+    return resp.content[0].text.strip()
 
 for g in communities(TRIPLES):
-    print(mock_summarize(g))
+    print(summarize(g))
 # 2 tables; owners: growth-data
 # 3 tables; owners: fin-eng, payments-data
 ```
+
+Needs `ANTHROPIC_API_KEY`. The two report lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (two `claude-haiku-5-5` requests, one per community), and the groups and the triples sent in each request are the real ones. A live Haiku can count tables or order owners differently, which is the reason real GraphRAG reports are free text that people spot-check, not a format code relies on.
 
 The local search returns two complete paths, which is exactly the evidence an answer needs, with every hop citable. The global step turned ten triples into two community reports; in a real system, reports are written by a model at indexing time, and a global question is answered by asking each report for relevant points (map) and combining them (reduce).
 

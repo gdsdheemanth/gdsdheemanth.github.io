@@ -19,7 +19,7 @@ Evaluation and observability are two halves of one loop. **Evaluation** runs the
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and the standard library, with a scripted mock model or mock judge in the provider's message shape, so you see the real control flow without an API key. The tracing examples were run in a virtual environment with opentelemetry-sdk 1.45.2, opentelemetry-exporter-otlp-proto-http 1.45.2 and opentelemetry-semantic-conventions 0.66b2.
+> **Tip:** From-scratch examples run with plain `python3` and the standard library, with a scripted mock agent for the metric and statistics demonstrations. The examples that call a model use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`; their printed outputs came from a scripted local HTTP transport under the real SDK, so no key, network or bill was involved. The tracing examples were run in a virtual environment with opentelemetry-sdk 1.45.2, opentelemetry-exporter-otlp-proto-http 1.45.2 and opentelemetry-semantic-conventions 0.66b2.
 
 ## Evaluation
 
@@ -852,10 +852,11 @@ A trace is the itinerary of one request: the agent was invoked at 10:02:01, aske
 
 [[fig:eval_trace]]
 
-The program instruments the agent loop by hand with the real OpenTelemetry SDK and prints every finished span through the SDK's `ConsoleSpanExporter`. The model is the scripted mock again, in the Messages API shape with a `usage` block; its first SQL query uses a wrong column, so one tool span records an error. Two small changes keep the output readable and stable: a counting id generator instead of random ids, and a one-line formatter (without it the exporter prints one JSON object per span, shown below).
+The program instruments the agent loop by hand with the real OpenTelemetry SDK and prints every finished span through the SDK's `ConsoleSpanExporter`. The model is Claude Sonnet 5.6 through the Messages API (`tools=`, `tool_use` and `tool_result` blocks), and the spans carry the token counts the API returns in `usage`. The first SQL query uses a wrong column, so one tool span records an error. Two small changes keep the output readable and stable: a counting id generator instead of random ids, and a one-line formatter (without it the exporter prints one JSON object per span, shown below).
 
 ```python
 import json
+import anthropic
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -877,7 +878,7 @@ def one_line(span):      # compact output; the default formatter prints one JSON
     extra = (f" tokens={a['gen_ai.usage.input_tokens']}/{a['gen_ai.usage.output_tokens']}"
              if "gen_ai.usage.input_tokens" in a else "")
     if "error.type" in a: extra += f" error.type={a['error.type']}"
-    return f"span={span.context.span_id:02d} parent={parent} {span.name:<24} " \
+    return f"span={span.context.span_id:02d} parent={parent} {span.name:<26} " \
            f"{span.kind.name:<8} {span.status.status_code.name:<5}{extra}\n"
 
 provider = TracerProvider(resource=Resource.create({"service.name": "analyst-agent",
@@ -888,23 +889,13 @@ provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(formatter=on
 trace.set_tracer_provider(provider)
 tracer = trace.get_tracer("analyst.agent", "1.4.0")
 
-# ======== 2. the mock model (Messages API shape) and a tool ========
-MODEL = "local-llama-70b"           # e.g. an open-weight model served by vLLM
-def mock_model(messages):
-    n_results = sum(1 for m in messages if m["role"] == "user" and isinstance(m["content"], list))
-    if n_results == 0:
-        content = [{"type": "tool_use", "id": "tu_1", "name": "run_sql",
-                    "input": {"sql": "SELECT SUM(amount) FROM orders"}}]
-        return {"id": "msg_1", "stop_reason": "tool_use", "content": content,
-                "usage": {"input_tokens": 812, "output_tokens": 41}}
-    if n_results == 1:
-        content = [{"type": "tool_use", "id": "tu_2", "name": "run_sql",
-                    "input": {"sql": "SELECT SUM(amount_eur) FROM orders WHERE status='completed'"}}]
-        return {"id": "msg_2", "stop_reason": "tool_use", "content": content,
-                "usage": {"input_tokens": 960, "output_tokens": 48}}
-    return {"id": "msg_3", "stop_reason": "end_turn",
-            "content": [{"type": "text", "text": "Completed revenue is 790 EUR."}],
-            "usage": {"input_tokens": 1034, "output_tokens": 12}}
+# ======== 2. a real Claude client and a tool ========
+MODEL = "claude-sonnet-5-6"
+client = anthropic.Anthropic(open_telemetry=False)   # reads ANTHROPIC_API_KEY; the SDK's own spans are off here
+TOOLS = [{"name": "run_sql", "description": "Run one read-only SQL query on the orders table "
+          "(columns: order_id, status, amount_eur) and return the rows.",
+          "input_schema": {"type": "object", "properties": {"sql": {"type": "string"}},
+                           "required": ["sql"]}}]
 
 def run_sql(sql):
     if "amount_eur" not in sql:
@@ -914,21 +905,21 @@ def run_sql(sql):
 # ======== 3. instrumented agent loop: invoke_agent > chat > execute_tool ========
 def traced_chat(messages):
     with tracer.start_as_current_span(f"chat {MODEL}", kind=SpanKind.CLIENT) as span:
-        span.set_attributes({"gen_ai.operation.name": "chat", "gen_ai.provider.name": "vllm",
+        span.set_attributes({"gen_ai.operation.name": "chat", "gen_ai.provider.name": "anthropic",
                              "gen_ai.request.model": MODEL, "gen_ai.request.max_tokens": 1024})
-        resp = mock_model(messages)
-        span.set_attributes({"gen_ai.response.id": resp["id"],
-                             "gen_ai.response.finish_reasons": [resp["stop_reason"]],
-                             "gen_ai.usage.input_tokens": resp["usage"]["input_tokens"],
-                             "gen_ai.usage.output_tokens": resp["usage"]["output_tokens"]})
+        resp = client.messages.create(model=MODEL, max_tokens=1024, tools=TOOLS, messages=messages)
+        span.set_attributes({"gen_ai.response.id": resp.id,
+                             "gen_ai.response.finish_reasons": [resp.stop_reason],
+                             "gen_ai.usage.input_tokens": resp.usage.input_tokens,
+                             "gen_ai.usage.output_tokens": resp.usage.output_tokens})
         return resp
 
 def traced_tool(block):
-    with tracer.start_as_current_span(f"execute_tool {block['name']}", kind=SpanKind.INTERNAL) as span:
-        span.set_attributes({"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": block["name"],
-                             "gen_ai.tool.type": "function", "gen_ai.tool.call.id": block["id"]})
+    with tracer.start_as_current_span(f"execute_tool {block.name}", kind=SpanKind.INTERNAL) as span:
+        span.set_attributes({"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": block.name,
+                             "gen_ai.tool.type": "function", "gen_ai.tool.call.id": block.id})
         try:
-            return json.dumps(run_sql(**block["input"])), False
+            return json.dumps(run_sql(**block.input)), False
         except ValueError as e:
             span.set_status(Status(StatusCode.ERROR, str(e)))
             span.set_attribute("error.type", type(e).__name__)
@@ -937,17 +928,17 @@ def traced_tool(block):
 def run_agent(question, conversation_id):
     with tracer.start_as_current_span("invoke_agent analyst", kind=SpanKind.INTERNAL) as span:
         span.set_attributes({"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "analyst",
-                             "gen_ai.provider.name": "vllm", "gen_ai.conversation.id": conversation_id})
+                             "gen_ai.provider.name": "anthropic", "gen_ai.conversation.id": conversation_id})
         messages = [{"role": "user", "content": question}]
         for _ in range(5):
             resp = traced_chat(messages)
-            messages.append({"role": "assistant", "content": resp["content"]})
-            if resp["stop_reason"] != "tool_use":
-                return resp["content"][0]["text"]
+            messages.append({"role": "assistant", "content": resp.content})
+            if resp.stop_reason != "tool_use":
+                return resp.content[0].text
             results = []
-            for block in [b for b in resp["content"] if b["type"] == "tool_use"]:
+            for block in [b for b in resp.content if b.type == "tool_use"]:
                 content, err = traced_tool(block)
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
+                results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": content, "is_error": err})
             messages.append({"role": "user", "content": results})
 
@@ -957,20 +948,22 @@ print(run_agent("What is completed revenue?", conversation_id="conv_42"))
 Output (spans print when they **end**, so children come before their parent):
 
 ```text
-span=02 parent=01 chat local-llama-70b     CLIENT   UNSET tokens=812/41
-span=03 parent=01 execute_tool run_sql     INTERNAL ERROR error.type=ValueError
-span=04 parent=01 chat local-llama-70b     CLIENT   UNSET tokens=960/48
-span=05 parent=01 execute_tool run_sql     INTERNAL UNSET
-span=06 parent=01 chat local-llama-70b     CLIENT   UNSET tokens=1034/12
-span=01 parent=-- invoke_agent analyst     INTERNAL UNSET
+span=02 parent=01 chat claude-sonnet-5-6     CLIENT   UNSET tokens=812/41
+span=03 parent=01 execute_tool run_sql       INTERNAL ERROR error.type=ValueError
+span=04 parent=01 chat claude-sonnet-5-6     CLIENT   UNSET tokens=960/48
+span=05 parent=01 execute_tool run_sql       INTERNAL UNSET
+span=06 parent=01 chat claude-sonnet-5-6     CLIENT   UNSET tokens=1034/12
+span=01 parent=-- invoke_agent analyst       INTERNAL UNSET
 Completed revenue is 790 EUR.
 ```
 
-Each line is one span, and the parent column rebuilds the tree: one `invoke_agent` span (01) with five children, alternating model calls and tool calls. Span 03 has status `ERROR` with `error.type=ValueError`; that is the wrong-column query, and a backend lets you filter for exactly those spans across millions of traces. Token usage sits on each `chat` span, so cost per trace is a sum over spans. With the default formatter, the first `chat` span looks like this (timestamps and the instance id vary per run):
+Needs `ANTHROPIC_API_KEY`. The lines above are real output of this code on `anthropic` 2.14.0 and `opentelemetry-sdk` 1.45.2 against a scripted local HTTP transport that answered with a wrong-column query, a corrected query and a final answer (so no key or network was used, and the token numbers are the ones the script returned). A live Sonnet writes its own queries and may get the column right the first time, which gives a shorter trace with no error span; the tracing code is the same. For a free run, call a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels) and set the provider and model attributes to match.
+
+Each line is one span, and the parent column rebuilds the tree: one `invoke_agent` span (01) with five children, alternating model calls and tool calls. Span 03 has status `ERROR` with `error.type=ValueError`; that is the wrong-column query, and a backend lets you filter for exactly those spans across millions of traces. Token usage sits on each `chat` span, so cost per trace is a sum over spans. With the default formatter, the first `chat` span looks like this (timestamps and the instance id vary per run). Recent `anthropic` releases can also emit their own `CLIENT` span for each API call when a tracer provider is registered, as a child of the `chat` span; the example passes `open_telemetry=False` so only the hand-made tree prints, and a real service would keep the SDK's span and drop one of the two:
 
 ```json
 {
-    "name": "chat local-llama-70b",
+    "name": "chat claude-sonnet-5-6",
     "context": {
         "trace_id": "0x000000000000000000000000000a6e47",
         "span_id": "0x0000000000000002",
@@ -978,15 +971,15 @@ Each line is one span, and the parent column rebuilds the tree: one `invoke_agen
     },
     "kind": "SpanKind.CLIENT",
     "parent_id": "0x0000000000000001",
-    "start_time": "2026-11-29T17:13:15.419027Z",
-    "end_time": "2026-11-29T17:13:15.419053Z",
+    "start_time": "2026-12-28T20:54:48.998521Z",
+    "end_time": "2026-12-28T20:54:49.004132Z",
     "status": {
         "status_code": "UNSET"
     },
     "attributes": {
         "gen_ai.operation.name": "chat",
-        "gen_ai.provider.name": "vllm",
-        "gen_ai.request.model": "local-llama-70b",
+        "gen_ai.provider.name": "anthropic",
+        "gen_ai.request.model": "claude-sonnet-5-6",
         "gen_ai.request.max_tokens": 1024,
         "gen_ai.response.id": "msg_1",
         "gen_ai.response.finish_reasons": [
@@ -1002,7 +995,7 @@ Each line is one span, and the parent column rebuilds the tree: one `invoke_agen
             "telemetry.sdk.language": "python",
             "telemetry.sdk.name": "opentelemetry",
             "telemetry.sdk.version": "1.45.2",
-            "service.instance.id": "1978a981-2671-4ffb-a843-d200ecce3c59",
+            "service.instance.id": "679aee1d-3a54-4ed7-8499-da4a8b11462e",
             "service.name": "analyst-agent",
             "service.version": "1.4.0"
         },
@@ -1974,7 +1967,7 @@ GRADERS["json_schema"] = grade_json_schema
 Register it before `load` runs, because the loader rejects unknown graders. Code graders like this are cheap, deterministic and should be preferred over a judge whenever the property can be checked mechanically.
 
 ::: try
-**3. Fix the judge.** In the LLM-as-a-judge program, change `mock_judge` so it behaves like a judge whose rubric was improved: it fails any answer containing a number or percentage that is not in the reference, and it no longer passes long answers automatically. Recompute kappa. What does a kappa of 1.0 on twelve labels tell you, and what does it not?
+**3. Fix the judge.** In the LLM-as-a-judge program, change the rule in the scripted judge client (the part that replaces the real Claude verdict in the test) so it behaves like a judge whose rubric was improved: it fails any answer containing a number or percentage that is not in the reference, and it no longer passes long answers automatically. Recompute kappa. What does a kappa of 1.0 on twelve labels tell you, and what does it not?
 :::
 
 ?? A solution to 3
@@ -2004,7 +1997,7 @@ The forbidden-call rule. Pass the trajectory `report` into the gate and add `if 
 def run_agent(question, conversation_id, user_role="analyst", prompt_version="v7"):
     with tracer.start_as_current_span("invoke_agent analyst", kind=SpanKind.INTERNAL) as span:
         span.set_attributes({"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "analyst",
-                             "gen_ai.provider.name": "vllm", "gen_ai.conversation.id": conversation_id,
+                             "gen_ai.provider.name": "anthropic", "gen_ai.conversation.id": conversation_id,
                              "app.user_role": user_role, "app.prompt_version": prompt_version})
         ...                                   # the loop as before, ending with: answer = ...
         span.add_event("gen_ai.evaluation.result", {

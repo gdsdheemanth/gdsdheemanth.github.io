@@ -989,6 +989,73 @@
  },
  {
   "part": [
+   "Frameworks and platforms",
+   "prep",
+   ""
+  ],
+  "id": "rosetta",
+  "t": "Same task, every framework",
+  "d": "One agent task written side by side in the Claude SDK, LangGraph, Google ADK, OpenAI Agents SDK and more, with a toggle.",
+  "groups": [
+   {
+    "t": "Core agent tasks",
+    "topics": [
+     {
+      "t": "A tool-calling agent in every framework",
+      "sub": "the loop, tool definitions, stop conditions, the same support agent in each framework"
+     },
+     {
+      "t": "Typed, structured results in every framework",
+      "sub": "schemas, validation, retries, output types per framework"
+     },
+     {
+      "t": "Approval before a risky tool in every framework",
+      "sub": "human in the loop, interrupts, permission callbacks, resuming"
+     },
+     {
+      "t": "Conversation state and memory in every framework",
+      "sub": "threads, sessions, checkpointers, what each framework stores"
+     }
+    ]
+   },
+   {
+    "t": "Systems tasks",
+    "topics": [
+     {
+      "t": "Retrieval as a tool in every framework",
+      "sub": "a search tool over documents, citations, how each framework wires retrieval"
+     },
+     {
+      "t": "Handoffs and multi-agent teams in every framework",
+      "sub": "handoff, sub-agents, orchestrator and workers, shared state"
+     },
+     {
+      "t": "MCP tools in every framework",
+      "sub": "connecting one MCP server, tool discovery, auth, per-framework adapters"
+     }
+    ]
+   },
+   {
+    "t": "Production tasks",
+    "topics": [
+     {
+      "t": "Streaming and events in every framework",
+      "sub": "token streams, tool events, UI updates, cancellation"
+     },
+     {
+      "t": "Guardrails and input checks in every framework",
+      "sub": "input and output checks, tripwires, blocking a bad tool call"
+     },
+     {
+      "t": "Tracing and evaluation hooks in every framework",
+      "sub": "spans, callbacks, exporting traces, scoring one run"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
    "Build real agents",
    "stream",
    ""

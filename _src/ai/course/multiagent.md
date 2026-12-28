@@ -21,7 +21,7 @@ If you run data platforms, you know these trade-offs already. A supervisor is an
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and a scripted **mock model** in the Messages API shape, as in earlier sections, so you see the real control flow without an API key. Framework examples were checked offline against the installed packages: `langgraph` 1.2.24 and `langchain` 1.5.2 graphs were built and run with a fake chat model, while `openai-agents` 0.26.0, `google-adk` 2.15.0 and `claude-agent-sdk` 0.2.188 objects were constructed but not run, since running them calls a model. The model behind any example can be a hosted API such as Claude or an open-weight model you serve yourself with vLLM or Ollama; no example depends on a cloud data service. Checked with these versions; newer releases exist, so read the changelog before upgrading.
+> **Tip:** From-scratch examples run with plain `python3` and a scripted **mock model** in the Messages API shape, as in earlier sections, so you see the real control flow without an API key. Framework examples were checked offline against the installed packages: `langgraph` 1.2.24 and `langchain` 1.5.2 graphs were built and run with a fake chat model (except the handoff and subagent examples, which use `ChatAnthropic` against a scripted local HTTP transport), while `openai-agents` 0.26.0, `google-adk` 2.15.0 and `claude-agent-sdk` 0.2.188 objects were constructed but not run, since running them calls a model. The model behind any example can be a hosted API such as Claude or an open-weight model you serve yourself with vLLM or Ollama; no example depends on a cloud data service. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
 ## Architectures
 
@@ -145,6 +145,20 @@ An incident commander does not fix anything personally. They ask the ingestion e
 
 ```python
 import json
+import anthropic
+
+client = anthropic.Anthropic()
+
+def claude_model(system, tools, model="claude-sonnet-5-6"):
+    """One Messages API call as model(messages) -> {"stop_reason", "content"}, the shape the loops below use."""
+    def call(messages):
+        r = client.messages.create(model=model, max_tokens=1000, system=system,
+                                   tools=tools, messages=messages)
+        content = [{"type": "text", "text": b.text} if b.type == "text" else
+                   {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input}
+                   for b in r.content]
+        return {"stop_reason": r.stop_reason, "content": content}
+    return call
 
 # --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
 def last_load(table):
@@ -174,27 +188,18 @@ class Agent:
             messages.append({"role": "user", "content": results})
         return f"{self.name}: stopped at step limit"
 
-def tool_call(name, args, n):
-    return {"stop_reason": "tool_use",
-            "content": [{"type": "tool_use", "id": f"tu_{n}", "name": name, "input": args}]}
+# --- workers: a cheap model with one tool each ---
+def tool_def(name, description, prop):
+    return {"name": name, "description": description,
+            "input_schema": {"type": "object", "properties": {prop: {"type": "string"}}, "required": [prop]}}
 
-def done(text):
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text": text}]}
-
-def last_result(messages):
-    last = messages[-1]["content"]
-    return json.loads(last[0]["content"]) if isinstance(last, list) else None
-
-# --- scripted worker models ---
-def freshness_model(messages):
-    if len(messages) == 1:
-        return tool_call("last_load", {"table": "raw.orders"}, 1)
-    return done(f"raw.orders last loaded {last_result(messages)}: the orders load is late.")
-
-def volume_model(messages):
-    if len(messages) == 1:
-        return tool_call("row_change", {"table": "stg.orders"}, 1)
-    return done(f"stg.orders row count {last_result(messages)}.")
+freshness_model = claude_model(
+    "You check table freshness. Use last_load, then answer in one sentence that starts with the table name.",
+    [tool_def("last_load", "When a table was last loaded.", "table")], model="claude-haiku-5-5")
+volume_model = claude_model(
+    "You check row counts. Use row_change, then answer in one sentence that starts with the table name.",
+    [tool_def("row_change", "Row count change of a table against its 7-day average.", "table")],
+    model="claude-haiku-5-5")
 
 WORKERS = {
     "freshness_agent": Agent("freshness_agent", "Checks when tables were last loaded.",
@@ -209,17 +214,9 @@ DELEGATE_TOOL = {"name": "delegate", "description": "Send a task to one worker a
                      "agent": {"type": "string", "enum": sorted(WORKERS)},
                      "task": {"type": "string"}}, "required": ["agent", "task"]}}
 
-def supervisor_model(messages):
-    seen = " ".join(b["content"] for m in messages if isinstance(m["content"], list)
-                    for b in m["content"] if b["type"] == "tool_result")
-    if "late" not in seen:
-        return tool_call("delegate", {"agent": "freshness_agent",
-                         "task": "When was raw.orders last loaded? Answer in one sentence."}, 1)
-    if "row count" not in seen:
-        return tool_call("delegate", {"agent": "volume_agent",
-                         "task": "How does the stg.orders row count compare with last week?"}, 2)
-    return done("Root cause: the orders load is 26h late, so stg.orders is 38% short "
-                "and daily revenue is low. Next: rerun orders_daily, then backfill.")
+supervisor_model = claude_model(
+    "You investigate data problems. Delegate one task at a time to the worker agents, read each answer, "
+    "then give a root cause and a next step in two sentences.", [DELEGATE_TOOL])
 
 def supervise(question, model, workers, max_delegations=4):
     messages = [{"role": "user", "content": question}]
@@ -231,6 +228,8 @@ def supervise(question, model, workers, max_delegations=4):
             return reply["content"][0]["text"], delegations
         results = []
         for b in reply["content"]:
+            if b["type"] != "tool_use":
+                continue
             agent, task = b["input"]["agent"], b["input"]["task"]
             if agent not in workers:                                  # validate the target
                 out = f"error: unknown agent {agent}; choose from {sorted(workers)}"
@@ -250,6 +249,8 @@ answer, n = supervise("Daily revenue on the finance dashboard is 40% low. Why?",
 print(n, answer)
 # 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (seven requests: three `claude-sonnet-5-6` calls for the supervisor and four `claude-haiku-5-5` calls for the two workers, each a tool call and an answer), so no key or network was used. The tools, validation and the delegation cap ran for real; a live supervisor words its summary differently and may delegate in another order. Each model is one `claude_model(...)` wrapper, so a free Gemini or Ollama model from `make_model` in [Building agents with real models](#realmodels) can replace it.
 
 What to notice:
 
@@ -428,17 +429,21 @@ You call your bank. The first person you reach works out what you need and trans
 **From scratch.** A data platform help desk with three agents: triage, a Trino specialist and an access specialist that files access requests (in a shop running Apache Ranger, say). Each has its own tools and an allow-list of agents it may hand off to.
 
 ```python
-import json, itertools
+import json
+import anthropic
 
-ids = itertools.count(1)
-def call(name, args):
-    return {"stop_reason": "tool_use", "content": [
-        {"type": "tool_use", "id": f"tu_{next(ids)}", "name": name, "input": args}]}
-def say(text):
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text": text}]}
-def results_text(messages):
-    return " ".join(str(b["content"]) for m in messages if isinstance(m["content"], list)
-                    for b in m["content"] if b["type"] == "tool_result")
+client = anthropic.Anthropic()
+
+def claude_model(system, tools, model="claude-sonnet-5-6"):
+    """One Messages API call as model(messages) -> {"stop_reason", "content"}, the shape the loop below uses."""
+    def call(messages):
+        r = client.messages.create(model=model, max_tokens=1000, system=system,
+                                   tools=tools, messages=messages)
+        content = [{"type": "text", "text": b.text} if b.type == "text" else
+                   {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input}
+                   for b in r.content]
+        return {"stop_reason": r.stop_reason, "content": content}
+    return call
 
 # --- domain tools ---
 def query_error(query_id):
@@ -446,25 +451,33 @@ def query_error(query_id):
 def request_access(table, privilege):
     return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
 
-# --- scripted models: each one only knows its own job ---
-def triage_model(messages):
-    return call("transfer_to_trino_agent", {"reason": "failing Trino query"})
+# --- tool definitions: each agent only gets its own tools and the transfers it is allowed to make ---
+def tool_def(name, description, props, required):
+    return {"name": name, "description": description,
+            "input_schema": {"type": "object", "properties": {k: {"type": "string"} for k in props},
+                             "required": required}}
 
-def trino_model(messages):
-    seen = results_text(messages)
-    if "Access Denied" not in seen:
-        return call("query_error", {"query_id": "20261124_0317_00042"})
-    return call("transfer_to_access_agent", {"reason": "missing SELECT privilege"})
+def transfer(target, when):
+    return tool_def(f"transfer_to_{target}", f"Hand the conversation to {target}. Use it {when}.",
+                    ["reason"], ["reason"])
 
-def access_model(messages):
-    last_user = [m for m in messages if m["role"] == "user" and isinstance(m["content"], str)][-1]
-    if "approved" in last_user["content"]:
-        return say("Ticket ACC-4821 is still waiting for the finance data owner.")
-    if "ACC-4821" not in results_text(messages):
-        return call("request_access", {"table": "hive.finance.revenue_daily",
-                                       "privilege": "SELECT"})
-    return say("Your query failed on a missing permission. I opened ACC-4821 for read access; "
-               "the finance data owner must approve it.")
+QUERY_ERROR = tool_def("query_error", "Get the error message of a failed Trino query.", ["query_id"], ["query_id"])
+REQUEST_ACCESS = tool_def("request_access", "Open a ticket asking for a privilege on a table.",
+                          ["table", "privilege"], ["table", "privilege"])
+
+triage_model = claude_model(
+    "You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.",
+    [transfer("trino_agent", "for failing or slow Trino queries"),
+     transfer("access_agent", "for permission and access requests")], model="claude-haiku-5-5")
+trino_model = claude_model(
+    "You are the Trino specialist. Look up the query error with query_error. If the cause is a missing "
+    "permission, hand over to access_agent.",
+    [QUERY_ERROR, transfer("access_agent", "when the failure is a missing permission"),
+     transfer("triage", "when the question is not about Trino")])
+access_model = claude_model(
+    "You are the access specialist. File access requests with request_access and answer from the ticket. "
+    "If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.",
+    [REQUEST_ACCESS, transfer("triage", "when the question is not about access")])
 
 AGENTS = {
     "triage":         {"model": triage_model,   "tools": {}, "handoffs": ["trino_agent", "access_agent"]},
@@ -484,6 +497,8 @@ def run_turn(state, user_text, max_handoffs=3, max_steps=8):
             return f'[{state["active"]}] ' + reply["content"][0]["text"]
         results = []
         for b in reply["content"]:
+            if b["type"] != "tool_use":
+                continue
             if b["name"].startswith("transfer_to_"):
                 target = b["name"].removeprefix("transfer_to_")
                 if target not in agent["handoffs"] or handoffs >= max_handoffs:
@@ -507,26 +522,24 @@ print(run_turn(state, "Has it been approved yet?"))
 # [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
 ```
 
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (six requests: one `claude-haiku-5-5` routing call and five `claude-sonnet-5-6` calls for the two specialists across both turns; no key or network was used). The handoff checks, the allow-lists and the tools ran for real; a live model words its answers differently. Each agent is one `claude_model(system, tools)` wrapper with only its own tools and transfers, so a free model from `make_model` in [Building agents with real models](#realmodels) can replace any of them.
+
 Three details carry the design:
 
 - **Allow-lists per agent.** The access agent can only hand back to triage. Handoff graphs should be explicit, like the edges of a DAG, not "anyone to anyone".
 - **A handoff cap per turn.** Two agents that each think the other should handle a request will bounce it forever. `max_handoffs` stops that; the error tells the model to answer instead.
 - **The active agent persists.** The second question skips triage, because `state["active"]` is still `access_agent`. That is the main user-facing benefit of handoffs, and also a risk: if the user changes topic, the specialist must be able to hand back.
 
-**LangGraph: handoffs with `Command`.** Each agent is a node (here, agents built with `langchain.agents.create_agent`). A handoff tool returns `Command(goto=..., graph=Command.PARENT)`: the tool runs inside the agent's own subgraph, and `graph=Command.PARENT` tells LangGraph to route in the parent graph. The update carries the triggering AI message and a matching `ToolMessage`, so the history stays well formed, and sets `active_agent` so the next turn starts with the right agent. A fake chat model stands in for the real one, which on-prem would be an open-weight model behind vLLM's or Ollama's OpenAI-compatible endpoint (run with `langgraph` 1.2.24 and `langchain` 1.5.2):
+**LangGraph: handoffs with `Command`.** Each agent is a node (here, agents built with `langchain.agents.create_agent`). A handoff tool returns `Command(goto=..., graph=Command.PARENT)`: the tool runs inside the agent's own subgraph, and `graph=Command.PARENT` tells LangGraph to route in the parent graph. The update carries the triggering AI message and a matching `ToolMessage`, so the history stays well formed, and sets `active_agent` so the next turn starts with the right agent. The models are `ChatAnthropic` (Haiku 5.5 for the cheap routing step, Sonnet 5.6 for the specialist); on-prem or for free, pass an open-weight model behind vLLM's or Ollama's OpenAI-compatible endpoint, or `make_model("gemini")` from [Building agents with real models](#realmodels) (run with `langgraph` 1.2.24, `langchain` 1.5.2 and `langchain-anthropic` 1.9.1):
 
 ```python
 from typing import NotRequired
 from langchain.agents import create_agent, AgentState
 from langchain.tools import tool, ToolRuntime
 from langchain.messages import AIMessage, ToolMessage, HumanMessage
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_anthropic import ChatAnthropic
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command
-
-class FakeModel(GenericFakeChatModel):          # scripted replies; a real chat model in production
-    def bind_tools(self, tools, **kwargs):
-        return self
 
 class TeamState(AgentState):
     active_agent: NotRequired[str]
@@ -545,16 +558,16 @@ def cluster_load(cluster: str) -> str:
     """Return queued queries and busy workers for a Trino cluster."""
     return f"{cluster}: 38 queries queued, 12 of 12 workers busy"
 
-triage_model = FakeModel(messages=iter([
-    AIMessage("", tool_calls=[{"name": "transfer_to_trino_agent", "args": {}, "id": "c1"}])]))
-trino_model = FakeModel(messages=iter([
-    AIMessage("", tool_calls=[{"name": "cluster_load", "args": {"cluster": "trino-prod"}, "id": "c2"}]),
-    AIMessage("The cluster is saturated (38 queued, all 12 workers busy); queries are waiting.")]))
+triage_model = ChatAnthropic(model="claude-haiku-5-5", max_tokens=500)    # routing is a cheap step
+trino_model = ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000)
 
 triage = create_agent(triage_model, [transfer_to_trino_agent], name="triage_agent",
-                      system_prompt="Route data platform questions.", state_schema=TeamState)
+                      system_prompt="Route data platform questions. Every Trino question goes to the Trino "
+                                    "specialist: call transfer_to_trino_agent and do not answer yourself.",
+                      state_schema=TeamState)
 trino = create_agent(trino_model, [cluster_load], name="trino_agent",
-                     system_prompt="You answer Trino questions.", state_schema=TeamState)
+                     system_prompt="You answer Trino questions. Use cluster_load for capacity facts.",
+                     state_schema=TeamState)
 
 def route(state):
     last = state["messages"][-1]
@@ -575,6 +588,8 @@ print(out["active_agent"])
 print(out["messages"][-1].content)
 # The cluster is saturated (38 queued, all 12 workers busy); queries are waiting.
 ```
+
+Needs `ANTHROPIC_API_KEY`. The two printed lines are real output of this code against a scripted local HTTP transport behind `ChatAnthropic` (three requests: one `claude-haiku-5-5` routing call, then two `claude-sonnet-5-6` calls around the real `cluster_load` tool; no key or network was used). A live Sonnet words the final answer its own way. The handoff mechanics are what the example shows: the `Command` update, the matching `ToolMessage` and `active_agent`.
 
 With a checkpointer and a `thread_id` ([Short-term memory and conversation state](#memory)), `active_agent` is saved per conversation, and a `START` router that reads it sends the next turn straight to the specialist. The separate `langgraph-swarm` package wraps this pattern in `create_swarm` and `create_handoff_tool`; it was not installed here and is not needed.
 
@@ -703,8 +718,11 @@ A manager asks three analysts to each read one department's 300-page data invent
 **From scratch.** A data governance check before sharing three datasets externally: does any of them contain PII? Each subagent profiles one dataset (300 lines of column profile, a stand-in for thousands), finds email and phone columns, saves its full transcript to an artifact store, and returns one line. The subagents run in parallel.
 
 ```python
-import json, re
+import json
 from concurrent.futures import ThreadPoolExecutor
+import anthropic
+
+client = anthropic.Anthropic()
 
 # Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
 PROFILES = {
@@ -717,15 +735,18 @@ ARTIFACTS = {}                                    # shared store: full outputs l
 def profile_columns(dataset):
     return "\n".join(PROFILES[dataset])
 
+PROFILE_TOOL = {"name": "profile_columns", "description": "Column profile of one dataset: one line per column, with a sample value.",
+                "input_schema": {"type": "object", "properties": {"dataset": {"type": "string"}}, "required": ["dataset"]}}
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
 def subagent_model(messages):
-    """Scripted subagent: profile the dataset, then report PII columns."""
-    if len(messages) == 1:
-        ds = re.search(r"dataset (\w+)", messages[0]["content"]).group(1)
-        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "tu_1",
-                "name": "profile_columns", "input": {"dataset": ds}}]}
-    profile = messages[-1]["content"][0]["content"]
-    pii = [line.split()[0] for line in profile.splitlines() if "@" in line or "+44" in line]
-    return {"stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps({"pii": pii})}]}
+    """The subagent: one Haiku 5.5 call per step, with its own system prompt and its one tool."""
+    r = client.messages.create(model="claude-haiku-5-5", max_tokens=500, system=SUBAGENT_SYSTEM,
+                               tools=[PROFILE_TOOL], messages=messages)
+    content = [{"type": "text", "text": b.text} if b.type == "text" else
+               {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input} for b in r.content]
+    return {"stop_reason": r.stop_reason, "content": content}
 
 def run_subagent(task, key):
     """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
@@ -765,8 +786,10 @@ for m in ctx[1:]:
 print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
 # lead context chars: 362
 print("subagent context chars:", sum(used for _, used in results))
-# subagent context chars: 19531
+# subagent context chars: 19577
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (six `claude-haiku-5-5` requests, a tool call and an answer for each of the three subagents; no key or network was used). The profile tool, the thread pool, the artifact store and the character counts ran for real; the counts depend on the id strings and wording, so a live run gives slightly different numbers. A cheap model is enough for a subagent that only reads a profile and names columns. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 The lead's context is about 50 times smaller than the work done for it. The task brief says what to look for, what to return and what not to do ("Do not query row data"), which is the boundary a governance subagent needs. The artifact references mean an auditor, or the lead, can open the full evidence later without it ever passing through the lead's window.
 
@@ -801,27 +824,21 @@ print(sorted(options.agents), options.agents["dag-auditor"].tools)
 
 The `description` is what the main agent reads when deciding whether to delegate, so it says when to use the subagent ("Use once per DAG"). Read-only tools make the auditor safe to run in parallel.
 
-**LangChain: a subagent as a tool.** Wrap an agent in a tool that invokes it with a fresh message list and returns only its last message. The tool's docstring is the description the lead reads. Run with a fake chat model (`langchain` 1.5.2):
+**LangChain: a subagent as a tool.** Wrap an agent in a tool that invokes it with a fresh message list and returns only its last message. The tool's docstring is the description the lead reads. The lead is Sonnet 5.6 and the subagent, which reads the large raw output, is Haiku 5.5 (`langchain` 1.5.2, `langchain-anthropic` 1.9.1):
 
 ```python
 from langchain.agents import create_agent
 from langchain.tools import tool
-from langchain.messages import AIMessage, HumanMessage
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-
-class FakeModel(GenericFakeChatModel):
-    def bind_tools(self, tools, **kwargs):
-        return self
+from langchain.messages import HumanMessage
+from langchain_anthropic import ChatAnthropic
 
 @tool
 def query_information_schema(dataset: str) -> str:
     """List tables and row counts in a dataset."""
     return "orders 1.2M rows, refunds 40k rows, customers 300k rows, " * 20   # big raw output
 
-schema_model = FakeModel(messages=iter([
-    AIMessage("", tool_calls=[{"name": "query_information_schema", "args": {"dataset": "sales"}, "id": "s1"}]),
-    AIMessage("sales has 3 tables; orders is the largest (1.2M rows).")]))
-schema_agent = create_agent(schema_model, [query_information_schema], name="schema_agent",
+schema_agent = create_agent(ChatAnthropic(model="claude-haiku-5-5", max_tokens=500),     # the subagent reads a lot: cheap model
+                            [query_information_schema], name="schema_agent",
                             system_prompt="Explore one dataset and return a 1-sentence summary.")
 
 @tool
@@ -830,10 +847,8 @@ def explore_dataset(dataset: str) -> str:
     result = schema_agent.invoke({"messages": [HumanMessage(f"Summarise dataset {dataset}")]})
     return result["messages"][-1].content              # only the final answer goes back
 
-lead_model = FakeModel(messages=iter([
-    AIMessage("", tool_calls=[{"name": "explore_dataset", "args": {"dataset": "sales"}, "id": "l1"}]),
-    AIMessage("The sales dataset has 3 tables, the largest is orders.")]))
-lead = create_agent(lead_model, [explore_dataset], system_prompt="You plan data audits.")
+lead = create_agent(ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000), [explore_dataset],
+                    system_prompt="You plan data audits. Use explore_dataset to look at a dataset.")
 out = lead.invoke({"messages": [HumanMessage("Audit the sales dataset")]})
 print(out["messages"][-1].content)
 # The sales dataset has 3 tables, the largest is orders.
@@ -841,7 +856,7 @@ print(len(out["messages"]), max(len(m.content) for m in out["messages"]))
 # 4 54
 ```
 
-The lead's history has four messages and none is longer than 54 characters; the 1,200-character schema dump stayed inside the subagent.
+Needs `ANTHROPIC_API_KEY`. The two printed lines are real output of this code against a scripted local HTTP transport behind `ChatAnthropic` (four requests: two for the lead on `claude-sonnet-5-6` and two for the subagent on `claude-haiku-5-5`; no key or network was used). The lead's history has four messages and none is longer than 54 characters; the 1,200-character schema dump stayed inside the subagent. With a live model the final sentence differs, so the counts will too, but the point holds: the lead sees only the subagent's last message.
 
 **ADK and the OpenAI Agents SDK.** In ADK 2.x, a sub-agent with `mode="single_turn"` runs once without talking to the user and returns its result to the parent, in its own session branch; ADK adds a delegation tool named after it, and single-turn sub-agents can run in parallel. `AgentTool(agent=...)` wraps any agent as an explicit tool. In the OpenAI Agents SDK, `agent.as_tool(tool_name=..., tool_description=...)` does the same. Both constructed and checked (`google-adk` 2.15.0, `openai-agents` 0.26.0):
 

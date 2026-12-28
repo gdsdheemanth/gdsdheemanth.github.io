@@ -20,7 +20,7 @@ If you work on data platforms, the comparison will feel familiar. Choosing an ag
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** How the examples were checked. The baseline, OpenAI Agents SDK and PydanticAI examples ran for real, against a small scripted server that speaks the OpenAI Chat Completions API on `localhost:8000`, the same way vLLM does. LangGraph, LangChain, ADK and DSPy examples ran offline with each framework's fake or scripted model. The Claude Agent SDK objects were constructed and their tool and hook were called directly; running the agent needs the Claude Code runtime and a model. CrewAI, Microsoft Agent Framework and LlamaIndex are not installed in the check environment, so their examples were written from the current official docs and syntax-checked with `python3 -m py_compile`. Versions: `openai` 3.58.0, `openai-agents` 0.26.0, `langgraph` 1.2.24, `langchain` 1.5.2, `langchain-core` 1.8.4, `google-adk` 2.15.0, `claude-agent-sdk` 0.2.188, `pydantic-ai` 2.71.0, `dspy` 3.5.0. DuckDB was not installed either, so the checks ran `shop.py` with Python's built-in `sqlite3` standing in for it; both accept this SQL and return the same rows.
+> **Tip:** How the examples were checked. The baseline, OpenAI Agents SDK and PydanticAI examples ran for real, against a small scripted server that speaks the OpenAI Chat Completions API on `localhost:8000`, the same way vLLM does. The LangGraph, LangChain and ADK scenario examples use real Claude classes (`ChatAnthropic`, `AnthropicLlm`) and were run against a scripted local HTTP server that speaks the Anthropic Messages API, so no key or network was needed; the DSPy example ran offline with DSPy's dummy model. The Claude Agent SDK objects were constructed and their tool and hook were called directly; running the agent needs the Claude Code runtime and a model. CrewAI, Microsoft Agent Framework and LlamaIndex are not installed in the check environment, so their examples were written from the current official docs and syntax-checked with `python3 -m py_compile`. Versions: `openai` 3.58.0, `openai-agents` 0.26.0, `langgraph` 1.2.24, `langchain` 1.5.2, `langchain-core` 1.8.4, `google-adk` 2.15.0, `claude-agent-sdk` 0.2.188, `pydantic-ai` 2.71.0, `dspy` 3.5.0. DuckDB was not installed either, so the checks ran `shop.py` with Python's built-in `sqlite3` standing in for it; both accept this SQL and return the same rows.
 
 ## Choosing
 
@@ -177,25 +177,18 @@ LangGraph lets you draw your agent as a flowchart in code: boxes are steps, arro
 
 **Why it exists.** Real agents need more than a loop: pausing for a human, resuming after a crash, replaying from an earlier step, branching in parallel, and mixing fixed steps with model-driven ones. LangGraph makes each of those a graph feature.
 
-**The scenario as a graph.** The agent loop becomes two nodes: `agent` calls the model, `tools` runs the requested tools. `tools_condition` is a prebuilt routing function: it sends the run to `tools` when the last message has tool calls, otherwise to the end. A fake chat model with scripted replies stands in for the local model (run with `langgraph` 1.2.24 and `langchain-core` 1.8.4):
+**The scenario as a graph.** The agent loop becomes two nodes: `agent` calls the model, `tools` runs the requested tools. `tools_condition` is a prebuilt routing function: it sends the run to `tools` when the last message has tool calls, otherwise to the end. The model is `ChatAnthropic` (Sonnet 5.6). Hosted Claude is the default here; the local-model path is in the paragraph after the code (run with `langgraph` 1.2.24, `langchain-core` 1.9.5 and `langchain-anthropic` 1.9.1):
 
 ```python
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_anthropic import ChatAnthropic
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
 import shop
 
-class FakeModel(GenericFakeChatModel):      # scripted replies; on-prem: ChatOpenAI(base_url=...) or ChatOllama
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-SQL = "SELECT region, SUM(amount) AS revenue FROM orders GROUP BY region ORDER BY revenue DESC"
-llm = FakeModel(messages=iter([
-    AIMessage("", tool_calls=[{"name": "run_sql", "args": {"sql": SQL}, "id": "c1"}]),
-    AIMessage("US had the most revenue in October 2026 (390.5), ahead of EU (320.0) and APAC (55.25).")]))
+llm = ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000)     # reads ANTHROPIC_API_KEY
 
 @tool
 def run_sql(sql: str) -> str:
@@ -227,7 +220,7 @@ print(len(list(app.get_state_history(cfg))), "checkpoints")
 # 5 checkpoints
 ```
 
-To use the local model, replace the fake with `ChatOpenAI(model="local-model", base_url="http://localhost:8000/v1", api_key="unused")` from `langchain-openai`, or `ChatOllama(model=...)` from `langchain-ollama`; nothing else changes.
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code against a scripted local HTTP transport behind `ChatAnthropic` (two `claude-sonnet-5-6` requests around the real `run_sql` tool, so no key or network was used); a live Sonnet words the answer in its own way. To use a local or free model, replace the `llm` line with `ChatOpenAI(model="local-model", base_url="http://localhost:8000/v1", api_key="unused")` from `langchain-openai`, `ChatOllama(model=...)` from `langchain-ollama`, or `make_model("gemini")` from [Building agents with real models](#realmodels); nothing else changes.
 
 The pieces:
 
@@ -297,14 +290,14 @@ LangChain is the toolbox that LangGraph's agents are usually built from. It give
 | Agent | `create_agent(model, tools, ...)`: the tool loop, compiled to a LangGraph graph | the scenario below |
 | Middleware | Hooks around model and tool calls inside `create_agent` | call limits, summarisation, human approval, PII redaction |
 
-**Both styles on the scenario.** First a fixed chain (a workflow: no loop, the model writes one SQL statement and code runs it), then the agent. Fake models stand in for the local one (run with `langchain` 1.5.2 and `langchain-core` 1.8.4):
+**Both styles on the scenario.** First a fixed chain (a workflow: no loop, the model writes one SQL statement and code runs it), then the agent. The chain uses Haiku 5.5 (writing one SQL statement is a cheap step) and the agent uses Sonnet 5.6 (run with `langchain` 1.5.2 and `langchain-anthropic` 1.9.1):
 
 ```python
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware
 from langchain.tools import tool
-from langchain.messages import AIMessage, HumanMessage
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel, FakeListChatModel
+from langchain.messages import HumanMessage
+from langchain_anthropic import ChatAnthropic
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 import shop
@@ -313,8 +306,7 @@ import shop
 prompt = ChatPromptTemplate.from_messages([
     ("system", "Write one DuckDB SELECT for this table: {schema}. Return only SQL."),
     ("human", "{question}")])
-sql_model = FakeListChatModel(responses=[
-    "SELECT region, SUM(amount) AS revenue FROM orders GROUP BY region ORDER BY revenue DESC LIMIT 1"])
+sql_model = ChatAnthropic(model="claude-haiku-5-5", max_tokens=300)
 text_to_sql = prompt | sql_model | StrOutputParser()
 sql = text_to_sql.invoke({"schema": shop.SCHEMA, "question": shop.QUESTION})
 print(shop.run_sql(sql))
@@ -322,19 +314,13 @@ print(shop.run_sql(sql))
 # US,390.5
 
 # 2. A tool-calling agent: create_agent builds the LangGraph loop for you.
-class FakeModel(GenericFakeChatModel):
-    def bind_tools(self, tools, **kwargs):
-        return self
-
 @tool
 def run_sql(sql: str) -> str:
     """Run one read-only SQL SELECT on the orders table and return the rows as CSV text."""
     return shop.run_sql(sql)
 
-model = FakeModel(messages=iter([
-    AIMessage("", tool_calls=[{"name": "run_sql", "args": {"sql": sql}, "id": "c1"}]),
-    AIMessage("US had the most revenue in October 2026 (390.5).")]))
-# on-prem: model = init_chat_model("openai:local-model", base_url="http://localhost:8000/v1", api_key="unused")
+model = ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000)
+# free or on-prem: model = init_chat_model("openai:local-model", base_url="http://localhost:8000/v1", api_key="unused")
 agent = create_agent(model, tools=[run_sql], system_prompt=shop.INSTRUCTIONS,
                      middleware=[ModelCallLimitMiddleware(run_limit=5)])
 out = agent.invoke({"messages": [HumanMessage(shop.QUESTION)]})
@@ -345,6 +331,8 @@ print(out["messages"][-1].content)
 print(type(agent).__name__)
 # CompiledStateGraph
 ```
+
+Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code against a scripted local HTTP transport behind `ChatAnthropic` (one `claude-haiku-5-5` request for the chain and two `claude-sonnet-5-6` requests for the agent; no key or network was used). A live model may wrap the SQL in a code fence even when told not to, so real pipelines strip fences or use structured output; the transport returns plain SQL. For a free run, use `make_model("gemini")` or `make_model("ollama")` from [Building agents with real models](#realmodels) for either model.
 
 The last line is the key fact: `create_agent` returns a compiled LangGraph graph. Everything from the previous topic applies: pass `checkpointer=` for persistence, stream it, embed it as a node in a bigger graph. `init_chat_model("openai:local-model", base_url=...)` needs the `langchain-openai` package; `init_chat_model("ollama:<model>")` needs `langchain-ollama`.
 
@@ -408,35 +396,23 @@ ADK is Google's open-source kit for building agents. You describe an agent (its 
 | `Workflow` (2.x) | A graph of nodes (functions, tools, agents) with routes, joins, loops and human input |
 | Callbacks | `before_model_callback`, `before_tool_callback`, `after_tool_callback` and others, to inspect or override each step |
 
-**The scenario in ADK.** ADK's models are classes derived from `BaseLlm`. To run offline, the example defines a tiny scripted one; on-prem you would use `LiteLlm` (from the `google-adk[extensions]` extra) pointed at vLLM or Ollama. Run with `google-adk` 2.15.0:
+**The scenario in ADK.** ADK's models are classes derived from `BaseLlm`. For Claude through the Anthropic API with a plain key, the ADK documentation says to pass an `AnthropicLlm` instance (from `google.adk.models.anthropic_llm`, in the `google-adk[extensions]` extra); the bare string `"claude-..."` instead routes to Claude on Google Cloud Vertex AI and needs a Google Cloud project, so it is not used here. On-prem or for free, use `LiteLlm` pointed at vLLM or Ollama, or a Gemini model string. Run with `google-adk` 2.15.0:
 
 ```python
 import asyncio
 from google.adk.agents import Agent
-from google.adk.models import BaseLlm, LlmResponse
+from google.adk.models.anthropic_llm import AnthropicLlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 import shop
 
-SQL = "SELECT region, SUM(amount) AS revenue FROM orders GROUP BY region ORDER BY revenue DESC"
-
-class ScriptedLlm(BaseLlm):
-    """Offline stand-in. On-prem: LiteLlm(model="openai/local-model", api_base="http://localhost:8000/v1")."""
-    async def generate_content_async(self, llm_request, stream=False):
-        last = llm_request.contents[-1].parts[0]
-        if last.function_response:                       # the tool has answered: write the reply
-            rows = last.function_response.response["result"].splitlines()[1]
-            part = types.Part(text=f"{rows.split(',')[0]} had the most revenue ({rows.split(',')[1]}).")
-        else:                                            # first call: ask for the tool
-            part = types.Part(function_call=types.FunctionCall(name="run_sql", args={"sql": SQL}))
-        yield LlmResponse(content=types.Content(role="model", parts=[part]))
-
 def run_sql(sql: str) -> str:
     """Run one read-only SQL SELECT on the orders table and return the rows as CSV text."""
     return shop.run_sql(sql)
 
-analyst = Agent(name="sales_analyst", model=ScriptedLlm(model="scripted"),
+analyst = Agent(name="sales_analyst", model=AnthropicLlm(model="claude-sonnet-5-6"),   # on-prem: LiteLlm(model="openai/local-model", api_base="http://localhost:8000/v1")
+               
                 instruction=shop.INSTRUCTIONS, tools=[run_sql], output_key="last_answer")
 
 async def main():
@@ -458,7 +434,9 @@ asyncio.run(main())
 # US had the most revenue (390.5).
 ```
 
-Three things to notice. The runner streams **events**, and the session is just the list of those events plus state: that is what gets persisted. `output_key="last_answer"` writes the agent's final text into `session.state`, which other agents and workflow nodes can read (instructions can reference state with `{last_answer}` templating). And the tool returned a string; ADK wraps non-dictionary results as `{"result": ...}`, which is why the scripted model reads `response["result"]`.
+Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code against a scripted local HTTP transport behind `AnthropicLlm` (two `claude-sonnet-5-6` requests around the real `run_sql` tool; no key or network was used), so the final sentence is the scripted one and a live Sonnet words it differently. The event order (call, result, text) is what the example shows.
+
+Three things to notice. The runner streams **events**, and the session is just the list of those events plus state: that is what gets persisted. `output_key="last_answer"` writes the agent's final text into `session.state`, which other agents and workflow nodes can read (instructions can reference state with `{last_answer}` templating). And the tool returned a string; ADK wraps non-dictionary results as `{"result": ...}`, so the string reaches the model as a function response under the key `result`.
 
 **Workflows: agents inside a graph.** In ADK 2.x, `google.adk.workflow.Workflow` is the way to combine fixed steps with agents. Here a plain function screens the question, routes write requests to a refusal, sends the rest to the same `analyst` agent, and an audit node records the answer. The edges are the whole design (continuing the example above, same version):
 

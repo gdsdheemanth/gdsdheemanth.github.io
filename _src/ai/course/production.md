@@ -19,7 +19,7 @@ A production agent is a distributed system with an unreliable, manipulable compo
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
-> **Tip:** From-scratch examples run with plain `python3` and the standard library, with scripted mock models in a simplified provider message shape, so you see the real control flow without an API key. Library snippets were checked in separate virtual environments: temporalio 1.37.0, guardrails-ai 0.10.2, presidio-analyzer and presidio-anonymizer 2.2.366 on Python 3.14, and nemoguardrails 0.17.0 on Python 3.12 (its LangChain 0.3 dependency does not import on 3.14). The Anthropic and OpenAI snippets match anthropic 2.13.0 and openai 3.58.0. Checked with these versions; newer releases exist, so read the changelog before upgrading.
+> **Tip:** From-scratch examples run with plain `python3` and the standard library, with scripted stand-ins for outages and for a model that obeys injected text (a real model cannot be made to fail on demand). The examples that call a model use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`; their printed outputs came from a scripted local HTTP transport under the real SDK, so no key or bill was involved. Library snippets were checked in separate virtual environments: temporalio 1.37.0, guardrails-ai 0.10.2, presidio-analyzer and presidio-anonymizer 2.2.366 on Python 3.14, and nemoguardrails 0.17.0 on Python 3.12 (its LangChain 0.3 dependency does not import on 3.14). The Anthropic and OpenAI snippets match anthropic 2.13.0 and openai 3.58.0. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
 ## Reliability
 
@@ -257,6 +257,7 @@ The program implements a durable run with SQLite as the journal: a `step` functi
 
 ```python
 import json, os, sqlite3
+import anthropic
 
 if os.path.exists("runs.db"): os.remove("runs.db")      # start fresh for the demo
 
@@ -302,12 +303,25 @@ def send_signal(run_id, signal, value):                    # called by the UI or
         db.execute("INSERT INTO steps VALUES (?,?,?,?)", (run_id, n, "signal:" + signal,
                                                           json.dumps(value)))
 
-# ---- tools and a scripted mock model ----
+# ---- the model (a real Claude call) and the tools ----
+client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY
 CALLS = {"model": 0, "crash_once": True}
+PLAN = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"plan": {"type": "array", "items": {"type": "string"}}}, "required": ["plan"]}}}
+
 def model(prompt):
     CALLS["model"] += 1
-    return {"plan": ["count_late_orders", "pause_dag"]} if prompt == "plan" else \
-           {"text": f"Paused orders_mart; {prompt} late orders found."}
+    if prompt == "plan":
+        resp = client.messages.create(
+            model="claude-sonnet-5-6", max_tokens=300, output_config=PLAN,
+            messages=[{"role": "user", "content": "Plan the steps, using only the tools count_late_orders "
+                       "and pause_dag, to pause the orders_mart DAG if orders are late."}])
+        return json.loads(resp.content[0].text)                   # {"plan": [...]}
+    resp = client.messages.create(
+        model="claude-sonnet-5-6", max_tokens=300,
+        messages=[{"role": "user", "content": f"One sentence: orders_mart was paused; {prompt} late orders were found."}])
+    return {"text": resp.content[0].text.strip()}                 # a dict, so the journal can store it as JSON
 def count_late_orders():   return 412
 def pause_dag(dag_id):
     if CALLS["crash_once"]:
@@ -361,6 +375,8 @@ model calls: 2
 ```
 
 Attempt 1 executes two steps and suspends at the approval; in a real system the worker is now free and the run sits in the `waiting` state in the database for as long as it takes. The approval arrives as a signal row. Attempt 2 replays the first two steps from the journal (no model call), passes the approval, and dies inside `pause_dag`. Attempt 3, on any worker, replays three steps and executes the last two. The model was called twice in total, not four or six times, and the journal shows the complete history of the run, which doubles as an audit record.
+
+The model here is a real Claude Sonnet 5.6 call (the plan with a structured `output_config`, the summary as plain text) and needs `ANTHROPIC_API_KEY`. The output above is real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that returned the plan and the summary (two `claude-sonnet-5-6` requests in total, which is the `model calls: 2` line, so no key or network was used). A live model words the plan and the sentence its own way; the journal stores whatever came back, which is also why replay never calls it again.
 
 Notice what the crash means for `pause_dag`: it may have paused the DAG before the process died, and the journal has no record of it, so attempt 3 calls it again. Durable execution gives **at-least-once** execution of steps. Each tool must be idempotent, as in the previous topic; pausing an already paused DAG is harmless, creating a second ticket is not.
 
@@ -519,22 +535,37 @@ A **guardrail** is a check that runs outside the model and can block, modify or 
 
 **Re-ask, do not silently fix.** When validation fails, send the reason back to the model and let it try again, a bounded number of times. Guardrails AI calls this the `reask` action. After the limit, refuse clearly. Silent repair (changing the number to the right one) hides model failures from your metrics.
 
-The program builds input rails (length, override hints, topic, redaction of email addresses and IBANs) and output rails (JSON, schema, allowed values, a citation check that the query was actually run, and a grounding check that the number matches the query result), with a re-ask loop around a scripted model that is wrong twice.
+The program builds input rails (length, override hints, topic, redaction of email addresses and IBANs) and output rails (JSON, schema, allowed values, a citation check that the query was actually run, and a grounding check that the number matches the query result), with a re-ask loop around the model. The topic check is a small Claude Haiku 5.5 classifier with a structured yes or no verdict, run after the cheap rules and after redaction, so it never sees an email address; the answer comes from Claude Sonnet 5.6. Rules that cost nothing run first, and the paid classifier runs only on what is left.
 
 ```python
 import json, re
+import anthropic
+
+client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY
 
 # ======== input rails: run before the model sees the message ========
 EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b")
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}\b")
 INJECTION_HINTS = re.compile(r"ignore (all |the )?(previous|prior) instructions|you are now|system prompt", re.I)
-OFF_TOPIC = ("salary of", "home address", "medical")
+TOPIC = {"format": {"type": "json_schema", "schema": {
+    "type": "object", "additionalProperties": False,
+    "properties": {"on_topic": {"type": "boolean"}}, "required": ["on_topic"]}}}
+
+def on_topic(text):
+    """A cheap Haiku classifier: is this a question about company revenue and warehouse data?"""
+    resp = client.messages.create(
+        model="claude-haiku-5-5", max_tokens=50, output_config=TOPIC,
+        system="You screen messages for a revenue analytics agent. on_topic is true only for questions "
+               "about revenue, orders or warehouse data. Questions about people's pay, addresses or "
+               "health are not on topic.",
+        messages=[{"role": "user", "content": text}])
+    return json.loads(resp.content[0].text)["on_topic"]
 
 def input_rails(text):
     if len(text) > 2000:                       return "block", "message too long"
     if INJECTION_HINTS.search(text):           return "block", "looks like an instruction override"
-    if any(t in text.lower() for t in OFF_TOPIC): return "block", "outside this agent's purpose"
-    redacted = IBAN.sub("<IBAN>", EMAIL.sub("<EMAIL>", text))
+    redacted = IBAN.sub("<IBAN>", EMAIL.sub("<EMAIL>", text))      # redact first: the classifier sees no address
+    if not on_topic(redacted):                 return "block", "outside this agent's purpose"
     return ("redact" if redacted != text else "allow"), redacted
 
 # ======== output rails: run on the model's answer before anyone sees it ========
@@ -557,21 +588,21 @@ def validate(raw, tool_results):
     if EMAIL.search(raw): return None, "answer contains personal data"
     return data, None
 
-# ======== a scripted mock model: wrong twice, then right ========
-REPLIES = iter([
-    'Sure! Revenue was about 700 EUR.',
-    '{"region": "EMEA", "revenue_eur": 700, "source_query": "q1"}',
-    '{"region": "EMEA", "revenue_eur": 660.0, "source_query": "q1"}',
-])
-def mock_model(messages): return next(REPLIES)
+def claude_answer(messages):
+    resp = client.messages.create(
+        model="claude-sonnet-5-6", max_tokens=300,
+        system='Answer with JSON only: {"region": ..., "revenue_eur": ..., "source_query": ...}. '
+               "Use the query results given in the message.", messages=messages)
+    return resp.content[0].text
 
 def guarded_answer(user_text, tool_results, max_reasks=2):
     decision, text = input_rails(user_text)
     print(f"input rail: {decision}: {text}")
     if decision == "block": return {"refused": text}
-    messages = [{"role": "user", "content": text}]
+    context = f"Query results: {json.dumps(tool_results)}\n\nQuestion: {text}"
+    messages = [{"role": "user", "content": context}]
     for attempt in range(max_reasks + 1):
-        raw = mock_model(messages)
+        raw = claude_answer(messages)
         data, error = validate(raw, tool_results)
         print(f"attempt {attempt + 1}: {'ok' if data else 'rejected: ' + error}")
         if data: return data
@@ -599,6 +630,8 @@ input rail: block: looks like an instruction override
 input rail: block: outside this agent's purpose
 {'refused': "outside this agent's purpose"}
 ```
+
+Needs `ANTHROPIC_API_KEY`. The output above is real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (five requests: a Haiku topic check, three Sonnet answers, and a second Haiku check that said off topic), so no key or network was used. The transport was scripted to answer in prose first and then with a wrong number, to show the rails; a live Sonnet given the query result in the message will usually answer correctly on the first try, and the rails then simply stay quiet, which is their job. For a free run, replace `on_topic` and `claude_answer` with calls to a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
 The first request has an email address in it; the input rail replaces it before the model sees it, so the address never reaches a hosted API, a trace or a memory store. The model's first answer is prose, and its second invents a number (700) that does not match the query result (660); both are rejected with a specific reason that is fed back. The grounding check is the one that matters most for data agents: any number in an answer must come from a tool result in the same run. The other two requests are blocked before any model call, which also saves tokens.
 
