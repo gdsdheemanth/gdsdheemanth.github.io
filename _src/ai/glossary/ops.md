@@ -14,6 +14,18 @@ A provider endpoint that processes many requests asynchronously, usually within 
 
 Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0)
 
+### Cache breakpoint
+
+A `cache_control` marker on a content block. The cache covers the prefix in the order tools, system, then messages, up to that block.
+
+Learn more: [Prompt caching in practice](agentic-ai-guide.html#claudeplatform:0.3)
+
+### Cache read and write tokens
+
+The usage fields `cache_creation_input_tokens` and `cache_read_input_tokens`, which show how much input was written to or read from the cache. A write costs more than normal input and a read costs a small fraction.
+
+Learn more: [Prompt caching in practice](agentic-ai-guide.html#claudeplatform:0.3)
+
 ### Circuit breaker
 
 A guard that stops calling a failing dependency for a while after repeated errors, and sends traffic to a fallback, so a broken model or tool does not slow every request.
@@ -92,6 +104,12 @@ A service between applications and models that provides one API, routing and fal
 
 Learn more: [LLM gateways and model routing: LiteLLM and alternatives](agentic-ai-guide.html#platforms:0.1)
 
+### Message Batches
+
+The Claude API for submitting many requests together with a `custom_id` each, at a 50 percent discount and with results later. It suits evals, backfills and nightly jobs.
+
+Learn more: [Batch, Files and the usage and cost APIs](agentic-ai-guide.html#claudeplatform:0.4)
+
 ### Ollama
 
 A tool for downloading and running open-weight models locally with one command, serving an OpenAI-compatible API. Good for laptops and small teams; raise its default context length for agents.
@@ -134,17 +152,35 @@ A cap a provider or gateway puts on requests or tokens per minute. Exceeding it 
 
 Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
 
+### Read-back confirmation
+
+Having a voice agent say an identifier back and wait for a yes before acting, because speech to text is weakest on codes, names and numbers.
+
+Learn more: [Testing and operating voice agents](agentic-ai-guide.html#multimodal:0.2)
+
 ### Retry budget
 
 A cap on retries as a share of normal traffic, about 10% in Google's SRE guidance, so retries cannot overwhelm a struggling service.
 
 Learn more: [Reliability patterns for agents](agentic-ai-guide.html#production:0.0)
 
+### Scripted call test
+
+A test that replays a caller with timing against a voice agent and checks what it said, which tools it called and what was cut off. It uses word frames and not recorded audio, so a speech-to-text update does not change results.
+
+Learn more: [Testing and operating voice agents](agentic-ai-guide.html#multimodal:0.2)
+
 ### SGLang
 
 An open-source serving engine for LLMs, comparable to vLLM, with a radix-tree prefix cache that suits heavy prefix reuse and structured output.
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
+
+### SIP trunk
+
+A phone-network connection that reaches voice agent code, supported by LiveKit and Pipecat, as an alternative to a telephony provider's WebSocket media stream.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
 
 ### Speculative decoding
 
@@ -182,6 +218,12 @@ Hugging Face's model server. It is now in maintenance mode; start new deployment
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Time to first audio
+
+The gap between the caller's last sound and the agent's first sound. In a cascade it is the sum of the stages, and the 95th percentile matters more than the average.
+
+Learn more: [Realtime APIs and voice frameworks](agentic-ai-guide.html#multimodal:0.1)
+
 ### Time to first token (TTFT)
 
 How long a user waits before the first output token appears, driven by queueing and prompt processing. Users feel it most; prefix caching and streaming reduce it.
@@ -199,3 +241,9 @@ Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0
 The most widely used open-source server for open-weight LLMs, with PagedAttention, continuous batching, prefix caching, quantisation and an OpenAI-compatible API. Tool calling needs `--enable-auto-tool-choice` and the right `--tool-call-parser`.
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
+
+### Workspace
+
+The unit in a Claude organization for keys, files, batches, caches and limits, with its own spend limit.
+
+Learn more: [Batch, Files and the usage and cost APIs](agentic-ai-guide.html#claudeplatform:0.4)

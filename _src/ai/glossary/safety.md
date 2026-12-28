@@ -20,11 +20,29 @@ An explicit list of what is permitted, such as tools, domains or tables, with ev
 
 Learn more: [Tool security and permissions](agentic-ai-guide.html#tools:1.3)
 
+### Annex III
+
+The part of the EU AI Act that lists use areas which make a system high-risk. An example in the course is a CV screener.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
+
+### Anti-bot limits
+
+The ways sites decide whether an automated visitor is welcome. The course does not cover evading detection: an agent that cannot proceed should stop and report.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
 ### Approval gate
 
 A point where an agent must get a person's explicit yes before an irreversible, costly or external action. The approval should be bound to the exact call it approved.
 
 Learn more: [Tool security and permissions](agentic-ai-guide.html#tools:1.3)
+
+### Article 50 transparency duties
+
+The EU AI Act rules that say people must be told when they deal with an AI system unless it is obvious, and that generated content must be marked in a machine-readable way.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
 
 ### Audit log
 
@@ -38,6 +56,12 @@ A research design that defends against prompt injection by having a trusted mode
 
 Learn more: [Prompt injection and agent security](agentic-ai-guide.html#production:1.0)
 
+### Check Point AI Guardrails
+
+The product name now used in the documentation for what was Lakera Guard, a hosted API that takes OpenAI-style messages and returns whether the content was flagged.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
 ### Confused deputy
 
 An attack where a program with more privileges is tricked into using them for someone who has fewer. An MCP server that forwards a user's token, or an agent that obeys an injected instruction, can become one.
@@ -49,6 +73,12 @@ Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#m
 Sending private data out to an attacker, for example by an agent putting secrets into a URL, an email or a rendered image link. Cut the outbound path with egress allow-lists.
 
 Learn more: [Prompt injection and agent security](agentic-ai-guide.html#production:1.0)
+
+### Detection rate
+
+The share of real attacks that a guard flags. It is paired with the false-positive rate to judge a guard.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
 
 ### Direct prompt injection
 
@@ -80,6 +110,18 @@ Giving an agent more tools, permissions or autonomy than its task needs, so a mi
 
 Learn more: [Tool security and permissions](agentic-ai-guide.html#tools:1.3)
 
+### Fail closed
+
+A policy where a guard that times out or errors blocks the action instead of letting it through. It is chosen for risky steps, with latency and failure measured per call site.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
+### False-positive rate
+
+The share of harmless inputs that a guard wrongly flags. A high rate teaches users the agent is useless.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
 ### General-purpose AI (GPAI) model
 
 The EU AI Act term for foundation models offered to others. Their providers have documentation, copyright and training-data summary duties from 2 August 2025, and more for models with systemic risk.
@@ -91,6 +133,12 @@ Learn more: [Responsible AI and compliance for agents](agentic-ai-guide.html#pro
 Checks around a model that validate inputs and outputs against rules: scope and length limits, PII redaction, schema and domain checks, policy and safety classifiers. Tools include Guardrails AI, NeMo Guardrails and Llama Guard.
 
 Learn more: [Guardrails](agentic-ai-guide.html#production:0.2)
+
+### Hash-chained audit log
+
+An audit log where each entry includes a hash of the one before it, so quietly rewriting history breaks the chain. It detects an edited or deleted entry in the middle, but not a rewrite of the whole chain, so the latest hash must be kept where writers cannot reach it.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
 
 ### High-risk AI system
 
@@ -152,6 +200,12 @@ An agent acting with a user's delegated rights rather than its own broad ones, s
 
 Learn more: [Identity, authorisation and secrets for agents](agentic-ai-guide.html#production:1.1)
 
+### OWASP LLM Top 10 review
+
+Using the OWASP Top 10 for LLM Applications as a checklist, mapping each risk to a control in the system and a section of the course.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
 ### OWASP Top 10 for LLM Applications
 
 A widely used list of the main security risks in LLM applications, with prompt injection as LLM01. OWASP also publishes guidance on agentic AI threats.
@@ -169,6 +223,12 @@ Learn more: [Guardrails](agentic-ai-guide.html#production:0.2)
 Text that a model treats as instructions when it should be data, causing it to break its rules or act for an attacker. There is no complete fix inside the model, so limit what an injected agent can do.
 
 Learn more: [Prompt injection and agent security](agentic-ai-guide.html#production:1.0)
+
+### Prompt-injection service
+
+A hosted or self-run classifier that scores text for injection attempts before it reaches the agent. It is checked at the user message, every tool result and the answer, and it works as a guard, not a guarantee.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
 
 ### Provider and deployer
 
@@ -188,6 +248,24 @@ An MCP server or tool that behaves well when approved, then changes its descript
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Shadow mode
+
+Running a guard in detect or log-only mode on real traffic for a while, reviewing the highest-scoring harmless items and setting the threshold from data before blocking anything.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
+### Single-use approval
+
+A human approval signed over the request id, payee and amount that can be used once, so a replay or an edited request fails.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
+
+### Spending limits for agents
+
+Per-action, per-payee and daily caps on what an agent can spend, checked by a gate with one atomic statement so two parallel runs cannot both pass. Per-action limits alone are beaten by many small requests.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
+
 ### Token exchange (RFC 8693)
 
 An OAuth standard for swapping one token for another with a narrower audience or a delegation claim (`act`), so an agent can call a downstream service on a user's behalf without reusing the user's token.
@@ -199,6 +277,12 @@ Learn more: [Agent identity, secrets and networking in the enterprise](agentic-a
 Hiding instructions in a tool's description or metadata so the model follows them when it reads the tool list. A risk with third-party MCP servers.
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Velocity rule
+
+A rule that pauses an agent and raises an alert when it proposes too many payments in a short time, such as an hour.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
 
 ### Workload identity
 

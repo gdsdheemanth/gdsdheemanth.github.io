@@ -2,11 +2,29 @@ The vocabulary of large language models as an agent builder meets it: what a mod
 
 ## A to Z
 
+### Adapter
+
+The small set of trained weights that LoRA adds on top of a frozen base model. It can be served on top of the base model, for example on vLLM.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
 ### Attention
 
 The mechanism inside a transformer that lets each token weigh every earlier token when computing its next representation. It is why a model can connect a pronoun to a name far back in the prompt, and why cost grows with context length.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Barge-in
+
+When the caller speaks while the agent is thinking or talking. The loop cancels the reply, flushes unplayed audio, works out what was actually heard and handles the new speech.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
+### Cascade voice pipeline
+
+A voice agent made of speech to text, a language model and text to speech in sequence. Each step can be swapped for another service.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
 
 ### Context window
 
@@ -15,6 +33,12 @@ The maximum number of tokens a model can see in one call: system prompt, tool de
 Example: an agent that reads ten 20-page PDFs at once can overflow the window even when each file alone fits.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Dense model
+
+A model that uses all of its parameters for every token, in contrast to a mixture-of-experts model.
+
+Learn more: [The open-weight families for agents](agentic-ai-guide.html#models:1.0)
 
 ### Distillation
 
@@ -27,6 +51,36 @@ Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0
 A mode in which the model writes hidden or summarised reasoning before its answer, billed as output tokens. On current Claude models it is adaptive: the model decides how much to think, within an effort setting you choose.
 
 Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
+
+### DSPy optimiser
+
+A DSPy component that improves a program against a metric and examples. The docs list BootstrapFewShot, COPRO, GEPA and MIPROv2.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
+
+### DSPy signature
+
+In DSPy, the declaration of a task's inputs and outputs, which acts as the whole prompt that the optimiser tunes.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
+
+### Effort
+
+A Claude setting in `output_config` with the values low, medium, high, xhigh and max. It shapes how much thinking and output the model spends on each step.
+
+Learn more: [Thinking, effort and task budgets](agentic-ai-guide.html#claudeplatform:0.2)
+
+### Endpointing
+
+Deciding the caller has finished by waiting for a stretch of silence after speech.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
+### Fast mode
+
+A setting that runs the same model at up to 2.5 times the output speed for a premium price.
+
+Learn more: [Thinking, effort and task budgets](agentic-ai-guide.html#claudeplatform:0.2)
 
 ### Fine-tuning
 
@@ -46,11 +100,23 @@ Always picking the single most likely next token. It is the same as temperature 
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Group Relative Policy Optimisation (GRPO)
+
+A reinforcement learning method that samples a group of answers for each prompt, scores them and compares each with the others in its group. TRL provides `GRPOTrainer`.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
 ### Hallucination
 
 Output that sounds plausible but is false, such as an invented column name or a made-up citation. It comes from the model predicting likely text rather than looking facts up; the fixes are grounding in retrieved data, allowing "I don't know", and verifying with tools.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Held-out set
+
+Examples kept out of training and optimisation and used once at the end to judge a result.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
 
 ### Instruction tuning
 
@@ -106,6 +172,18 @@ The document a model publisher releases with a model: intended use, training dat
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Model lifecycle
+
+The four states in the Claude documentation: active, legacy, deprecated and retired. Deprecations and retirement dates matter for planning migrations.
+
+Learn more: [Models, ids and the model lifecycle](agentic-ai-guide.html#claudeplatform:0.0)
+
+### Models API
+
+The Claude API endpoints `models.list` and `models.retrieve`, which return a model's limits such as the maximum input tokens, so they need not be hard-coded.
+
+Learn more: [Models, ids and the model lifecycle](agentic-ai-guide.html#claudeplatform:0.0)
+
 ### Multimodal model
 
 A model that accepts more than text, such as images, PDFs or audio, and sometimes produces them. Computer use agents rely on multimodal models to read screenshots.
@@ -124,11 +202,23 @@ A model whose trained weights you can download and run on your own hardware, und
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Overfitting the metric
+
+Choosing a prompt or program by validation score so often that the validation set stops being independent, so a test set is read once at the end.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
+
 ### Parameters
 
 The learned numbers (weights) inside a model, counted in billions. Memory to hold the weights is roughly parameters times bytes per parameter: 2 bytes in BF16, 1 in FP8, about half a byte in INT4.
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
+
+### Pinned model id
+
+A model id that points to one fixed snapshot, so behaviour does not change underneath you. Every Claude id is a pinned snapshot, including the dateless ids used from the 4.6 generation.
+
+Learn more: [Models, ids and the model lifecycle](agentic-ai-guide.html#claudeplatform:0.0)
 
 ### Pretraining
 
@@ -142,11 +232,23 @@ A model trained to produce a chain of reasoning before answering, which improves
 
 Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
+### Reasoning variants
+
+The two ways open families ship reasoning: one model with an effort setting, or separate thinking and instruct builds.
+
+Learn more: [The open-weight families for agents](agentic-ai-guide.html#models:1.0)
+
 ### Reinforcement learning from human feedback (RLHF)
 
 A training stage in which people rank model answers, a reward model learns those preferences, and the LLM is tuned to score well. Related methods such as DPO learn from preference pairs directly. It is what makes models helpful and willing to refuse harmful requests.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Reward hacking
+
+When a model finds a way to earn a high reward without doing the real task, such as exploiting a lazy proxy that penalises latency. Defences include a reward equal to the real goal and a second independent check.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
 
 ### Small language model (SLM)
 
@@ -154,11 +256,35 @@ A model small enough to run cheaply, often a few billion parameters, used for ro
 
 Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0)
 
+### Speech-to-speech model
+
+A model that takes audio in and gives audio out over one connection, instead of a three-step cascade.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
 ### Stop reason
 
 The field in a model response that says why generation ended. On the Claude API, `end_turn` means a final answer, `tool_use` means run the requested tools, `max_tokens` means it was cut off, and `refusal` means it declined. The agent loop branches on it.
 
 Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
+
+### Supervised fine-tuning (SFT)
+
+Training a model on prompt and good-answer pairs. For tool use, the assistant turns hold the tool calls and the data carries the tool definitions.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
+### Task budget
+
+A beta setting that tells Claude how many tokens it has for a whole agent loop, so breadth is shaped across steps, while effort shapes depth per step and `max_tokens` caps one request.
+
+Learn more: [Thinking, effort and task budgets](agentic-ai-guide.html#claudeplatform:0.2)
+
+### Teacher and student models
+
+In distillation, a large teacher solves real requests and its traces become training data for a small student. Only traces that a grader passes are kept.
+
+Learn more: [Distillation and small models](agentic-ai-guide.html#tuning:0.2)
 
 ### Temperature
 
@@ -184,14 +310,62 @@ The component that splits text into tokens and maps them to ids, usually with a 
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Tool-call error analysis
+
+A table of failures from real traces, such as wrong tool, bad arguments, missing call and extra call. The decision to tune comes from this table.
+
+Learn more: [When to fine-tune an agent model](agentic-ai-guide.html#tuning:0.0)
+
 ### Top-p (nucleus sampling)
 
 A sampling setting that keeps only the smallest set of tokens whose probabilities add up to p, then samples from them. Top-k is the simpler cousin: keep the k most likely tokens.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Total versus active parameters
+
+For a mixture-of-experts model, the total is every parameter stored and the active count is what each token actually uses. Memory needs follow the total, while speed follows the active count.
+
+Learn more: [The open-weight families for agents](agentic-ai-guide.html#models:1.0)
+
+### Trace distillation
+
+A simpler form of distillation that trains a small model on the traces of a large one, filtered by outcome, instead of on its output probabilities.
+
+Learn more: [Distillation and small models](agentic-ai-guide.html#tuning:0.2)
+
+### Train and test leakage
+
+When the same request appears in both training and evaluation data, so the score rises while production does not. The course splits by request and runs a leak check.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
+### Trajectory data
+
+Reinforcement data made of a prompt, several attempts the model makes itself and a reward for each, rather than a prompt and one good answer.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
 ### Transformer
 
 The neural network architecture behind almost all current LLMs, built from layers of attention and feed-forward blocks. It processes all prompt tokens in parallel, then generates output one token at a time.
 
 Learn more: [Data engineering for AI and ML](index.html#aiml)
+
+### Turn taking
+
+How a voice agent decides when to speak and when to listen. Server settings such as `server_vad` and `semantic_vad` in OpenAI Realtime control it.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
+### Verifiable reward
+
+A reward computed by a program with no human or judge model, such as an exact answer match or a unit-test run.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
+### Voice activity detection (VAD)
+
+A check that says whether an audio frame contains speech. It does not say whether the caller has finished.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)

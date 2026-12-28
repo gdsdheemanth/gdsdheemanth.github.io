@@ -14,11 +14,23 @@ A serving technique that restricts which tokens the model may generate so the ou
 
 Learn more: [Structured outputs and JSON schemas](agentic-ai-guide.html#foundations:1.1)
 
+### Content block
+
+A typed piece of a Claude message, such as text, image, `tool_use`, `tool_result` or thinking. Replies and requests are lists of blocks.
+
+Learn more: [Messages, blocks and stop reasons](agentic-ai-guide.html#claudeplatform:0.1)
+
 ### Few-shot prompting
 
 Putting a few worked examples of input and desired output in the prompt so the model copies the pattern. For text-to-SQL, verified question and SQL pairs retrieved by similarity are the most useful examples.
 
 Learn more: [Prompting for agents](agentic-ai-guide.html#foundations:0.3)
+
+### Grammar-constrained generation
+
+Constrained decoding driven by a grammar such as a regular expression, a JSON schema or a context-free grammar. It guarantees the output parses, not that the values are right.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
 
 ### In-context learning
 
@@ -43,6 +55,12 @@ Learn more: [Structured outputs and JSON schemas](agentic-ai-guide.html#foundati
 The chat format of model APIs: a list of messages, each with a role such as `user` or `assistant`, plus a system prompt. The API is stateless, so the client resends the whole history on every call.
 
 Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
+
+### output_config.format
+
+The Claude API field that takes a JSON schema so the text block is valid JSON for it. It is for a final answer that is data, while strict tool use is for function calls.
+
+Learn more: [Structured outputs, context editing and compaction](agentic-ai-guide.html#claudeplatform:1.4)
 
 ### Prefill
 
@@ -92,6 +110,12 @@ Sending a specific validation error back to the model and asking it to fix its o
 
 Learn more: [Structured outputs and JSON schemas](agentic-ai-guide.html#foundations:1.1)
 
+### response_model
+
+The argument that Instructor adds to a provider call, naming the Pydantic type the reply must match.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
+
 ### Role prompting
 
 Telling the model who it is in the system prompt, such as "You are a senior data engineer reviewing SQL". It sets tone and focus but does not replace clear instructions.
@@ -121,6 +145,12 @@ Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
 A prompting technique in which the model explores several reasoning branches, scores them and backtracks from dead ends, like a search over partial solutions. It costs many calls and is mostly a research technique.
 
 Learn more: [Plan-and-execute](agentic-ai-guide.html#patterns:1.1)
+
+### Validate-and-retry
+
+Checking a model's output against a schema or rule and asking again when it fails. It costs extra calls only on failures and works with any hosted model.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
 
 ### XML tags
 

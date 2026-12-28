@@ -62,6 +62,12 @@ Benchmark tasks or answers leaking into a model's training data, which inflates 
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 
+### Cost per resolved task
+
+Total spend divided by the number of tasks that passed, not by tasks attempted, because failed runs still cost money.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
+
 ### DeepEval
 
 An open-source Python evaluation library (Apache-2.0) that works like pytest. You build an `LLMTestCase`, apply metrics such as `GEval` or `ToolCorrectnessMetric`, and run `deepeval test run`.
@@ -109,6 +115,12 @@ Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
 An open-source evaluation framework from the UK AI Security Institute (MIT). A `Task` combines a dataset, a solver that drives the model and scorers. It writes a log for each run and has a viewer, `inspect view`.
 
 Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
+### Internal task suite
+
+A folder of tasks, each with a starting repository, a prompt and tests the agent never sees, run on a fresh copy under a step and cost cap. It avoids public benchmark contamination.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
 
 ### Jaeger and Grafana Tempo
 
@@ -188,6 +200,12 @@ A written list of what a good answer must contain or avoid, used by human or mod
 
 Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 
+### Scaffold
+
+The tools, prompt, retry policy and number of attempts around a model. The same model can score very differently under different scaffolds, so a benchmark number hides this.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
+
 ### Span
 
 One timed operation in a trace, such as a model call or a tool call, with attributes and a parent. A trace is the tree of spans for one agent run.
@@ -205,6 +223,12 @@ Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 A coding agent benchmark of real GitHub issues in Python repositories, graded by hidden unit tests. SWE-bench Verified is a 500-task subset checked by engineers for fair tests.
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### SWE-bench Verified
+
+A 500-instance subset of SWE-bench that engineers checked as solvable, made because some original tasks had overly specific tests or underspecified issues.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
 
 ### Tau-bench
 

@@ -74,6 +74,12 @@ Sending a request to a small, cheap model first and escalating to a larger one o
 
 Learn more: [Routing](agentic-ai-guide.html#patterns:0.1)
 
+### Model routing
+
+Sending each request to a model by a rule, a small classifier or a confidence check, with a cheap check of the result deciding whether to escalate. It lets a small model take the easy traffic.
+
+Learn more: [Distillation and small models](agentic-ai-guide.html#tuning:0.2)
+
 ### Orchestrator-workers
 
 A pattern in which a lead model breaks a task into subtasks at run time and hands each to a worker call, then combines the results. Validate and cap the plan, and give workers narrow inputs.

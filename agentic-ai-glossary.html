@@ -459,11 +459,29 @@ The vocabulary of large language models as an agent builder meets it: what a mod
 
 ## A to Z
 
+### Adapter
+
+The small set of trained weights that LoRA adds on top of a frozen base model. It can be served on top of the base model, for example on vLLM.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
 ### Attention
 
 The mechanism inside a transformer that lets each token weigh every earlier token when computing its next representation. It is why a model can connect a pronoun to a name far back in the prompt, and why cost grows with context length.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Barge-in
+
+When the caller speaks while the agent is thinking or talking. The loop cancels the reply, flushes unplayed audio, works out what was actually heard and handles the new speech.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
+### Cascade voice pipeline
+
+A voice agent made of speech to text, a language model and text to speech in sequence. Each step can be swapped for another service.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
 
 ### Context window
 
@@ -472,6 +490,12 @@ The maximum number of tokens a model can see in one call: system prompt, tool de
 Example: an agent that reads ten 20-page PDFs at once can overflow the window even when each file alone fits.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Dense model
+
+A model that uses all of its parameters for every token, in contrast to a mixture-of-experts model.
+
+Learn more: [The open-weight families for agents](agentic-ai-guide.html#models:1.0)
 
 ### Distillation
 
@@ -484,6 +508,36 @@ Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0
 A mode in which the model writes hidden or summarised reasoning before its answer, billed as output tokens. On current Claude models it is adaptive: the model decides how much to think, within an effort setting you choose.
 
 Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
+
+### DSPy optimiser
+
+A DSPy component that improves a program against a metric and examples. The docs list BootstrapFewShot, COPRO, GEPA and MIPROv2.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
+
+### DSPy signature
+
+In DSPy, the declaration of a task's inputs and outputs, which acts as the whole prompt that the optimiser tunes.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
+
+### Effort
+
+A Claude setting in `output_config` with the values low, medium, high, xhigh and max. It shapes how much thinking and output the model spends on each step.
+
+Learn more: [Thinking, effort and task budgets](agentic-ai-guide.html#claudeplatform:0.2)
+
+### Endpointing
+
+Deciding the caller has finished by waiting for a stretch of silence after speech.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
+### Fast mode
+
+A setting that runs the same model at up to 2.5 times the output speed for a premium price.
+
+Learn more: [Thinking, effort and task budgets](agentic-ai-guide.html#claudeplatform:0.2)
 
 ### Fine-tuning
 
@@ -503,11 +557,23 @@ Always picking the single most likely next token. It is the same as temperature 
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Group Relative Policy Optimisation (GRPO)
+
+A reinforcement learning method that samples a group of answers for each prompt, scores them and compares each with the others in its group. TRL provides `GRPOTrainer`.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
 ### Hallucination
 
 Output that sounds plausible but is false, such as an invented column name or a made-up citation. It comes from the model predicting likely text rather than looking facts up; the fixes are grounding in retrieved data, allowing "I don't know", and verifying with tools.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Held-out set
+
+Examples kept out of training and optimisation and used once at the end to judge a result.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
 
 ### Instruction tuning
 
@@ -563,6 +629,18 @@ The document a model publisher releases with a model: intended use, training dat
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Model lifecycle
+
+The four states in the Claude documentation: active, legacy, deprecated and retired. Deprecations and retirement dates matter for planning migrations.
+
+Learn more: [Models, ids and the model lifecycle](agentic-ai-guide.html#claudeplatform:0.0)
+
+### Models API
+
+The Claude API endpoints `models.list` and `models.retrieve`, which return a model's limits such as the maximum input tokens, so they need not be hard-coded.
+
+Learn more: [Models, ids and the model lifecycle](agentic-ai-guide.html#claudeplatform:0.0)
+
 ### Multimodal model
 
 A model that accepts more than text, such as images, PDFs or audio, and sometimes produces them. Computer use agents rely on multimodal models to read screenshots.
@@ -581,11 +659,23 @@ A model whose trained weights you can download and run on your own hardware, und
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Overfitting the metric
+
+Choosing a prompt or program by validation score so often that the validation set stops being independent, so a test set is read once at the end.
+
+Learn more: [Automatic prompt optimisation with DSPy](agentic-ai-guide.html#tuning:1.0)
+
 ### Parameters
 
 The learned numbers (weights) inside a model, counted in billions. Memory to hold the weights is roughly parameters times bytes per parameter: 2 bytes in BF16, 1 in FP8, about half a byte in INT4.
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
+
+### Pinned model id
+
+A model id that points to one fixed snapshot, so behaviour does not change underneath you. Every Claude id is a pinned snapshot, including the dateless ids used from the 4.6 generation.
+
+Learn more: [Models, ids and the model lifecycle](agentic-ai-guide.html#claudeplatform:0.0)
 
 ### Pretraining
 
@@ -599,11 +689,23 @@ A model trained to produce a chain of reasoning before answering, which improves
 
 Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
+### Reasoning variants
+
+The two ways open families ship reasoning: one model with an effort setting, or separate thinking and instruct builds.
+
+Learn more: [The open-weight families for agents](agentic-ai-guide.html#models:1.0)
+
 ### Reinforcement learning from human feedback (RLHF)
 
 A training stage in which people rank model answers, a reward model learns those preferences, and the LLM is tuned to score well. Related methods such as DPO learn from preference pairs directly. It is what makes models helpful and willing to refuse harmful requests.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
+
+### Reward hacking
+
+When a model finds a way to earn a high reward without doing the real task, such as exploiting a lazy proxy that penalises latency. Defences include a reward equal to the real goal and a second independent check.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
 
 ### Small language model (SLM)
 
@@ -611,11 +713,35 @@ A model small enough to run cheaply, often a few billion parameters, used for ro
 
 Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0)
 
+### Speech-to-speech model
+
+A model that takes audio in and gives audio out over one connection, instead of a three-step cascade.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
 ### Stop reason
 
 The field in a model response that says why generation ended. On the Claude API, `end_turn` means a final answer, `tool_use` means run the requested tools, `max_tokens` means it was cut off, and `refusal` means it declined. The agent loop branches on it.
 
 Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
+
+### Supervised fine-tuning (SFT)
+
+Training a model on prompt and good-answer pairs. For tool use, the assistant turns hold the tool calls and the data carries the tool definitions.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
+### Task budget
+
+A beta setting that tells Claude how many tokens it has for a whole agent loop, so breadth is shaped across steps, while effort shapes depth per step and `max_tokens` caps one request.
+
+Learn more: [Thinking, effort and task budgets](agentic-ai-guide.html#claudeplatform:0.2)
+
+### Teacher and student models
+
+In distillation, a large teacher solves real requests and its traces become training data for a small student. Only traces that a grader passes are kept.
+
+Learn more: [Distillation and small models](agentic-ai-guide.html#tuning:0.2)
 
 ### Temperature
 
@@ -641,17 +767,65 @@ The component that splits text into tokens and maps them to ids, usually with a 
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Tool-call error analysis
+
+A table of failures from real traces, such as wrong tool, bad arguments, missing call and extra call. The decision to tune comes from this table.
+
+Learn more: [When to fine-tune an agent model](agentic-ai-guide.html#tuning:0.0)
+
 ### Top-p (nucleus sampling)
 
 A sampling setting that keeps only the smallest set of tokens whose probabilities add up to p, then samples from them. Top-k is the simpler cousin: keep the k most likely tokens.
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Total versus active parameters
+
+For a mixture-of-experts model, the total is every parameter stored and the active count is what each token actually uses. Memory needs follow the total, while speed follows the active count.
+
+Learn more: [The open-weight families for agents](agentic-ai-guide.html#models:1.0)
+
+### Trace distillation
+
+A simpler form of distillation that trains a small model on the traces of a large one, filtered by outcome, instead of on its output probabilities.
+
+Learn more: [Distillation and small models](agentic-ai-guide.html#tuning:0.2)
+
+### Train and test leakage
+
+When the same request appears in both training and evaluation data, so the score rises while production does not. The course splits by request and runs a leak check.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
+### Trajectory data
+
+Reinforcement data made of a prompt, several attempts the model makes itself and a reward for each, rather than a prompt and one good answer.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
 ### Transformer
 
 The neural network architecture behind almost all current LLMs, built from layers of attention and feed-forward blocks. It processes all prompt tokens in parallel, then generates output one token at a time.
 
 Learn more: [Data engineering for AI and ML](index.html#aiml)
+
+### Turn taking
+
+How a voice agent decides when to speak and when to listen. Server settings such as `server_vad` and `semantic_vad` in OpenAI Realtime control it.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
+
+### Verifiable reward
+
+A reward computed by a program with no human or judge model, such as an exact answer match or a unit-test run.
+
+Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
+### Voice activity detection (VAD)
+
+A check that says whether an audio frame contains speech. It does not say whether the caller has finished.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
 
 </script>
 <script type="text/plain" data-course="prompting">
@@ -671,11 +845,23 @@ A serving technique that restricts which tokens the model may generate so the ou
 
 Learn more: [Structured outputs and JSON schemas](agentic-ai-guide.html#foundations:1.1)
 
+### Content block
+
+A typed piece of a Claude message, such as text, image, `tool_use`, `tool_result` or thinking. Replies and requests are lists of blocks.
+
+Learn more: [Messages, blocks and stop reasons](agentic-ai-guide.html#claudeplatform:0.1)
+
 ### Few-shot prompting
 
 Putting a few worked examples of input and desired output in the prompt so the model copies the pattern. For text-to-SQL, verified question and SQL pairs retrieved by similarity are the most useful examples.
 
 Learn more: [Prompting for agents](agentic-ai-guide.html#foundations:0.3)
+
+### Grammar-constrained generation
+
+Constrained decoding driven by a grammar such as a regular expression, a JSON schema or a context-free grammar. It guarantees the output parses, not that the values are right.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
 
 ### In-context learning
 
@@ -700,6 +886,12 @@ Learn more: [Structured outputs and JSON schemas](agentic-ai-guide.html#foundati
 The chat format of model APIs: a list of messages, each with a role such as `user` or `assistant`, plus a system prompt. The API is stateless, so the client resends the whole history on every call.
 
 Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
+
+### output_config.format
+
+The Claude API field that takes a JSON schema so the text block is valid JSON for it. It is for a final answer that is data, while strict tool use is for function calls.
+
+Learn more: [Structured outputs, context editing and compaction](agentic-ai-guide.html#claudeplatform:1.4)
 
 ### Prefill
 
@@ -749,6 +941,12 @@ Sending a specific validation error back to the model and asking it to fix its o
 
 Learn more: [Structured outputs and JSON schemas](agentic-ai-guide.html#foundations:1.1)
 
+### response_model
+
+The argument that Instructor adds to a provider call, naming the Pydantic type the reply must match.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
+
 ### Role prompting
 
 Telling the model who it is in the system prompt, such as "You are a senior data engineer reviewing SQL". It sets tone and focus but does not replace clear instructions.
@@ -779,6 +977,12 @@ A prompting technique in which the model explores several reasoning branches, sc
 
 Learn more: [Plan-and-execute](agentic-ai-guide.html#patterns:1.1)
 
+### Validate-and-retry
+
+Checking a model's output against a schema or rule and asking again when it fails. It costs extra calls only on failures and works with any hosted model.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
+
 ### XML tags
 
 Labelled sections such as `<schema>` and `<question>` used to separate parts of a prompt. They help the model tell instructions from data and let you refer to parts by name.
@@ -797,17 +1001,53 @@ How a model asks your code to do things, and the kinds of tools agents use: func
 
 ## A to Z
 
+### Accessibility tree
+
+A compact list of the elements on a page, such as `button "Search" [ref_2]`, that a model can act on by naming a reference. It is cheaper than a screenshot and survives layout shifts, but it cannot see anything drawn rather than marked up.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
 ### Agent-computer interface (ACI)
 
 The set of tools, descriptions and outputs an agent works through, treated with the same care as a user interface for people. Good ACI design (clear names, task-shaped tools, compact results) often matters more than the prompt.
 
 Learn more: [Designing good tools](agentic-ai-guide.html#tools:0.1)
 
+### Anthropic-schema tool
+
+A tool whose definition Anthropic provides and Claude is trained on, such as memory, bash, text editor, computer use and browser use. The application must still implement what it does.
+
+Learn more: [Anthropic-schema client tools](agentic-ai-guide.html#claudeplatform:1.3)
+
+### Async tools
+
+Tools whose result can arrive later, so a long test run does not block Claude from receiving faster results in the same turn. Late results are treated as untrusted outside data.
+
+Learn more: [Client tools and the tool runner](agentic-ai-guide.html#claudeplatform:1.0)
+
 ### Browser agent
 
 An agent that operates a web browser to read pages, fill forms and click, usually through an automation library such as Playwright or through screenshots. Prefer an API, then the page structure (DOM), and use pixels only as a last resort.
 
 Learn more: [Computer use and browser agents](agentic-ai-guide.html#tools:1.1)
+
+### Browser toolset
+
+A single entry such as `browser_toolset_20260801` in `tools` that gives Claude member tools such as `navigate`, `read_page` and `find`. The application supplies the executor, for example one built on Playwright.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
+### Browserbase
+
+A hosted service for headless browsers with live view and session replay, reached by connecting Playwright to a session.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
+### browser-use
+
+A Python library for browser agents that takes a task and a model and drives the browser, with a cloud service as well.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
 
 ### Chat Completions API
 
@@ -827,17 +1067,77 @@ A tool that runs code the model writes, such as Python for analysis or charts, a
 
 Learn more: [Code execution and sandboxes](agentic-ai-guide.html#tools:1.0)
 
+### Coding agent
+
+An agent that reads, edits and tests code in a repository using a harness around a model. Its parts are tools that see code, tools that change it, a test tool, a permission gate, context handling and a budget.
+
+Learn more: [Anatomy of a coding agent](agentic-ai-guide.html#codingagents:0.0)
+
 ### Computer use
 
 A tool loop in which the model sees a screenshot, chooses a mouse or keyboard action, and sees the next screenshot. You host the desktop or browser; it is powerful but slower and less reliable than an API.
 
 Learn more: [Computer use and browser agents](agentic-ai-guide.html#tools:1.1)
 
+### Computer-use loop
+
+The loop the application implements for computer use: send the request, perform each `tool_use` action on a screen it owns, and answer with a `tool_result`, usually a new screenshot. The API itself never acts.
+
+Learn more: [Computer use with Claude](agentic-ai-guide.html#codingagents:1.2)
+
+### Daytona
+
+A hosted sandbox service with auto-stop and auto-delete timers, network allow lists and a documented dedicated kernel.
+
+Learn more: [Sandboxes for agent code: E2B, Modal, Daytona, gVisor and Firecracker](agentic-ai-guide.html#codingagents:1.0)
+
+### Dynamic filtering
+
+A newer version of web search and web fetch in which Claude writes code that trims results before they reach the context window.
+
+Learn more: [Server tools: search, fetch and code execution](agentic-ai-guide.html#claudeplatform:1.1)
+
+### E2B
+
+A hosted sandbox service where an SDK creates a short-lived Linux machine, with options to block the internet or allow only listed hosts, and a time limit.
+
+Learn more: [Sandboxes for agent code: E2B, Modal, Daytona, gVisor and Firecracker](agentic-ai-guide.html#codingagents:1.0)
+
+### Edit format
+
+The way a coding agent expresses a change, such as a whole file, a diff or a search and replace. Replacing one exact, unique piece of text fails loudly if the model's picture of the file is stale.
+
+Learn more: [Anatomy of a coding agent](agentic-ai-guide.html#codingagents:0.0)
+
+### Files API
+
+An API for uploading a file once and referring to it by `file_id` in later requests, instead of resending the bytes. Files are per workspace.
+
+Learn more: [Batch, Files and the usage and cost APIs](agentic-ai-guide.html#claudeplatform:0.4)
+
+### Firecracker
+
+An open-source virtual machine monitor that runs lightweight microVMs on KVM through a REST API, with a jailer program as a second barrier. Its page claims a boot in under 125 milliseconds.
+
+Learn more: [Sandboxes for agent code: E2B, Modal, Daytona, gVisor and Firecracker](agentic-ai-guide.html#codingagents:1.0)
+
+### Frame sampling
+
+Turning a video into still frames for a model that has no video input, either at a fixed rate or when the screen changes. Frames are sent in time order, each labelled with its second.
+
+Learn more: [Multimodal agent patterns](agentic-ai-guide.html#multimodal:1.1)
+
 ### Function calling
 
 The model's ability to return a structured request to call a named function with JSON arguments, instead of plain text. Your code (or the provider, for server tools) runs it and sends the result back. Also called tool use or tool calling.
 
 Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
+
+### Grounding with Google Search
+
+A Gemini feature turned on with a `google_search` tool, where answers come with sources from Google Search.
+
+Learn more: [Google Gemini API](agentic-ai-guide.html#models:0.2)
 
 ### gVisor
 
@@ -851,6 +1151,12 @@ A tool that can be called twice with the same input without doing the work twice
 
 Learn more: [Reliability patterns for agents](agentic-ai-guide.html#production:0.0)
 
+### Image content block
+
+The Claude API block that carries a picture, with a source that is base64 data, a URL or a file id. A PDF or text file goes in a `document` block.
+
+Learn more: [Images, PDFs and documents as inputs](agentic-ai-guide.html#multimodal:1.0)
+
 ### is_error
 
 The flag on a Claude `tool_result` block that tells the model the tool failed. Put an actionable message in the content so the model can fix its call instead of guessing.
@@ -863,17 +1169,47 @@ A very small virtual machine, such as Firecracker, that starts in a fraction of 
 
 Learn more: [Code execution and sandboxes](agentic-ai-guide.html#tools:1.0)
 
+### Modal Sandboxes
+
+The sandbox feature of Modal, created from an app and an image, with a network block, a time limit and gVisor containers or microVMs as the documented isolation.
+
+Learn more: [Sandboxes for agent code: E2B, Modal, Daytona, gVisor and Firecracker](agentic-ai-guide.html#codingagents:1.0)
+
 ### Parallel tool calls
 
 Several tool calls returned by the model in one response. Run independent reads concurrently with a bound on fan-out, return all results in one message matched by id, and run writes one at a time.
 
 Learn more: [Parallel and sequential tool calls](agentic-ai-guide.html#tools:0.3)
 
+### Playwright
+
+A browser automation library that drives Chromium and other browsers, and the engine under most browser agent products. It can save signed-in state to a file, which must be protected like a password.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
 ### Programmatic tool calling
 
 A pattern where the model writes a short program that calls several tools in a sandbox, so loops and filtering happen in code instead of over many model turns. It cuts tokens and latency for data-heavy tasks.
 
 Learn more: [Parallel and sequential tool calls](agentic-ai-guide.html#tools:0.3)
+
+### Provider adapter
+
+One class per model provider with the same `send` method, so an agent loop is written once. It cannot hide server-side tools, which differ in kind between providers.
+
+Learn more: [Comparing tool calling across providers](agentic-ai-guide.html#models:0.3)
+
+### Reasoning round trip
+
+The need to send a model's hidden reasoning items back together with the tool results, so the model keeps its chain of thought across a tool call.
+
+Learn more: [Comparing tool calling across providers](agentic-ai-guide.html#models:0.3)
+
+### Repository map
+
+A compact list of the files, classes and functions in a repository that lets a model find the right place and read only what it needs, instead of pasting the whole repository.
+
+Learn more: [Anatomy of a coding agent](agentic-ai-guide.html#codingagents:0.0)
 
 ### Responses API
 
@@ -887,17 +1223,47 @@ An isolated environment with limits on CPU, memory, time and disk, no network by
 
 Learn more: [Code execution and sandboxes](agentic-ai-guide.html#tools:1.0)
 
+### Sandbox policies
+
+The four questions every sandbox answers: which files the code can touch, which network hosts it can reach, how much time and resources it gets, and which secrets it sees. Nothing is passed in that the task does not need.
+
+Learn more: [Sandboxes for agent code: E2B, Modal, Daytona, gVisor and Firecracker](agentic-ai-guide.html#codingagents:1.0)
+
+### Screenshot coordinates
+
+How computer use works: Claude names pixel positions in the screenshots the application returns. The API does not shrink images, so an oversized screenshot must be resized and the coordinates scaled back.
+
+Learn more: [Computer use with Claude](agentic-ai-guide.html#codingagents:1.2)
+
 ### Server tool
 
 A tool that the model provider runs on its side, such as hosted web search or code execution, so your code never executes it. Client tools are the ones your code runs.
 
 Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
 
+### Stagehand
+
+A browser automation framework that adds `act`, `extract` and `observe` calls to ordinary code, so a redesign breaks one natural-language step instead of a selector.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
 ### Strict mode
 
 An option that makes the model's tool arguments match the JSON Schema exactly. It guarantees shape, not meaning: the tool must still check that a date is real and an id exists.
 
 Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
+
+### Test loop
+
+The cycle where a coding agent runs the tests, reads the failure and edits again. A failing test turns a vague task into a precise one.
+
+Learn more: [Anatomy of a coding agent](agentic-ai-guide.html#codingagents:0.0)
+
+### Thought signature
+
+An encrypted field on each Gemini thought step. The server manages it in stateful mode, and in stateless mode the client must send it back.
+
+Learn more: [Google Gemini API](agentic-ai-guide.html#models:0.2)
 
 ### Tool
 
@@ -917,11 +1283,23 @@ What your code sends back after running a tool. On Claude it is a `tool_result` 
 
 Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
 
+### Tool runner
+
+The SDK helper that writes the tool loop for you, in Python as `client.beta.messages.tool_runner`, with a decorator that builds the schema from a function.
+
+Learn more: [Client tools and the tool runner](agentic-ai-guide.html#claudeplatform:1.0)
+
 ### Tool search
 
 Letting the model look up tool definitions on demand instead of loading hundreds up front. Claude's tool search tool, with `defer_loading` on rarely used tools, keeps the context small.
 
 Learn more: [Designing good tools](agentic-ai-guide.html#tools:0.1)
+
+### Tool-call parser
+
+The part of a model server that turns a model's raw tool-call text back into structured calls. It must match the model family, and new model releases often need a newer parser.
+
+Learn more: [Local runtimes beyond Ollama and vLLM](agentic-ai-guide.html#models:2.2)
 
 ### tool_choice
 
@@ -940,6 +1318,12 @@ Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
 The content block in a Claude response that requests a tool call: an id, the tool name and JSON input. The loop runs it and replies with a `tool_result` carrying the same id.
 
 Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
+
+### Visual tokens
+
+What an image costs on Claude: it is split into 28 by 28 pixel patches, and the count of patches after any shrinking is the token cost.
+
+Learn more: [Images, PDFs and documents as inputs](agentic-ai-guide.html#multimodal:1.0)
 
 ### Web search and fetch tools
 
@@ -1003,11 +1387,23 @@ An open protocol for the events an agent backend streams to a front end: run sta
 
 Learn more: [Agent UX: streaming, progress and trust](agentic-ai-guide.html#production:2.1)
 
+### AP2 (Agent Payments Protocol)
+
+An open protocol for agent payments, offered as an extension to A2A. It lets a person authorise spending through signed mandates, approved on a trusted surface outside the model.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
 ### Capability negotiation
 
 How an MCP client and server agree on optional features. Up to revision 2025-11-25 this happened once in the `initialize` handshake; from 2026-07-28 the version and capabilities travel in each request's `_meta`, and `server/discover` lists what a server offers.
 
 Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### Checkout Mandate
+
+The AP2 mandate that goes to the merchant and covers what is being bought. It is kept apart from the Payment Mandate so the merchant never sees payment details.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
 ### Client ID Metadata Document
 
@@ -1015,17 +1411,47 @@ The preferred way for an MCP client to identify itself to an authorization serve
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Credential provider
+
+In AP2, the role that verifies the payment mandate and creates a payment token for the merchant's processor.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
+### Discovery is not trust
+
+The point that a format or registry only says where something is, not whether to use it. The MCP Registry verifies who owns a namespace, not whether the server is safe.
+
+Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
+
 ### Elicitation
 
 An MCP feature that lets a server ask the user for input in the middle of a request. Form mode collects non-sensitive fields; URL mode sends the user to a web page for sign-ins and secrets. The answer is accept, decline or cancel.
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
 
+### Human present and not present flows
+
+The two AP2 flows. With the human present, the person approves the mandates as they shop, and with the human not present the agent acts later under an open mandate that must be specific about amount, payee and timing.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
 ### JSON-RPC 2.0
 
 The simple message format MCP and A2A use: requests with a method, params and an `id`, responses with a result or an error and the same `id`, and notifications with no `id` and no reply.
 
 Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### llms.txt
+
+A proposal for websites to publish a Markdown file at the site root that gives a model a short, curated entry point to the site's content. It is a convention, not a standard that every model reads.
+
+Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
+
+### Mandate (AP2)
+
+A signed statement of what the user authorises an agent to buy or pay. AP2 has a Checkout Mandate and a Payment Mandate, and each has an open form and a closed form.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
 ### MCP Apps
 
@@ -1105,11 +1531,23 @@ The authorization standard MCP uses over HTTP. The MCP server acts as an OAuth r
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Open and closed mandate
+
+In AP2, an open mandate is signed by the user and sets constraints such as an amount range, a budget or allowed payees. A closed mandate is signed by the agent and tied to one finalised checkout.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
 ### OpenAPI tools
 
 Turning an existing REST API described by an OpenAPI document into agent tools. Curate the operations, rewrite descriptions for the model, and gate writes, rather than exposing every endpoint.
 
 Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### Payment Mandate
+
+The AP2 mandate that goes to the credential provider and covers how to pay. It is kept apart from the Checkout Mandate so the payment side does not learn what was bought.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
 ### Proof Key for Code Exchange (PKCE)
 
@@ -1135,6 +1573,18 @@ An MCP feature that let a server ask the host's model to generate text on its be
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
 
+### server.json
+
+The metadata file for a server in the MCP Registry. It holds a reverse-DNS name, where to find the server (a package or a remote URL), how to run it and a description.
+
+Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
+
+### State snapshot and delta (AG-UI)
+
+In AG-UI, a snapshot sends the whole shared state and a delta sends a JSON Patch with only the changes. It works like a full load followed by change data capture.
+
+Learn more: [AG-UI for agent to user interfaces](agentic-ai-guide.html#mcp:2.0)
+
 ### stdio transport
 
 The MCP transport for local servers: the host starts the server as a subprocess and they exchange JSON-RPC messages over standard input and output. Nothing but protocol messages may be written to stdout.
@@ -1158,6 +1608,18 @@ Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#m
 Hints on an MCP tool such as `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`. Hosts can use them to decide on approval prompts, but they are claims by the server, not guarantees.
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### Trusted surface
+
+In AP2, the place that shows the content of a mandate and collects the person's authentication and consent. It sits outside the model, so an injected prompt cannot approve a payment.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
+### User-controlled prompt
+
+How MCP describes server prompts: a server offers them so a person picks one explicitly, usually as a slash command, rather than the model choosing.
+
+Learn more: [MCP prompts and sampling in practice](agentic-ai-guide.html#mcp:2.3)
 
 </script>
 <script type="text/plain" data-course="patterns">
@@ -1236,6 +1698,12 @@ Learn more: [ReAct: reasoning and acting](agentic-ai-guide.html#patterns:1.0)
 Sending a request to a small, cheap model first and escalating to a larger one only when a check fails or confidence is low.
 
 Learn more: [Routing](agentic-ai-guide.html#patterns:0.1)
+
+### Model routing
+
+Sending each request to a model by a rule, a small classifier or a confidence check, with a cheap check of the result deciding whether to escalate. It lets a small model take the easy traffic.
+
+Learn more: [Distillation and small models](agentic-ai-guide.html#tuning:0.2)
 
 ### Orchestrator-workers
 
@@ -1329,6 +1797,12 @@ How agents decide what to put in front of the model and how they remember: conte
 
 ## A to Z
 
+### Add-only memory
+
+A memory design that only appends facts. A customer who changes their mind ends up with two memories, so retrieval needs recency ranking, metadata filters or invalidation.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
+
 ### Agentic RAG
 
 Retrieval where the agent decides when, what and where to search, rewrites queries, follows multi-hop chains and checks whether what it found answers the question, with a cap on the loop.
@@ -1340,6 +1814,12 @@ Learn more: [Agentic RAG](agentic-ai-guide.html#memory:2.1)
 Finding the vectors closest to a query vector quickly by searching an index instead of comparing against every vector. It trades a little recall for large speedups; HNSW and IVF are common index types.
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
+
+### BGE
+
+A family of open embedding and reranker models from BAAI that can run on the team's own machines, which suits data that may not leave the network. `bge-m3` is the multilingual choice.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
 
 ### BM25
 
@@ -1353,11 +1833,23 @@ A saved snapshot of an agent's state after a step, keyed by thread. Any worker c
 
 Learn more: [Short-term memory and conversation state](agentic-ai-guide.html#memory:0.2)
 
+### Chroma
+
+An embedded vector store that runs inside the application process and keeps text, metadata and vectors together.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
 ### Chunking
 
 Splitting documents into pieces small enough to embed and retrieve. Good chunks follow the document's structure and carry context such as the title and heading path.
 
 Learn more: [RAG fundamentals for agents](agentic-ai-guide.html#memory:2.0)
+
+### Cohere Embed and Rerank
+
+Cohere's hosted embedding models and its reranker, which scores a shortlist of retrieved chunks against the query.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
 
 ### ColBERT
 
@@ -1370,6 +1862,12 @@ Learn more: [Hybrid search, reranking and evaluation of retrieval](agentic-ai-gu
 Replacing older parts of a long conversation with a summary that keeps the goal, decisions, open questions and recent turns, so the agent can keep working without overflowing the context window.
 
 Learn more: [Context window management: compaction, summarisation and caching](agentic-ai-guide.html#memory:0.1)
+
+### Context editing
+
+A beta Claude API feature that clears old tool results or thinking blocks from the context automatically, as a way to keep long agent runs inside the window.
+
+Learn more: [Structured outputs, context editing and compaction](agentic-ai-guide.html#claudeplatform:1.4)
 
 ### Context engineering
 
@@ -1413,11 +1911,23 @@ A list of numbers that represents the meaning of a piece of text, so that simila
 
 Learn more: [RAG fundamentals for agents](agentic-ai-guide.html#memory:2.0)
 
+### Embedding quantisation
+
+Storing embedding values as smaller types such as int8 or binary, which shrinks storage further. Voyage offers `output_dtype` and Cohere `embedding_types`.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
 ### Episodic memory
 
 Long-term memory of specific past events, such as "last Tuesday's backfill failed because the partition was missing". Useful for learning from earlier runs.
 
 Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-guide.html#memory:1.0)
+
+### FAISS
+
+A library of vector index algorithms, not a database: it stores vectors and integer ids only, so metadata and text live in a table the team keeps. `read_index` does no integrity check, so load only files you wrote.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
 
 ### Forgetting
 
@@ -1467,6 +1977,12 @@ Data stored as entities (nodes) and relations (edges), such as tables, owners an
 
 Learn more: [GraphRAG and knowledge graphs for agents](agentic-ai-guide.html#memory:2.3)
 
+### LanceDB
+
+An embedded vector database that keeps vectors and data together in files and runs inside the application.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
 ### Long-term memory
 
 Information an agent keeps across sessions, such as user preferences, facts and lessons, stored outside the model and recalled when relevant. Usually split into semantic, episodic and procedural memory.
@@ -1479,17 +1995,41 @@ The finding that models use information at the start and end of a long context m
 
 Learn more: [Context engineering](agentic-ai-guide.html#memory:0.0)
 
+### Matryoshka embeddings
+
+Embeddings trained so a vector can be cut to its first dimensions and still work. A 256-dimension truncation takes about a quarter of the storage of a 1024-dimension vector.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
+### Mean reciprocal rank (MRR)
+
+A retrieval score that averages, across queries, one divided by the rank of the first correct result. It is used with recall@k to compare embedding models on your own data.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
 ### Mem0
 
 An open-source memory layer for agents that extracts facts from conversations, decides whether to add, update or delete memories, and recalls them by similarity. Also offered as a hosted platform.
 
 Learn more: [Memory systems in practice](agentic-ai-guide.html#memory:1.1)
 
+### Memory blocks (Letta)
+
+Pieces of text kept in the agent's context that the model itself can edit, as opposed to archival memory that is searched when needed.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
+
 ### Memory consolidation
 
 Merging new information into existing memories: add, update, delete or do nothing, so the store holds one current version of each fact instead of contradictions.
 
 Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-guide.html#memory:1.0)
+
+### Memory extraction
+
+Using a model call to pull facts out of conversation for storage, as Mem0 does on each add. It costs a model call per conversation, and attacker text can be stored as a fact.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
 
 ### Memory tool
 
@@ -1503,6 +2043,12 @@ The PostgreSQL extension that adds vector column types and HNSW and IVFFlat inde
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
 
+### Pinecone
+
+A managed vector database service. It documents dense, sparse and full-text search, and the team pays for hosting instead of running it.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
 ### Procedural memory
 
 Long-term memory of how to do things: rules, preferences and behaviour, often stored as updated instructions or skills.
@@ -1514,6 +2060,12 @@ Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-gui
 Reusing the processed state of an identical prompt prefix across requests, at a fraction of the input price and with lower latency. Put stable content (system prompt, tools) first and never put timestamps in the prefix.
 
 Learn more: [Context window management: compaction, summarisation and caching](agentic-ai-guide.html#memory:0.1)
+
+### Query and document input types
+
+The different prefixes many retrieval models expect for the two sides of a search. Voyage and Cohere set them with an `input_type` option, and open models use prompt prefixes.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
 
 ### Recall@k
 
@@ -1545,11 +2097,29 @@ Long-term memory of facts, such as "the finance team's fiscal year starts in Apr
 
 Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-guide.html#memory:1.0)
 
+### Server-side compaction
+
+A beta feature where the API writes a summary of older turns, either on demand or when a threshold is reached, so the client needs no bookkeeping.
+
+Learn more: [Structured outputs, context editing and compaction](agentic-ai-guide.html#claudeplatform:1.4)
+
 ### Short-term memory
 
 What an agent knows within one conversation or run: the message history and working state, saved per thread with checkpoints.
 
 Learn more: [Short-term memory and conversation state](agentic-ai-guide.html#memory:0.2)
+
+### Store migration
+
+Moving between vector stores by keeping a chunk table (text, metadata and the embedding model name) in PostgreSQL or Parquet and re-upserting into the new store. The index is derived data.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
+### Temporal knowledge graph
+
+A graph of entities and facts that also records when each fact was true, so a changed fact replaces the old one instead of leaving two conflicting memories. Zep uses this idea.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
 
 ### Thread
 
@@ -1568,6 +2138,18 @@ Learn more: [Context window management: compaction, summarisation and caching](a
 A database built to store embeddings and run fast similarity search with filters. On-prem choices include pgvector inside PostgreSQL, Qdrant, Milvus and OpenSearch.
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
+
+### Voyage AI
+
+A provider of hosted embedding and reranker models. Anthropic's embeddings guide names it as an option because Anthropic does not offer its own embedding model.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
+### Weaviate
+
+A vector database that can run locally and fuses BM25 and vector scores in one hybrid call.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
 
 </script>
 <script type="text/plain" data-course="multiagent">
@@ -1701,6 +2283,12 @@ Agent frameworks and SDKs and the key concepts in each, plus the managed platfor
 
 ## A to Z
 
+### Advisor tool
+
+A server-side tool in which a cheaper executor model asks a stronger advisor model for a plan within one request. It suits long agent work where most turns are routine and the plan matters.
+
+Learn more: [Anthropic-schema client tools](agentic-ai-guide.html#claudeplatform:1.3)
+
 ### Agent framework
 
 A library that provides the agent loop, tool handling, state, multi-agent wiring and tracing so you do not write them yourself. Choose one whose main abstraction (graph, tree, harness, crew, typed agent) matches your design.
@@ -1737,11 +2325,59 @@ Google Cloud's managed search and retrieval service, formerly Vertex AI Search, 
 
 Learn more: [RAG fundamentals for agents](agentic-ai-guide.html#memory:2.0)
 
+### AgentCore Gateway
+
+The AgentCore service that turns APIs and Lambda functions into MCP tools that agents can call.
+
+Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
+
+### AgentCore managed harness
+
+A way to build on AgentCore by declaring the model, system prompt and tools in configuration and letting AgentCore run the loop in a microVM per session. The course notes it is powered by Strands and can be exported to Strands code.
+
+Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
+
+### AgentCore Runtime
+
+The serverless hosting service of AgentCore, with session isolation, that runs agent code written with any framework. It is the choice when a team wants to own the loop.
+
+Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
+
+### Agno
+
+A small open-source Python agent framework where tools are plain functions and the docstring is the description. A call to `agent.run(...)` returns an object with the answer and the tool calls.
+
+Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
+
+### Aider
+
+An open-source terminal coding agent that works with almost any model, including local ones. It documents repository maps and a choice of edit formats.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
+### Amazon Bedrock AgentCore
+
+The managed layer for running agents on AWS, made of services that can be used together or alone: Runtime, Memory, Gateway, Identity, Code Interpreter and observability. It accepts agents written in any framework.
+
+Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
+
+### Apache Airflow
+
+A widely used scheduler where pipelines are written as DAGs of tasks, for example with the TaskFlow API. If a company already runs it, the course advises putting the agent in a task and keeping its tools small.
+
+Learn more: [Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow](agentic-ai-guide.html#agentbuilders:2.1)
+
 ### AutoGen
 
 Microsoft's research framework for multi-agent conversations. It has been succeeded, together with Semantic Kernel, by Microsoft Agent Framework.
 
 Learn more: [Microsoft Agent Framework (AutoGen and Semantic Kernel)](agentic-ai-guide.html#frameworks:2.1)
+
+### Bedrock Agents Classic
+
+The older Amazon Bedrock Agents service. Existing agents keep working, but its model catalogue is frozen and new models arrive only through AgentCore.
+
+Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
 
 ### Checkpointer
 
@@ -1761,11 +2397,71 @@ Anthropic's agentic coding tool that runs in a terminal or IDE, reads and edits 
 
 Learn more: [Claude Agent SDK](agentic-ai-guide.html#frameworks:1.3)
 
+### Claude Code plugin
+
+A bundle of skills, agents, hooks and MCP servers described by a `plugin.json` manifest and shared through marketplaces.
+
+Learn more: [Claude Code as an agent platform](agentic-ai-guide.html#claudeplatform:2.2)
+
+### Claude Managed Agents
+
+A pre-built agent harness that runs on Anthropic's infrastructure and gives a team the agent loop, tool execution and a sandboxed environment. It is built from agents, environments, sessions and events.
+
+Learn more: [Claude Managed Agents](agentic-ai-guide.html#claudeplatform:2.0)
+
+### Claude Platform on AWS
+
+A way to use Claude on AWS with near parity with the Claude API, taking beta features through the `anthropic-beta` header.
+
+Learn more: [Claude on Bedrock, Google Cloud, Microsoft Foundry and AWS](agentic-ai-guide.html#claudeplatform:2.3)
+
+### CLAUDE.md
+
+The file that holds standing instructions for Claude Code, at the project root or in the user's home folder. Files can import other files.
+
+Learn more: [Claude Code as an agent platform](agentic-ai-guide.html#claudeplatform:2.2)
+
+### Cline
+
+An open-source coding agent for VS Code, JetBrains and the command line that uses the reader's own provider and key.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
+### Code agent
+
+An agent whose action is a short piece of Python that calls its tools like functions, so one step can do what a tool-calling agent needs several calls for. Every step runs model-written code, so it must run in a sandbox.
+
+Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
+
+### Codex
+
+OpenAI's coding agent, offered as a CLI, IDE extension, desktop app and cloud service. It reads `AGENTS.md` files and its CLI is Apache-2.0.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
 ### CrewAI
 
 A framework built around role-playing agents with goals, tasks assigned to them, and crews that run the tasks sequentially or under a manager. Flows add structured, event-driven control.
 
 Learn more: [CrewAI](agentic-ai-guide.html#frameworks:2.0)
+
+### Cursor
+
+A coding product with a desktop Agents Window, a terminal CLI and cloud agents, with a picker over several providers' models and support for rules, MCP and hooks.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
+### Dagster
+
+An orchestrator that models the data a job produces: an `@asset` is a named result, with retry policies, asset checks and schedules. It fits work where the question is which table is stale.
+
+Learn more: [Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow](agentic-ai-guide.html#agentbuilders:2.1)
+
+### Dify
+
+A low-code app builder with workflows, chatflows, agents and knowledge (RAG), run with Docker Compose.
+
+Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agentbuilders:2.0)
 
 ### DSPy
 
@@ -1773,11 +2469,53 @@ A framework that treats prompts as programs: you declare signatures (inputs and 
 
 Learn more: [PydanticAI, DSPy and LlamaIndex](agentic-ai-guide.html#frameworks:2.2)
 
+### Fireworks AI
+
+A hosted inference service for open models that takes the OpenAI `tools` parameter with `tool_choice` set to auto, none, required or a named function.
+
+Learn more: [Hosted open-model inference](agentic-ai-guide.html#models:2.1)
+
+### Flow (Genkit)
+
+The unit of work in Genkit: a function with input and output schemas, so each run is a typed call that traces cleanly and is easy to test.
+
+Learn more: [Google: Genkit and the agent platform in practice](agentic-ai-guide.html#agentbuilders:1.2)
+
+### Foundry Agent Service
+
+The Microsoft Foundry service that hosts agents. It supports prompt agents and hosted agents.
+
+Learn more: [Microsoft: Copilot Studio and Microsoft Foundry](agentic-ai-guide.html#agentbuilders:1.1)
+
 ### Gemini Enterprise Agent Platform
 
 Google Cloud's AI platform, formerly Vertex AI, for models, agent building, the managed Agent Runtime, sessions, memory and search. In this course it is the optional managed path.
 
 Learn more: [Running agents on Google Cloud](agentic-ai-guide.html#platforms:1.1)
+
+### Gemini Interactions API
+
+Google's newer Gemini interface, where the server keeps history by default and a request sends only new input plus the previous interaction id.
+
+Learn more: [Google Gemini API](agentic-ai-guide.html#models:0.2)
+
+### Gemini Live API
+
+Google's API for voice and video sessions with Gemini over WebRTC or WebSocket, with session length limits unless session management is used.
+
+Learn more: [Google Gemini API](agentic-ai-guide.html#models:0.2)
+
+### Genkit
+
+An open-source framework for AI apps and agents with TypeScript, Go and Python support, a developer UI and traces. Its unit of work is a flow with schemas, and it can deploy to Firebase, Cloud Run, AWS Lambda or any host.
+
+Learn more: [Google: Genkit and the agent platform in practice](agentic-ai-guide.html#agentbuilders:1.2)
+
+### GitHub Copilot cloud agent
+
+The Copilot agent that runs on GitHub's side, rather than on the developer's machine, and works on tasks that start in GitHub. It sits beside Copilot CLI and IDE agents.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
 
 ### Google Agent Development Kit (ADK)
 
@@ -1791,11 +2529,53 @@ Google Cloud's managed Kubernetes, the path for agents and self-served models th
 
 Learn more: [Running agents on Google Cloud](agentic-ai-guide.html#platforms:1.1)
 
+### Groq
+
+A hosted inference service that separates local tools, which you run and loop on, from built-in tools that it runs itself.
+
+Learn more: [Hosted open-model inference](agentic-ai-guide.html#models:2.1)
+
+### Guidance
+
+A small language where text, choices and generation mix in one program, using calls such as `select`, `gen(regex=...)` and a JSON schema. It controls decoding, so it needs local weights or a supported backend.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
+
+### Haystack
+
+An open-source framework from deepset built around the `Pipeline`, a set of components with named inputs and outputs that are connected together. It suits steps such as retrieve, build a prompt and generate, and a pipeline does not loop unless the `Agent` component is used.
+
+Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
+
+### Headless mode
+
+Running Claude Code once from a script with `claude -p`, with output as text, JSON or a stream, which is how it is used in CI. Permissions must never be bypassed on a runner that holds secrets and untrusted input.
+
+Learn more: [Claude Code as an agent platform](agentic-ai-guide.html#claudeplatform:2.2)
+
 ### Hooks
 
 Code that runs at fixed points in an agent's life, such as before a tool call, to log, modify or block it. In the Claude Agent SDK, hooks are the first layer of permission checks.
 
 Learn more: [Claude Agent SDK](agentic-ai-guide.html#frameworks:1.3)
+
+### Hosted agent
+
+A Foundry agent that runs the team's own code or framework, such as Microsoft Agent Framework or LangGraph, on Foundry's hosting.
+
+Learn more: [Microsoft: Copilot Studio and Microsoft Foundry](agentic-ai-guide.html#agentbuilders:1.1)
+
+### Hugging Face Inference Providers
+
+A router over several inference providers, charging the provider's price with no markup. Suffixes such as `:cheapest` and `:fastest` change the provider per request, so the same model name can behave differently.
+
+Learn more: [Hosted open-model inference](agentic-ai-guide.html#models:2.1)
+
+### Instructor
+
+A library that wraps a provider client and adds a `response_model`, so the reply is validated against a Pydantic type and retried when it does not fit. It works with any hosted model because it validates after the fact.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
 
 ### LangChain
 
@@ -1803,11 +2583,23 @@ A Python and JavaScript library of model, tool and retriever integrations. Its `
 
 Learn more: [LangChain core concepts for agents](agentic-ai-guide.html#frameworks:1.1)
 
+### Langflow
+
+A visual builder for agent flows, saved as JSON files, with an `lfx` package that can run a flow without the editor. Nodes hold Python, so an imported flow is untrusted code.
+
+Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agentbuilders:2.0)
+
 ### LangGraph
 
 A low-level framework for agents as state graphs: a typed state, nodes that update it and edges that choose the next node, with checkpoints after every step, interrupts and time travel.
 
 Learn more: [LangGraph](agentic-ai-guide.html#frameworks:1.0)
+
+### Letta
+
+A memory-focused agent framework that began as the MemGPT research project, in which the model manages its own memory the way an operating system manages RAM. The product has changed shape over time, so older tutorials may not match it.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
 
 ### LiteLlm (ADK)
 
@@ -1815,11 +2607,53 @@ The ADK model wrapper that routes calls through LiteLLM, letting ADK agents use 
 
 Learn more: [Google Agent Development Kit (ADK)](agentic-ai-guide.html#frameworks:1.2)
 
+### LiteLLM Router
+
+The library part of LiteLLM, where each `model_list` entry is a deployment with an alias, and routing, retries and fallbacks are handled in code. The proxy offers the same ideas as a shared service configured in `config.yaml`.
+
+Learn more: [Gateways: LiteLLM and OpenRouter](agentic-ai-guide.html#models:2.0)
+
+### LiveKit Agents
+
+An open-source framework for voice agents where a worker runs an `AgentSession` with an `Agent` that holds instructions and tools. It can use a realtime model in place of the whole pipeline and supports SIP telephony and pytest-based tests.
+
+Learn more: [Realtime APIs and voice frameworks](agentic-ai-guide.html#multimodal:0.1)
+
 ### LlamaIndex
 
 A data-first framework for building retrieval and agents over documents: readers, indexes and query engines, which can be exposed as tools, plus event-driven workflows and a `FunctionAgent`.
 
 Learn more: [PydanticAI, DSPy and LlamaIndex](agentic-ai-guide.html#frameworks:2.2)
+
+### LM Studio
+
+A desktop app that runs local models and serves them through an OpenAI-compatible server, suited to a developer laptop.
+
+Learn more: [Local runtimes beyond Ollama and vLLM](agentic-ai-guide.html#models:2.2)
+
+### Low-code builder
+
+A visual tool for assembling agents and workflows from nodes and connectors instead of code. It wins when the flow is mostly connectors, the owner is not a developer and the risk is low, and code wins when logic branches a lot or needs unit tests.
+
+Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agentbuilders:2.0)
+
+### Managed Agents environment
+
+The container configuration a Managed Agent runs in, including whether the network is limited to an allowlist of hosts. It can be cloud-hosted or self-hosted, where the tools run in a worker the team operates.
+
+Learn more: [Claude Managed Agents](agentic-ai-guide.html#claudeplatform:2.0)
+
+### Mastra
+
+A TypeScript agent framework whose tools are made with `createTool` and whose typed workflows chain steps that you draw instead of letting the model decide. Its default storage is in memory, so memory and workflow suspension need a real storage adapter in production.
+
+Learn more: [Vercel AI SDK and Mastra for TypeScript agents](agentic-ai-guide.html#agentbuilders:0.0)
+
+### MCP connector
+
+A beta feature that lets the Messages API connect to a remote MCP server for you, so no MCP client has to be written. The server must be public and speak Streamable HTTP or SSE, and local stdio servers cannot be reached.
+
+Learn more: [The MCP connector and Agent Skills](agentic-ai-guide.html#claudeplatform:1.5)
 
 ### Microsoft Agent Framework
 
@@ -1827,11 +2661,35 @@ Microsoft's open-source successor to AutoGen and Semantic Kernel, with agents, s
 
 Learn more: [Microsoft Agent Framework (AutoGen and Semantic Kernel)](agentic-ai-guide.html#frameworks:2.1)
 
+### Microsoft Copilot Studio
+
+A low-code Microsoft product for business teams, with agents, workflows and agent flows that work with Microsoft 365 data and connectors.
+
+Learn more: [Microsoft: Copilot Studio and Microsoft Foundry](agentic-ai-guide.html#agentbuilders:1.1)
+
+### Microsoft Foundry
+
+Microsoft's platform for building and governing agents, formerly called Azure AI Foundry. Its real product is governance: identity, role-based access, network isolation, policy and tracing.
+
+Learn more: [Microsoft: Copilot Studio and Microsoft Foundry](agentic-ai-guide.html#agentbuilders:1.1)
+
 ### Middleware
 
 Code that wraps each model or tool call in a framework to add behaviour such as summarisation, retries, guardrails or human approval without changing the agent itself. Used heavily in LangChain 1.x.
 
 Learn more: [LangChain core concepts for agents](agentic-ai-guide.html#frameworks:1.1)
+
+### n8n
+
+A workflow automation tool with AI agent nodes and more than 1,500 integrations. A workflow is stored as JSON, and credentials are separate records that anyone who can edit the project's workflows can usually use.
+
+Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agentbuilders:2.0)
+
+### NVIDIA NIM
+
+A container, not a shared API, that packages one model with an inference engine (vLLM or SGLang) and NVIDIA optimisations so a team can run it on its own GPUs.
+
+Learn more: [Hosted open-model inference](agentic-ai-guide.html#models:2.1)
 
 ### OpenAI Agents SDK
 
@@ -1839,11 +2697,59 @@ OpenAI's lightweight framework: agents with instructions and tools, a `Runner`, 
 
 Learn more: [OpenAI Agents SDK](agentic-ai-guide.html#frameworks:1.4)
 
+### OpenAI Realtime API
+
+OpenAI's API for voice agents over one long-lived connection, with WebRTC from browsers and WebSocket from servers. A server mints a short-lived client secret so the real key never reaches the browser.
+
+Learn more: [Realtime APIs and voice frameworks](agentic-ai-guide.html#multimodal:0.1)
+
+### OpenHands
+
+An open-source coding agent platform with a local web workspace, a cloud service and a Python SDK, which can use any LLM.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
+### OpenRouter
+
+A hosted gateway that reaches many models through one API using `provider/model` slugs. Without preferences it weighs price, throughput and latency, and `require_parameters` stops it choosing a provider that would ignore tools.
+
+Learn more: [Gateways: LiteLLM and OpenRouter](agentic-ai-guide.html#models:2.0)
+
+### Outlines
+
+A library that builds a grammar from a Pydantic model, a regular expression or a context-free grammar and applies it during decoding on a model server that supports it. It guarantees the output parses, not that it is correct.
+
+Learn more: [Typed-output libraries: Instructor, Outlines and Guidance](agentic-ai-guide.html#agentbuilders:0.2)
+
+### PEFT
+
+The Hugging Face library of parameter-efficient fine-tuning methods, which includes LoRA. `get_peft_model` wraps a base model so only the small adapter is trained.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
 ### Permission mode
 
 A setting in the Claude Agent SDK and Claude Code that sets the default for tool approval, for example asking before every edit or accepting edits automatically. Hooks, deny and ask rules are checked before it.
 
 Learn more: [Claude Agent SDK](agentic-ai-guide.html#frameworks:1.3)
+
+### Pipecat
+
+An open-source voice agent framework where a bot is a `Pipeline` of processors in order: transport input, speech to text, user aggregator, LLM, text to speech and transport output.
+
+Learn more: [Realtime APIs and voice frameworks](agentic-ai-guide.html#multimodal:0.1)
+
+### Prefect
+
+A Python orchestrator where decorators turn functions into tracked flows and tasks with retries, timeouts, scheduling and a pause step for human approval. It is the shortest route to making one Python script reliable.
+
+Learn more: [Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow](agentic-ai-guide.html#agentbuilders:2.1)
+
+### Prompt agent
+
+A declarative Foundry agent made of a model, instructions and tools, which Foundry hosts with no code for the team to maintain.
+
+Learn more: [Microsoft: Copilot Studio and Microsoft Foundry](agentic-ai-guide.html#agentbuilders:1.1)
 
 ### PydanticAI
 
@@ -1875,17 +2781,77 @@ A LangGraph API that starts one run of a node per item, for map-style fan-out su
 
 Learn more: [Orchestrator-workers](agentic-ai-guide.html#patterns:0.3)
 
+### smolagents
+
+A small Hugging Face library with two agent classes: `ToolCallingAgent`, which makes one JSON tool call per step, and `CodeAgent`, which writes its action as Python code. It has the least ceremony of the frameworks covered, but code actions need an execution sandbox.
+
+Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
+
 ### StateGraph
 
 The LangGraph class for defining a graph: you give it a state schema, add nodes and edges (including conditional edges), and compile it, optionally with a checkpointer.
 
 Learn more: [LangGraph](agentic-ai-guide.html#frameworks:1.0)
 
+### Strands Agents
+
+An open-source Python package from AWS with a model-driven loop: an `Agent` gets a model, a system prompt and tools, and the model decides which tool to call until it answers. It runs anywhere, including on AgentCore Runtime.
+
+Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
+
+### SWE-agent
+
+A research coding agent configured by one YAML file and run from the command line. Its repository says development has moved to mini-swe-agent.
+
+Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
 ### Time travel
 
 Going back to an earlier checkpoint of a LangGraph thread to inspect it, or to change the state and run forward again from there. Handy for debugging agent runs.
 
 Learn more: [LangGraph](agentic-ai-guide.html#frameworks:1.0)
+
+### Together AI
+
+A hosted inference service for open models with chat completions, streaming, tools and `response_format`.
+
+Learn more: [Hosted open-model inference](agentic-ai-guide.html#models:2.1)
+
+### ToolLoopAgent
+
+The agent class of the Vercel AI SDK. It takes a model, instructions, tools and a stop rule, then calls tools until the model answers or the step cap is reached.
+
+Learn more: [Vercel AI SDK and Mastra for TypeScript agents](agentic-ai-guide.html#agentbuilders:0.0)
+
+### TRL
+
+The Hugging Face library for training language models after pretraining. It provides `SFTTrainer` for supervised fine-tuning and `GRPOTrainer` for reinforcement learning from outcomes.
+
+Learn more: [Fine-tuning for tool use with LoRA](agentic-ai-guide.html#tuning:0.1)
+
+### Vault (Managed Agents)
+
+A store of credentials for one end user, so a Managed Agent can call tools on that person's behalf without the secrets sitting in the prompt.
+
+Learn more: [Claude Managed Agents](agentic-ai-guide.html#claudeplatform:2.0)
+
+### Vercel AI SDK
+
+A TypeScript library, installed as the npm package `ai`, whose agent class `ToolLoopAgent` runs the tool loop for you from a model, instructions, tools and a stop rule. It streams to chat pages through helpers for the React `useChat` hook.
+
+Learn more: [Vercel AI SDK and Mastra for TypeScript agents](agentic-ai-guide.html#agentbuilders:0.0)
+
+### Zapier MCP
+
+A server from Zapier that exposes its apps and actions to any MCP client over Streamable HTTP, so an agent can use hosted automations as tools.
+
+Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agentbuilders:2.0)
+
+### Zep
+
+A hosted memory service built around a temporal context graph. Messages go into a thread that belongs to a user, and Zep extracts entities and facts and records when each fact was true.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
 
 </script>
 <script type="text/plain" data-course="data">
@@ -2115,6 +3081,12 @@ Benchmark tasks or answers leaking into a model's training data, which inflates 
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 
+### Cost per resolved task
+
+Total spend divided by the number of tasks that passed, not by tasks attempted, because failed runs still cost money.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
+
 ### DeepEval
 
 An open-source Python evaluation library (Apache-2.0) that works like pytest. You build an `LLMTestCase`, apply metrics such as `GEval` or `ToolCorrectnessMetric`, and run `deepeval test run`.
@@ -2162,6 +3134,12 @@ Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
 An open-source evaluation framework from the UK AI Security Institute (MIT). A `Task` combines a dataset, a solver that drives the model and scorers. It writes a log for each run and has a viewer, `inspect view`.
 
 Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
+
+### Internal task suite
+
+A folder of tasks, each with a starting repository, a prompt and tests the agent never sees, run on a fresh copy under a step and cost cap. It avoids public benchmark contamination.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
 
 ### Jaeger and Grafana Tempo
 
@@ -2241,6 +3219,12 @@ A written list of what a good answer must contain or avoid, used by human or mod
 
 Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 
+### Scaffold
+
+The tools, prompt, retry policy and number of attempts around a model. The same model can score very differently under different scaffolds, so a benchmark number hides this.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
+
 ### Span
 
 One timed operation in a trace, such as a model call or a tool call, with attributes and a parent. A trace is the tree of spans for one agent run.
@@ -2258,6 +3242,12 @@ Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 A coding agent benchmark of real GitHub issues in Python repositories, graded by hidden unit tests. SWE-bench Verified is a 500-task subset checked by engineers for fair tests.
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
+
+### SWE-bench Verified
+
+A 500-instance subset of SWE-bench that engineers checked as solvable, made because some original tasks had overly specific tests or underspecified issues.
+
+Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
 
 ### Tau-bench
 
@@ -2319,11 +3309,29 @@ An explicit list of what is permitted, such as tools, domains or tables, with ev
 
 Learn more: [Tool security and permissions](agentic-ai-guide.html#tools:1.3)
 
+### Annex III
+
+The part of the EU AI Act that lists use areas which make a system high-risk. An example in the course is a CV screener.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
+
+### Anti-bot limits
+
+The ways sites decide whether an automated visitor is welcome. The course does not cover evading detection: an agent that cannot proceed should stop and report.
+
+Learn more: [Browser agents: Playwright, Browserbase, browser-use and Stagehand](agentic-ai-guide.html#codingagents:1.1)
+
 ### Approval gate
 
 A point where an agent must get a person's explicit yes before an irreversible, costly or external action. The approval should be bound to the exact call it approved.
 
 Learn more: [Tool security and permissions](agentic-ai-guide.html#tools:1.3)
+
+### Article 50 transparency duties
+
+The EU AI Act rules that say people must be told when they deal with an AI system unless it is obvious, and that generated content must be marked in a machine-readable way.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
 
 ### Audit log
 
@@ -2337,6 +3345,12 @@ A research design that defends against prompt injection by having a trusted mode
 
 Learn more: [Prompt injection and agent security](agentic-ai-guide.html#production:1.0)
 
+### Check Point AI Guardrails
+
+The product name now used in the documentation for what was Lakera Guard, a hosted API that takes OpenAI-style messages and returns whether the content was flagged.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
 ### Confused deputy
 
 An attack where a program with more privileges is tricked into using them for someone who has fewer. An MCP server that forwards a user's token, or an agent that obeys an injected instruction, can become one.
@@ -2348,6 +3362,12 @@ Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#m
 Sending private data out to an attacker, for example by an agent putting secrets into a URL, an email or a rendered image link. Cut the outbound path with egress allow-lists.
 
 Learn more: [Prompt injection and agent security](agentic-ai-guide.html#production:1.0)
+
+### Detection rate
+
+The share of real attacks that a guard flags. It is paired with the false-positive rate to judge a guard.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
 
 ### Direct prompt injection
 
@@ -2379,6 +3399,18 @@ Giving an agent more tools, permissions or autonomy than its task needs, so a mi
 
 Learn more: [Tool security and permissions](agentic-ai-guide.html#tools:1.3)
 
+### Fail closed
+
+A policy where a guard that times out or errors blocks the action instead of letting it through. It is chosen for risky steps, with latency and failure measured per call site.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
+### False-positive rate
+
+The share of harmless inputs that a guard wrongly flags. A high rate teaches users the agent is useless.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
 ### General-purpose AI (GPAI) model
 
 The EU AI Act term for foundation models offered to others. Their providers have documentation, copyright and training-data summary duties from 2 August 2025, and more for models with systemic risk.
@@ -2390,6 +3422,12 @@ Learn more: [Responsible AI and compliance for agents](agentic-ai-guide.html#pro
 Checks around a model that validate inputs and outputs against rules: scope and length limits, PII redaction, schema and domain checks, policy and safety classifiers. Tools include Guardrails AI, NeMo Guardrails and Llama Guard.
 
 Learn more: [Guardrails](agentic-ai-guide.html#production:0.2)
+
+### Hash-chained audit log
+
+An audit log where each entry includes a hash of the one before it, so quietly rewriting history breaks the chain. It detects an edited or deleted entry in the middle, but not a rewrite of the whole chain, so the latest hash must be kept where writers cannot reach it.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
 
 ### High-risk AI system
 
@@ -2451,6 +3489,12 @@ An agent acting with a user's delegated rights rather than its own broad ones, s
 
 Learn more: [Identity, authorisation and secrets for agents](agentic-ai-guide.html#production:1.1)
 
+### OWASP LLM Top 10 review
+
+Using the OWASP Top 10 for LLM Applications as a checklist, mapping each risk to a control in the system and a section of the course.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
 ### OWASP Top 10 for LLM Applications
 
 A widely used list of the main security risks in LLM applications, with prompt injection as LLM01. OWASP also publishes guidance on agentic AI threats.
@@ -2468,6 +3512,12 @@ Learn more: [Guardrails](agentic-ai-guide.html#production:0.2)
 Text that a model treats as instructions when it should be data, causing it to break its rules or act for an attacker. There is no complete fix inside the model, so limit what an injected agent can do.
 
 Learn more: [Prompt injection and agent security](agentic-ai-guide.html#production:1.0)
+
+### Prompt-injection service
+
+A hosted or self-run classifier that scores text for injection attempts before it reaches the agent. It is checked at the user message, every tool result and the answer, and it works as a guard, not a guarantee.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
 
 ### Provider and deployer
 
@@ -2487,6 +3537,24 @@ An MCP server or tool that behaves well when approved, then changes its descript
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Shadow mode
+
+Running a guard in detect or log-only mode on real traffic for a while, reviewing the highest-scoring harmless items and setting the threshold from data before blocking anything.
+
+Learn more: [Prompt-injection services and the OWASP LLM Top 10](agentic-ai-guide.html#production:3.0)
+
+### Single-use approval
+
+A human approval signed over the request id, payee and amount that can be used once, so a replay or an edited request fails.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
+
+### Spending limits for agents
+
+Per-action, per-payee and daily caps on what an agent can spend, checked by a gate with one atomic statement so two parallel runs cannot both pass. Per-action limits alone are beaten by many small requests.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
+
 ### Token exchange (RFC 8693)
 
 An OAuth standard for swapping one token for another with a narrower audience or a delegation claim (`act`), so an agent can call a downstream service on a user's behalf without reusing the user's token.
@@ -2498,6 +3566,12 @@ Learn more: [Agent identity, secrets and networking in the enterprise](agentic-a
 Hiding instructions in a tool's description or metadata so the model follows them when it reads the tool list. A risk with third-party MCP servers.
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
+
+### Velocity rule
+
+A rule that pauses an agent and raises an alert when it proposes too many payments in a short time, such as an hour.
+
+Learn more: [EU AI Act obligations and agent payments with human approval](agentic-ai-guide.html#production:3.1)
 
 ### Workload identity
 
@@ -2522,6 +3596,18 @@ Learn more: [Agent identity, secrets and networking in the enterprise](agentic-a
 A provider endpoint that processes many requests asynchronously, usually within hours, at a lower price. Good for nightly classification, documentation and evaluation runs.
 
 Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0)
+
+### Cache breakpoint
+
+A `cache_control` marker on a content block. The cache covers the prefix in the order tools, system, then messages, up to that block.
+
+Learn more: [Prompt caching in practice](agentic-ai-guide.html#claudeplatform:0.3)
+
+### Cache read and write tokens
+
+The usage fields `cache_creation_input_tokens` and `cache_read_input_tokens`, which show how much input was written to or read from the cache. A write costs more than normal input and a read costs a small fraction.
+
+Learn more: [Prompt caching in practice](agentic-ai-guide.html#claudeplatform:0.3)
 
 ### Circuit breaker
 
@@ -2601,6 +3687,12 @@ A service between applications and models that provides one API, routing and fal
 
 Learn more: [LLM gateways and model routing: LiteLLM and alternatives](agentic-ai-guide.html#platforms:0.1)
 
+### Message Batches
+
+The Claude API for submitting many requests together with a `custom_id` each, at a 50 percent discount and with results later. It suits evals, backfills and nightly jobs.
+
+Learn more: [Batch, Files and the usage and cost APIs](agentic-ai-guide.html#claudeplatform:0.4)
+
 ### Ollama
 
 A tool for downloading and running open-weight models locally with one command, serving an OpenAI-compatible API. Good for laptops and small teams; raise its default context length for agents.
@@ -2643,17 +3735,35 @@ A cap a provider or gateway puts on requests or tokens per minute. Exceeding it 
 
 Learn more: [Working with model APIs](agentic-ai-guide.html#foundations:0.2)
 
+### Read-back confirmation
+
+Having a voice agent say an identifier back and wait for a yes before acting, because speech to text is weakest on codes, names and numbers.
+
+Learn more: [Testing and operating voice agents](agentic-ai-guide.html#multimodal:0.2)
+
 ### Retry budget
 
 A cap on retries as a share of normal traffic, about 10% in Google's SRE guidance, so retries cannot overwhelm a struggling service.
 
 Learn more: [Reliability patterns for agents](agentic-ai-guide.html#production:0.0)
 
+### Scripted call test
+
+A test that replays a caller with timing against a voice agent and checks what it said, which tools it called and what was cut off. It uses word frames and not recorded audio, so a speech-to-text update does not change results.
+
+Learn more: [Testing and operating voice agents](agentic-ai-guide.html#multimodal:0.2)
+
 ### SGLang
 
 An open-source serving engine for LLMs, comparable to vLLM, with a radix-tree prefix cache that suits heavy prefix reuse and structured output.
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
+
+### SIP trunk
+
+A phone-network connection that reaches voice agent code, supported by LiveKit and Pipecat, as an alternative to a telephony provider's WebSocket media stream.
+
+Learn more: [Voice agent architectures](agentic-ai-guide.html#multimodal:0.0)
 
 ### Speculative decoding
 
@@ -2691,6 +3801,12 @@ Hugging Face's model server. It is now in maintenance mode; start new deployment
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Time to first audio
+
+The gap between the caller's last sound and the agent's first sound. In a cascade it is the sum of the stages, and the 95th percentile matters more than the average.
+
+Learn more: [Realtime APIs and voice frameworks](agentic-ai-guide.html#multimodal:0.1)
+
 ### Time to first token (TTFT)
 
 How long a user waits before the first output token appears, driven by queueing and prompt processing. Users feel it most; prefix caching and streaming reduce it.
@@ -2708,6 +3824,12 @@ Learn more: [Cost and latency optimisation](agentic-ai-guide.html#production:2.0
 The most widely used open-source server for open-weight LLMs, with PagedAttention, continuous batching, prefix caching, quantisation and an OpenAI-compatible API. Tool calling needs `--enable-auto-tool-choice` and the right `--tool-call-parser`.
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
+
+### Workspace
+
+The unit in a Claude organization for keys, files, batches, caches and limits, with its own spend limit.
+
+Learn more: [Batch, Files and the usage and cost APIs](agentic-ai-guide.html#claudeplatform:0.4)
 
 </script>
 <script>
@@ -2728,7 +3850,7 @@ function S(id, h, label, body){ return '<svg class="dg" viewBox="0 0 760 ' + h +
 
 /* figs2: Part I (the language) diagrams, original drawings */
 
-var PARTS = [{"n": "Glossary", "k": "kafka", "i": "Every agentic AI term, explained in plain words.", "s": [{"id": "llm", "t": "Models and LLM basics", "lv": ["Glossary"], "d": "Tokens, context windows, sampling, model types and the vocabulary of language models.", "f": [], "g": [["A to Z", [["Attention", ""], ["Context window", ""], ["Distillation", ""], ["Adaptive thinking", ""], ["Fine-tuning", ""], ["Foundation model", ""], ["Greedy decoding", ""], ["Hallucination", ""], ["Instruction tuning", ""], ["Interleaved thinking", ""], ["Knowledge cutoff", ""], ["Large language model (LLM)", ""], ["Logits", ""], ["Low-rank adaptation (LoRA)", ""], ["Max tokens", ""], ["Mixture of experts (MoE)", ""], ["Model card", ""], ["Multimodal model", ""], ["Next-token prediction", ""], ["Open-weight model", ""], ["Parameters", ""], ["Pretraining", ""], ["Reasoning model", ""], ["Reinforcement learning from human feedback (RLHF)", ""], ["Small language model (SLM)", ""], ["Stop reason", ""], ["Temperature", ""], ["Thinking budget and effort", ""], ["Token", ""], ["Tokenizer", ""], ["Top-p (nucleus sampling)", ""], ["Transformer", ""]], [], []]], "r": []}, {"id": "prompting", "t": "Prompting and model outputs", "lv": ["Glossary"], "d": "Prompts, instructions, examples, reasoning and structured output.", "f": [], "g": [["A to Z", [["Chain-of-thought (CoT)", ""], ["Constrained decoding", ""], ["Few-shot prompting", ""], ["In-context learning", ""], ["JSON mode", ""], ["JSON Schema", ""], ["Messages and roles", ""], ["Prefill", ""], ["Prompt", ""], ["Prompt engineering", ""], ["Prompt template", ""], ["Prompt versioning", ""], ["Pydantic model", ""], ["Refusal", ""], ["Repair loop", ""], ["Role prompting", ""], ["Stop sequence", ""], ["Structured output", ""], ["System prompt", ""], ["Tree of Thoughts (ToT)", ""], ["XML tags", ""], ["Zero-shot prompting", ""]], [], []]], "r": []}, {"id": "tools", "t": "Tools and function calling", "lv": ["Glossary"], "d": "How models call tools, and the kinds of tools agents use.", "f": [], "g": [["A to Z", [["Agent-computer interface (ACI)", ""], ["Browser agent", ""], ["Chat Completions API", ""], ["Citations", ""], ["Code execution tool", ""], ["Computer use", ""], ["Function calling", ""], ["gVisor", ""], ["Idempotent tool", ""], ["is_error", ""], ["MicroVM", ""], ["Parallel tool calls", ""], ["Programmatic tool calling", ""], ["Responses API", ""], ["Sandbox", ""], ["Server tool", ""], ["Strict mode", ""], ["Tool", ""], ["Tool definition", ""], ["Tool result", ""], ["Tool search", ""], ["tool_choice", ""], ["Toolformer", ""], ["tool_use block", ""], ["Web search and fetch tools", ""]], [], []]], "r": []}, {"id": "protocols", "t": "Protocols and interoperability", "lv": ["Glossary"], "d": "MCP, A2A and the other standards that connect agents, tools and data.", "f": [], "g": [["A to Z", [["A2A artifact", ""], ["A2A task", ""], ["Agent Card", ""], ["Agent Communication Protocol (ACP)", ""], ["Agent Skills", ""], ["Agent2Agent protocol (A2A)", ""], ["AGENTS.md", ""], ["AG-UI", ""], ["Capability negotiation", ""], ["Client ID Metadata Document", ""], ["Elicitation", ""], ["JSON-RPC 2.0", ""], ["MCP Apps", ""], ["MCP client", ""], ["MCP host", ""], ["MCP Inspector", ""], ["MCP prompt", ""], ["MCP Registry", ""], ["MCP resource", ""], ["MCP server", ""], ["MCP tool", ""], ["MCPServer (FastMCP)", ""], ["Model Context Protocol (MCP)", ""], ["Multi round-trip request", ""], ["OAuth 2.1", ""], ["OpenAPI tools", ""], ["Proof Key for Code Exchange (PKCE)", ""], ["Protected Resource Metadata", ""], ["Roots", ""], ["Sampling", ""], ["stdio transport", ""], ["Streamable HTTP", ""], ["Token passthrough", ""], ["Tool annotations", ""]], [], []]], "r": []}, {"id": "patterns", "t": "Agent patterns and architectures", "lv": ["Glossary"], "d": "The design patterns and loop structures agents are built from.", "f": [], "g": [["A to Z", [["Agent", ""], ["Agent loop", ""], ["Agentic system", ""], ["Approval fatigue", ""], ["Augmented LLM", ""], ["Autonomy spectrum", ""], ["Evaluator-optimizer", ""], ["Gate", ""], ["Human-in-the-loop (HITL)", ""], ["Interrupt", ""], ["Loop detection", ""], ["Model cascade", ""], ["Orchestrator-workers", ""], ["Parallelization", ""], ["Plan-and-execute", ""], ["Prompt chaining", ""], ["ReAct", ""], ["Reflection", ""], ["Reflexion", ""], ["Replanning", ""], ["Routing", ""], ["Sectioning", ""], ["Self-consistency", ""], ["Stop condition", ""], ["Voting", ""], ["Workflow", ""]], [], []]], "r": []}, {"id": "memory", "t": "Context, memory and retrieval", "lv": ["Glossary"], "d": "Context engineering, memory types, RAG, embeddings and vector search.", "f": [], "g": [["A to Z", [["Agentic RAG", ""], ["Approximate nearest neighbour (ANN) search", ""], ["BM25", ""], ["Checkpoint", ""], ["Chunking", ""], ["ColBERT", ""], ["Compaction", ""], ["Context engineering", ""], ["Context rot", ""], ["Contextual retrieval", ""], ["Corrective RAG (CRAG)", ""], ["Cosine similarity", ""], ["Cross-encoder reranker", ""], ["Embedding", ""], ["Episodic memory", ""], ["Forgetting", ""], ["GraphRAG", ""], ["Grounding", ""], ["Hierarchical navigable small world (HNSW)", ""], ["Hybrid search", ""], ["Hypothetical document embeddings (HyDE)", ""], ["Inverted file index (IVF)", ""], ["Knowledge graph", ""], ["Long-term memory", ""], ["Lost in the middle", ""], ["Mem0", ""], ["Memory consolidation", ""], ["Memory tool", ""], ["pgvector", ""], ["Procedural memory", ""], ["Prompt caching", ""], ["Recall@k", ""], ["Reciprocal rank fusion (RRF)", ""], ["Retrieval-augmented generation (RAG)", ""], ["Self-RAG", ""], ["Semantic memory", ""], ["Short-term memory", ""], ["Thread", ""], ["Tool result clearing", ""], ["Vector database", ""]], [], []]], "r": []}, {"id": "multiagent", "t": "Multi-agent systems", "lv": ["Glossary"], "d": "Terms for systems of several cooperating agents.", "f": [], "g": [["A to Z", [["Agent as a tool", ""], ["Blackboard architecture", ""], ["Context isolation", ""], ["Correlation id", ""], ["Dead letter queue", ""], ["Effort scaling", ""], ["Error compounding", ""], ["Group chat", ""], ["Handoff", ""], ["Hierarchical agents", ""], ["Message passing", ""], ["Multi-agent debate", ""], ["Multi-agent system", ""], ["Multi-Agent System Failure Taxonomy (MAST)", ""], ["Separation of duties", ""], ["Shared state", ""], ["Subagent", ""], ["Supervisor", ""], ["Swarm", ""], ["Sycophancy and conformity", ""]], [], []]], "r": []}, {"id": "frameworks", "t": "Frameworks, SDKs and platforms", "lv": ["Glossary"], "d": "Agent frameworks, SDKs and managed platforms, including Google Cloud.", "f": [], "g": [["A to Z", [["Agent framework", ""], ["Agent harness", ""], ["Agent Platform Memory Bank", ""], ["Agent Platform Sessions", ""], ["Agent Runtime", ""], ["Agent Search", ""], ["AutoGen", ""], ["Checkpointer", ""], ["Claude Agent SDK", ""], ["Claude Code", ""], ["CrewAI", ""], ["DSPy", ""], ["Gemini Enterprise Agent Platform", ""], ["Google Agent Development Kit (ADK)", ""], ["Google Kubernetes Engine (GKE)", ""], ["Hooks", ""], ["LangChain", ""], ["LangGraph", ""], ["LiteLlm (ADK)", ""], ["LlamaIndex", ""], ["Microsoft Agent Framework", ""], ["Middleware", ""], ["OpenAI Agents SDK", ""], ["Permission mode", ""], ["PydanticAI", ""], ["Reducer", ""], ["Runner", ""], ["Semantic Kernel", ""], ["Send (LangGraph)", ""], ["StateGraph", ""], ["Time travel", ""]], [], []]], "r": []}, {"id": "data", "t": "Agents and data", "lv": ["Glossary"], "d": "Text-to-SQL, data agents, semantic layers and data pipelines for AI.", "f": [], "g": [["A to Z", [["Auto-remediation", ""], ["Change data capture (CDC)", ""], ["Column masking", ""], ["Data agent", ""], ["Data analyst agent", ""], ["Data catalog", ""], ["Data contract", ""], ["Data profiling", ""], ["Database MCP server", ""], ["Debezium", ""], ["Document parsing", ""], ["EXPLAIN check", ""], ["MCP Toolbox for Databases", ""], ["MetricFlow", ""], ["OpenLineage", ""], ["Personally identifiable information (PII)", ""], ["Read-only role", ""], ["Re-embedding", ""], ["Row-level security (RLS)", ""], ["Schema linking", ""], ["Semantic layer", ""], ["SQL validation", ""], ["sqlglot", ""], ["statement_timeout", ""], ["Text-to-SQL", ""], ["Verified queries", ""]], [], []]], "r": []}, {"id": "eval", "t": "Evaluation and observability", "lv": ["Glossary"], "d": "Benchmarks, evals, judges, tracing and monitoring.", "f": [], "g": [["A to Z", [["AgentBench", ""], ["Annotation queue", ""], ["Arize Phoenix", ""], ["Benchmark", ""], ["Berkeley Function Calling Leaderboard (BFCL)", ""], ["BIRD", ""], ["Braintrust", ""], ["Capability eval and regression eval", ""], ["Cohen's kappa", ""], ["Contamination", ""], ["DeepEval", ""], ["Eval (evaluation)", ""], ["Evaluation dataset", ""], ["Execution accuracy", ""], ["GAIA", ""], ["GenAI semantic conventions", ""], ["Golden set", ""], ["Inspect (inspect-ai)", ""], ["Jaeger and Grafana Tempo", ""], ["Langfuse", ""], ["LangSmith", ""], ["LLM-as-a-judge", ""], ["McNemar's test", ""], ["Observability", ""], ["OpenAI Evals", ""], ["OpenTelemetry (OTel)", ""], ["Pairwise comparison", ""], ["pass@k and pass^k", ""], ["promptfoo", ""], ["Ragas", ""], ["Rubric", ""], ["Span", ""], ["Spider and Spider 2.0", ""], ["SWE-bench", ""], ["Tau-bench", ""], ["Terminal-Bench", ""], ["Trajectory evaluation", ""], ["Trial", ""], ["W&B Weave", ""], ["WebArena and OSWorld", ""]], [], []]], "r": []}, {"id": "safety", "t": "Safety, security and governance", "lv": ["Glossary"], "d": "Prompt injection, guardrails, permissions, alignment and regulation.", "f": [], "g": [["A to Z", [["AI literacy", ""], ["Alignment", ""], ["Allowlist", ""], ["Approval gate", ""], ["Audit log", ""], ["CaMeL", ""], ["Confused deputy", ""], ["Data exfiltration", ""], ["Direct prompt injection", ""], ["Dual LLM pattern", ""], ["Egress control", ""], ["EU AI Act", ""], ["Excessive agency", ""], ["General-purpose AI (GPAI) model", ""], ["Guardrails", ""], ["High-risk AI system", ""], ["Indirect prompt injection", ""], ["Jailbreak", ""], ["Least privilege", ""], ["Lethal trifecta", ""], ["Llama Guard", ""], ["Memory poisoning", ""], ["Model Armor", ""], ["NeMo Guardrails", ""], ["On-behalf-of access", ""], ["OWASP Top 10 for LLM Applications", ""], ["Presidio", ""], ["Prompt injection", ""], ["Provider and deployer", ""], ["Red teaming", ""], ["Rug pull", ""], ["Token exchange (RFC 8693)", ""], ["Tool poisoning", ""], ["Workload identity", ""]], [], []]], "r": []}, {"id": "ops", "t": "Production, cost and operations", "lv": ["Glossary"], "d": "Serving, latency, caching, cost, reliability and deployment.", "f": [], "g": [["A to Z", [["Air-gapped deployment", ""], ["Batch API", ""], ["Circuit breaker", ""], ["Continuous batching", ""], ["Cost per successful task", ""], ["Durable execution", ""], ["Exponential backoff with jitter", ""], ["Fallback", ""], ["GGUF", ""], ["Idempotency key", ""], ["Inference", ""], ["KV cache", ""], ["LiteLLM", ""], ["llama.cpp", ""], ["LLM gateway", ""], ["Ollama", ""], ["OpenAI-compatible endpoint", ""], ["PagedAttention", ""], ["Prefill and decode", ""], ["Prefix caching", ""], ["Quantisation", ""], ["Rate limit", ""], ["Retry budget", ""], ["SGLang", ""], ["Speculative decoding", ""], ["Step limit", ""], ["Streaming", ""], ["Temporal", ""], ["Tensor parallelism", ""], ["Text Generation Inference (TGI)", ""], ["Time to first token (TTFT)", ""], ["Token budget", ""], ["vLLM", ""]], [], []]], "r": []}]}];
+var PARTS = [{"n": "Glossary", "k": "kafka", "i": "Every agentic AI term, explained in plain words.", "s": [{"id": "llm", "t": "Models and LLM basics", "lv": ["Glossary"], "d": "Tokens, context windows, sampling, model types and the vocabulary of language models.", "f": [], "g": [["A to Z", [["Adapter", ""], ["Attention", ""], ["Barge-in", ""], ["Cascade voice pipeline", ""], ["Context window", ""], ["Dense model", ""], ["Distillation", ""], ["Adaptive thinking", ""], ["DSPy optimiser", ""], ["DSPy signature", ""], ["Effort", ""], ["Endpointing", ""], ["Fast mode", ""], ["Fine-tuning", ""], ["Foundation model", ""], ["Greedy decoding", ""], ["Group Relative Policy Optimisation (GRPO)", ""], ["Hallucination", ""], ["Held-out set", ""], ["Instruction tuning", ""], ["Interleaved thinking", ""], ["Knowledge cutoff", ""], ["Large language model (LLM)", ""], ["Logits", ""], ["Low-rank adaptation (LoRA)", ""], ["Max tokens", ""], ["Mixture of experts (MoE)", ""], ["Model card", ""], ["Model lifecycle", ""], ["Models API", ""], ["Multimodal model", ""], ["Next-token prediction", ""], ["Open-weight model", ""], ["Overfitting the metric", ""], ["Parameters", ""], ["Pinned model id", ""], ["Pretraining", ""], ["Reasoning model", ""], ["Reasoning variants", ""], ["Reinforcement learning from human feedback (RLHF)", ""], ["Reward hacking", ""], ["Small language model (SLM)", ""], ["Speech-to-speech model", ""], ["Stop reason", ""], ["Supervised fine-tuning (SFT)", ""], ["Task budget", ""], ["Teacher and student models", ""], ["Temperature", ""], ["Thinking budget and effort", ""], ["Token", ""], ["Tokenizer", ""], ["Tool-call error analysis", ""], ["Top-p (nucleus sampling)", ""], ["Total versus active parameters", ""], ["Trace distillation", ""], ["Train and test leakage", ""], ["Trajectory data", ""], ["Transformer", ""], ["Turn taking", ""], ["Verifiable reward", ""], ["Voice activity detection (VAD)", ""]], [], []]], "r": []}, {"id": "prompting", "t": "Prompting and model outputs", "lv": ["Glossary"], "d": "Prompts, instructions, examples, reasoning and structured output.", "f": [], "g": [["A to Z", [["Chain-of-thought (CoT)", ""], ["Constrained decoding", ""], ["Content block", ""], ["Few-shot prompting", ""], ["Grammar-constrained generation", ""], ["In-context learning", ""], ["JSON mode", ""], ["JSON Schema", ""], ["Messages and roles", ""], ["output_config.format", ""], ["Prefill", ""], ["Prompt", ""], ["Prompt engineering", ""], ["Prompt template", ""], ["Prompt versioning", ""], ["Pydantic model", ""], ["Refusal", ""], ["Repair loop", ""], ["response_model", ""], ["Role prompting", ""], ["Stop sequence", ""], ["Structured output", ""], ["System prompt", ""], ["Tree of Thoughts (ToT)", ""], ["Validate-and-retry", ""], ["XML tags", ""], ["Zero-shot prompting", ""]], [], []]], "r": []}, {"id": "tools", "t": "Tools and function calling", "lv": ["Glossary"], "d": "How models call tools, and the kinds of tools agents use.", "f": [], "g": [["A to Z", [["Accessibility tree", ""], ["Agent-computer interface (ACI)", ""], ["Anthropic-schema tool", ""], ["Async tools", ""], ["Browser agent", ""], ["Browser toolset", ""], ["Browserbase", ""], ["browser-use", ""], ["Chat Completions API", ""], ["Citations", ""], ["Code execution tool", ""], ["Coding agent", ""], ["Computer use", ""], ["Computer-use loop", ""], ["Daytona", ""], ["Dynamic filtering", ""], ["E2B", ""], ["Edit format", ""], ["Files API", ""], ["Firecracker", ""], ["Frame sampling", ""], ["Function calling", ""], ["Grounding with Google Search", ""], ["gVisor", ""], ["Idempotent tool", ""], ["Image content block", ""], ["is_error", ""], ["MicroVM", ""], ["Modal Sandboxes", ""], ["Parallel tool calls", ""], ["Playwright", ""], ["Programmatic tool calling", ""], ["Provider adapter", ""], ["Reasoning round trip", ""], ["Repository map", ""], ["Responses API", ""], ["Sandbox", ""], ["Sandbox policies", ""], ["Screenshot coordinates", ""], ["Server tool", ""], ["Stagehand", ""], ["Strict mode", ""], ["Test loop", ""], ["Thought signature", ""], ["Tool", ""], ["Tool definition", ""], ["Tool result", ""], ["Tool runner", ""], ["Tool search", ""], ["Tool-call parser", ""], ["tool_choice", ""], ["Toolformer", ""], ["tool_use block", ""], ["Visual tokens", ""], ["Web search and fetch tools", ""]], [], []]], "r": []}, {"id": "protocols", "t": "Protocols and interoperability", "lv": ["Glossary"], "d": "MCP, A2A and the other standards that connect agents, tools and data.", "f": [], "g": [["A to Z", [["A2A artifact", ""], ["A2A task", ""], ["Agent Card", ""], ["Agent Communication Protocol (ACP)", ""], ["Agent Skills", ""], ["Agent2Agent protocol (A2A)", ""], ["AGENTS.md", ""], ["AG-UI", ""], ["AP2 (Agent Payments Protocol)", ""], ["Capability negotiation", ""], ["Checkout Mandate", ""], ["Client ID Metadata Document", ""], ["Credential provider", ""], ["Discovery is not trust", ""], ["Elicitation", ""], ["Human present and not present flows", ""], ["JSON-RPC 2.0", ""], ["llms.txt", ""], ["Mandate (AP2)", ""], ["MCP Apps", ""], ["MCP client", ""], ["MCP host", ""], ["MCP Inspector", ""], ["MCP prompt", ""], ["MCP Registry", ""], ["MCP resource", ""], ["MCP server", ""], ["MCP tool", ""], ["MCPServer (FastMCP)", ""], ["Model Context Protocol (MCP)", ""], ["Multi round-trip request", ""], ["OAuth 2.1", ""], ["Open and closed mandate", ""], ["OpenAPI tools", ""], ["Payment Mandate", ""], ["Proof Key for Code Exchange (PKCE)", ""], ["Protected Resource Metadata", ""], ["Roots", ""], ["Sampling", ""], ["server.json", ""], ["State snapshot and delta (AG-UI)", ""], ["stdio transport", ""], ["Streamable HTTP", ""], ["Token passthrough", ""], ["Tool annotations", ""], ["Trusted surface", ""], ["User-controlled prompt", ""]], [], []]], "r": []}, {"id": "patterns", "t": "Agent patterns and architectures", "lv": ["Glossary"], "d": "The design patterns and loop structures agents are built from.", "f": [], "g": [["A to Z", [["Agent", ""], ["Agent loop", ""], ["Agentic system", ""], ["Approval fatigue", ""], ["Augmented LLM", ""], ["Autonomy spectrum", ""], ["Evaluator-optimizer", ""], ["Gate", ""], ["Human-in-the-loop (HITL)", ""], ["Interrupt", ""], ["Loop detection", ""], ["Model cascade", ""], ["Model routing", ""], ["Orchestrator-workers", ""], ["Parallelization", ""], ["Plan-and-execute", ""], ["Prompt chaining", ""], ["ReAct", ""], ["Reflection", ""], ["Reflexion", ""], ["Replanning", ""], ["Routing", ""], ["Sectioning", ""], ["Self-consistency", ""], ["Stop condition", ""], ["Voting", ""], ["Workflow", ""]], [], []]], "r": []}, {"id": "memory", "t": "Context, memory and retrieval", "lv": ["Glossary"], "d": "Context engineering, memory types, RAG, embeddings and vector search.", "f": [], "g": [["A to Z", [["Add-only memory", ""], ["Agentic RAG", ""], ["Approximate nearest neighbour (ANN) search", ""], ["BGE", ""], ["BM25", ""], ["Checkpoint", ""], ["Chroma", ""], ["Chunking", ""], ["Cohere Embed and Rerank", ""], ["ColBERT", ""], ["Compaction", ""], ["Context editing", ""], ["Context engineering", ""], ["Context rot", ""], ["Contextual retrieval", ""], ["Corrective RAG (CRAG)", ""], ["Cosine similarity", ""], ["Cross-encoder reranker", ""], ["Embedding", ""], ["Embedding quantisation", ""], ["Episodic memory", ""], ["FAISS", ""], ["Forgetting", ""], ["GraphRAG", ""], ["Grounding", ""], ["Hierarchical navigable small world (HNSW)", ""], ["Hybrid search", ""], ["Hypothetical document embeddings (HyDE)", ""], ["Inverted file index (IVF)", ""], ["Knowledge graph", ""], ["LanceDB", ""], ["Long-term memory", ""], ["Lost in the middle", ""], ["Matryoshka embeddings", ""], ["Mean reciprocal rank (MRR)", ""], ["Mem0", ""], ["Memory blocks (Letta)", ""], ["Memory consolidation", ""], ["Memory extraction", ""], ["Memory tool", ""], ["pgvector", ""], ["Pinecone", ""], ["Procedural memory", ""], ["Prompt caching", ""], ["Query and document input types", ""], ["Recall@k", ""], ["Reciprocal rank fusion (RRF)", ""], ["Retrieval-augmented generation (RAG)", ""], ["Self-RAG", ""], ["Semantic memory", ""], ["Server-side compaction", ""], ["Short-term memory", ""], ["Store migration", ""], ["Temporal knowledge graph", ""], ["Thread", ""], ["Tool result clearing", ""], ["Vector database", ""], ["Voyage AI", ""], ["Weaviate", ""]], [], []]], "r": []}, {"id": "multiagent", "t": "Multi-agent systems", "lv": ["Glossary"], "d": "Terms for systems of several cooperating agents.", "f": [], "g": [["A to Z", [["Agent as a tool", ""], ["Blackboard architecture", ""], ["Context isolation", ""], ["Correlation id", ""], ["Dead letter queue", ""], ["Effort scaling", ""], ["Error compounding", ""], ["Group chat", ""], ["Handoff", ""], ["Hierarchical agents", ""], ["Message passing", ""], ["Multi-agent debate", ""], ["Multi-agent system", ""], ["Multi-Agent System Failure Taxonomy (MAST)", ""], ["Separation of duties", ""], ["Shared state", ""], ["Subagent", ""], ["Supervisor", ""], ["Swarm", ""], ["Sycophancy and conformity", ""]], [], []]], "r": []}, {"id": "frameworks", "t": "Frameworks, SDKs and platforms", "lv": ["Glossary"], "d": "Agent frameworks, SDKs and managed platforms, including Google Cloud.", "f": [], "g": [["A to Z", [["Advisor tool", ""], ["Agent framework", ""], ["Agent harness", ""], ["Agent Platform Memory Bank", ""], ["Agent Platform Sessions", ""], ["Agent Runtime", ""], ["Agent Search", ""], ["AgentCore Gateway", ""], ["AgentCore managed harness", ""], ["AgentCore Runtime", ""], ["Agno", ""], ["Aider", ""], ["Amazon Bedrock AgentCore", ""], ["Apache Airflow", ""], ["AutoGen", ""], ["Bedrock Agents Classic", ""], ["Checkpointer", ""], ["Claude Agent SDK", ""], ["Claude Code", ""], ["Claude Code plugin", ""], ["Claude Managed Agents", ""], ["Claude Platform on AWS", ""], ["CLAUDE.md", ""], ["Cline", ""], ["Code agent", ""], ["Codex", ""], ["CrewAI", ""], ["Cursor", ""], ["Dagster", ""], ["Dify", ""], ["DSPy", ""], ["Fireworks AI", ""], ["Flow (Genkit)", ""], ["Foundry Agent Service", ""], ["Gemini Enterprise Agent Platform", ""], ["Gemini Interactions API", ""], ["Gemini Live API", ""], ["Genkit", ""], ["GitHub Copilot cloud agent", ""], ["Google Agent Development Kit (ADK)", ""], ["Google Kubernetes Engine (GKE)", ""], ["Groq", ""], ["Guidance", ""], ["Haystack", ""], ["Headless mode", ""], ["Hooks", ""], ["Hosted agent", ""], ["Hugging Face Inference Providers", ""], ["Instructor", ""], ["LangChain", ""], ["Langflow", ""], ["LangGraph", ""], ["Letta", ""], ["LiteLlm (ADK)", ""], ["LiteLLM Router", ""], ["LiveKit Agents", ""], ["LlamaIndex", ""], ["LM Studio", ""], ["Low-code builder", ""], ["Managed Agents environment", ""], ["Mastra", ""], ["MCP connector", ""], ["Microsoft Agent Framework", ""], ["Microsoft Copilot Studio", ""], ["Microsoft Foundry", ""], ["Middleware", ""], ["n8n", ""], ["NVIDIA NIM", ""], ["OpenAI Agents SDK", ""], ["OpenAI Realtime API", ""], ["OpenHands", ""], ["OpenRouter", ""], ["Outlines", ""], ["PEFT", ""], ["Permission mode", ""], ["Pipecat", ""], ["Prefect", ""], ["Prompt agent", ""], ["PydanticAI", ""], ["Reducer", ""], ["Runner", ""], ["Semantic Kernel", ""], ["Send (LangGraph)", ""], ["smolagents", ""], ["StateGraph", ""], ["Strands Agents", ""], ["SWE-agent", ""], ["Time travel", ""], ["Together AI", ""], ["ToolLoopAgent", ""], ["TRL", ""], ["Vault (Managed Agents)", ""], ["Vercel AI SDK", ""], ["Zapier MCP", ""], ["Zep", ""]], [], []]], "r": []}, {"id": "data", "t": "Agents and data", "lv": ["Glossary"], "d": "Text-to-SQL, data agents, semantic layers and data pipelines for AI.", "f": [], "g": [["A to Z", [["Auto-remediation", ""], ["Change data capture (CDC)", ""], ["Column masking", ""], ["Data agent", ""], ["Data analyst agent", ""], ["Data catalog", ""], ["Data contract", ""], ["Data profiling", ""], ["Database MCP server", ""], ["Debezium", ""], ["Document parsing", ""], ["EXPLAIN check", ""], ["MCP Toolbox for Databases", ""], ["MetricFlow", ""], ["OpenLineage", ""], ["Personally identifiable information (PII)", ""], ["Read-only role", ""], ["Re-embedding", ""], ["Row-level security (RLS)", ""], ["Schema linking", ""], ["Semantic layer", ""], ["SQL validation", ""], ["sqlglot", ""], ["statement_timeout", ""], ["Text-to-SQL", ""], ["Verified queries", ""]], [], []]], "r": []}, {"id": "eval", "t": "Evaluation and observability", "lv": ["Glossary"], "d": "Benchmarks, evals, judges, tracing and monitoring.", "f": [], "g": [["A to Z", [["AgentBench", ""], ["Annotation queue", ""], ["Arize Phoenix", ""], ["Benchmark", ""], ["Berkeley Function Calling Leaderboard (BFCL)", ""], ["BIRD", ""], ["Braintrust", ""], ["Capability eval and regression eval", ""], ["Cohen's kappa", ""], ["Contamination", ""], ["Cost per resolved task", ""], ["DeepEval", ""], ["Eval (evaluation)", ""], ["Evaluation dataset", ""], ["Execution accuracy", ""], ["GAIA", ""], ["GenAI semantic conventions", ""], ["Golden set", ""], ["Inspect (inspect-ai)", ""], ["Internal task suite", ""], ["Jaeger and Grafana Tempo", ""], ["Langfuse", ""], ["LangSmith", ""], ["LLM-as-a-judge", ""], ["McNemar's test", ""], ["Observability", ""], ["OpenAI Evals", ""], ["OpenTelemetry (OTel)", ""], ["Pairwise comparison", ""], ["pass@k and pass^k", ""], ["promptfoo", ""], ["Ragas", ""], ["Rubric", ""], ["Scaffold", ""], ["Span", ""], ["Spider and Spider 2.0", ""], ["SWE-bench", ""], ["SWE-bench Verified", ""], ["Tau-bench", ""], ["Terminal-Bench", ""], ["Trajectory evaluation", ""], ["Trial", ""], ["W&B Weave", ""], ["WebArena and OSWorld", ""]], [], []]], "r": []}, {"id": "safety", "t": "Safety, security and governance", "lv": ["Glossary"], "d": "Prompt injection, guardrails, permissions, alignment and regulation.", "f": [], "g": [["A to Z", [["AI literacy", ""], ["Alignment", ""], ["Allowlist", ""], ["Annex III", ""], ["Anti-bot limits", ""], ["Approval gate", ""], ["Article 50 transparency duties", ""], ["Audit log", ""], ["CaMeL", ""], ["Check Point AI Guardrails", ""], ["Confused deputy", ""], ["Data exfiltration", ""], ["Detection rate", ""], ["Direct prompt injection", ""], ["Dual LLM pattern", ""], ["Egress control", ""], ["EU AI Act", ""], ["Excessive agency", ""], ["Fail closed", ""], ["False-positive rate", ""], ["General-purpose AI (GPAI) model", ""], ["Guardrails", ""], ["Hash-chained audit log", ""], ["High-risk AI system", ""], ["Indirect prompt injection", ""], ["Jailbreak", ""], ["Least privilege", ""], ["Lethal trifecta", ""], ["Llama Guard", ""], ["Memory poisoning", ""], ["Model Armor", ""], ["NeMo Guardrails", ""], ["On-behalf-of access", ""], ["OWASP LLM Top 10 review", ""], ["OWASP Top 10 for LLM Applications", ""], ["Presidio", ""], ["Prompt injection", ""], ["Prompt-injection service", ""], ["Provider and deployer", ""], ["Red teaming", ""], ["Rug pull", ""], ["Shadow mode", ""], ["Single-use approval", ""], ["Spending limits for agents", ""], ["Token exchange (RFC 8693)", ""], ["Tool poisoning", ""], ["Velocity rule", ""], ["Workload identity", ""]], [], []]], "r": []}, {"id": "ops", "t": "Production, cost and operations", "lv": ["Glossary"], "d": "Serving, latency, caching, cost, reliability and deployment.", "f": [], "g": [["A to Z", [["Air-gapped deployment", ""], ["Batch API", ""], ["Cache breakpoint", ""], ["Cache read and write tokens", ""], ["Circuit breaker", ""], ["Continuous batching", ""], ["Cost per successful task", ""], ["Durable execution", ""], ["Exponential backoff with jitter", ""], ["Fallback", ""], ["GGUF", ""], ["Idempotency key", ""], ["Inference", ""], ["KV cache", ""], ["LiteLLM", ""], ["llama.cpp", ""], ["LLM gateway", ""], ["Message Batches", ""], ["Ollama", ""], ["OpenAI-compatible endpoint", ""], ["PagedAttention", ""], ["Prefill and decode", ""], ["Prefix caching", ""], ["Quantisation", ""], ["Rate limit", ""], ["Read-back confirmation", ""], ["Retry budget", ""], ["Scripted call test", ""], ["SGLang", ""], ["SIP trunk", ""], ["Speculative decoding", ""], ["Step limit", ""], ["Streaming", ""], ["Temporal", ""], ["Tensor parallelism", ""], ["Text Generation Inference (TGI)", ""], ["Time to first audio", ""], ["Time to first token (TTFT)", ""], ["Token budget", ""], ["vLLM", ""], ["Workspace", ""]], [], []]], "r": []}]}];
 (function(){
 "use strict";
 var KEY = "agentic-ai-glossary-v1";

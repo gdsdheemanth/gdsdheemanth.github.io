@@ -52,11 +52,23 @@ An open protocol for the events an agent backend streams to a front end: run sta
 
 Learn more: [Agent UX: streaming, progress and trust](agentic-ai-guide.html#production:2.1)
 
+### AP2 (Agent Payments Protocol)
+
+An open protocol for agent payments, offered as an extension to A2A. It lets a person authorise spending through signed mandates, approved on a trusted surface outside the model.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
 ### Capability negotiation
 
 How an MCP client and server agree on optional features. Up to revision 2025-11-25 this happened once in the `initialize` handshake; from 2026-07-28 the version and capabilities travel in each request's `_meta`, and `server/discover` lists what a server offers.
 
 Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### Checkout Mandate
+
+The AP2 mandate that goes to the merchant and covers what is being bought. It is kept apart from the Payment Mandate so the merchant never sees payment details.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
 ### Client ID Metadata Document
 
@@ -64,17 +76,47 @@ The preferred way for an MCP client to identify itself to an authorization serve
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Credential provider
+
+In AP2, the role that verifies the payment mandate and creates a payment token for the merchant's processor.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
+### Discovery is not trust
+
+The point that a format or registry only says where something is, not whether to use it. The MCP Registry verifies who owns a namespace, not whether the server is safe.
+
+Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
+
 ### Elicitation
 
 An MCP feature that lets a server ask the user for input in the middle of a request. Form mode collects non-sensitive fields; URL mode sends the user to a web page for sign-ins and secrets. The answer is accept, decline or cancel.
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
 
+### Human present and not present flows
+
+The two AP2 flows. With the human present, the person approves the mandates as they shop, and with the human not present the agent acts later under an open mandate that must be specific about amount, payee and timing.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
 ### JSON-RPC 2.0
 
 The simple message format MCP and A2A use: requests with a method, params and an `id`, responses with a result or an error and the same `id`, and notifications with no `id` and no reply.
 
 Learn more: [MCP architecture: hosts, clients and servers](agentic-ai-guide.html#mcp:0.0)
+
+### llms.txt
+
+A proposal for websites to publish a Markdown file at the site root that gives a model a short, curated entry point to the site's content. It is a convention, not a standard that every model reads.
+
+Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
+
+### Mandate (AP2)
+
+A signed statement of what the user authorises an agent to buy or pay. AP2 has a Checkout Mandate and a Payment Mandate, and each has an open form and a closed form.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
 ### MCP Apps
 
@@ -154,11 +196,23 @@ The authorization standard MCP uses over HTTP. The MCP server acts as an OAuth r
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Open and closed mandate
+
+In AP2, an open mandate is signed by the user and sets constraints such as an amount range, a budget or allowed payees. A closed mandate is signed by the agent and tied to one finalised checkout.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
 ### OpenAPI tools
 
 Turning an existing REST API described by an OpenAPI document into agent tools. Curate the operations, rewrite descriptions for the model, and gate writes, rather than exposing every endpoint.
 
 Learn more: [Other standards: agent skills, AGENTS.md and OpenAPI tools](agentic-ai-guide.html#mcp:1.1)
+
+### Payment Mandate
+
+The AP2 mandate that goes to the credential provider and covers how to pay. It is kept apart from the Checkout Mandate so the payment side does not learn what was bought.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
 ### Proof Key for Code Exchange (PKCE)
 
@@ -184,6 +238,18 @@ An MCP feature that let a server ask the host's model to generate text on its be
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
 
+### server.json
+
+The metadata file for a server in the MCP Registry. It holds a reverse-DNS name, where to find the server (a package or a remote URL), how to run it and a description.
+
+Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
+
+### State snapshot and delta (AG-UI)
+
+In AG-UI, a snapshot sends the whole shared state and a delta sends a JSON Patch with only the changes. It works like a full load followed by change data capture.
+
+Learn more: [AG-UI for agent to user interfaces](agentic-ai-guide.html#mcp:2.0)
+
 ### stdio transport
 
 The MCP transport for local servers: the host starts the server as a subprocess and they exchange JSON-RPC messages over standard input and output. Nothing but protocol messages may be written to stdout.
@@ -207,3 +273,15 @@ Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#m
 Hints on an MCP tool such as `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`. Hosts can use them to decide on approval prompts, but they are claims by the server, not guarantees.
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### Trusted surface
+
+In AP2, the place that shows the content of a mandate and collects the person's authentication and consent. It sits outside the model, so an injected prompt cannot approve a payment.
+
+Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
+
+### User-controlled prompt
+
+How MCP describes server prompts: a server offers them so a person picks one explicitly, usually as a slash command, rather than the model choosing.
+
+Learn more: [MCP prompts and sampling in practice](agentic-ai-guide.html#mcp:2.3)

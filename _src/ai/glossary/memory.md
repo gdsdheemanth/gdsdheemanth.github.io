@@ -2,6 +2,12 @@ How agents decide what to put in front of the model and how they remember: conte
 
 ## A to Z
 
+### Add-only memory
+
+A memory design that only appends facts. A customer who changes their mind ends up with two memories, so retrieval needs recency ranking, metadata filters or invalidation.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
+
 ### Agentic RAG
 
 Retrieval where the agent decides when, what and where to search, rewrites queries, follows multi-hop chains and checks whether what it found answers the question, with a cap on the loop.
@@ -13,6 +19,12 @@ Learn more: [Agentic RAG](agentic-ai-guide.html#memory:2.1)
 Finding the vectors closest to a query vector quickly by searching an index instead of comparing against every vector. It trades a little recall for large speedups; HNSW and IVF are common index types.
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
+
+### BGE
+
+A family of open embedding and reranker models from BAAI that can run on the team's own machines, which suits data that may not leave the network. `bge-m3` is the multilingual choice.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
 
 ### BM25
 
@@ -26,11 +38,23 @@ A saved snapshot of an agent's state after a step, keyed by thread. Any worker c
 
 Learn more: [Short-term memory and conversation state](agentic-ai-guide.html#memory:0.2)
 
+### Chroma
+
+An embedded vector store that runs inside the application process and keeps text, metadata and vectors together.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
 ### Chunking
 
 Splitting documents into pieces small enough to embed and retrieve. Good chunks follow the document's structure and carry context such as the title and heading path.
 
 Learn more: [RAG fundamentals for agents](agentic-ai-guide.html#memory:2.0)
+
+### Cohere Embed and Rerank
+
+Cohere's hosted embedding models and its reranker, which scores a shortlist of retrieved chunks against the query.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
 
 ### ColBERT
 
@@ -43,6 +67,12 @@ Learn more: [Hybrid search, reranking and evaluation of retrieval](agentic-ai-gu
 Replacing older parts of a long conversation with a summary that keeps the goal, decisions, open questions and recent turns, so the agent can keep working without overflowing the context window.
 
 Learn more: [Context window management: compaction, summarisation and caching](agentic-ai-guide.html#memory:0.1)
+
+### Context editing
+
+A beta Claude API feature that clears old tool results or thinking blocks from the context automatically, as a way to keep long agent runs inside the window.
+
+Learn more: [Structured outputs, context editing and compaction](agentic-ai-guide.html#claudeplatform:1.4)
 
 ### Context engineering
 
@@ -86,11 +116,23 @@ A list of numbers that represents the meaning of a piece of text, so that simila
 
 Learn more: [RAG fundamentals for agents](agentic-ai-guide.html#memory:2.0)
 
+### Embedding quantisation
+
+Storing embedding values as smaller types such as int8 or binary, which shrinks storage further. Voyage offers `output_dtype` and Cohere `embedding_types`.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
 ### Episodic memory
 
 Long-term memory of specific past events, such as "last Tuesday's backfill failed because the partition was missing". Useful for learning from earlier runs.
 
 Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-guide.html#memory:1.0)
+
+### FAISS
+
+A library of vector index algorithms, not a database: it stores vectors and integer ids only, so metadata and text live in a table the team keeps. `read_index` does no integrity check, so load only files you wrote.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
 
 ### Forgetting
 
@@ -140,6 +182,12 @@ Data stored as entities (nodes) and relations (edges), such as tables, owners an
 
 Learn more: [GraphRAG and knowledge graphs for agents](agentic-ai-guide.html#memory:2.3)
 
+### LanceDB
+
+An embedded vector database that keeps vectors and data together in files and runs inside the application.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
 ### Long-term memory
 
 Information an agent keeps across sessions, such as user preferences, facts and lessons, stored outside the model and recalled when relevant. Usually split into semantic, episodic and procedural memory.
@@ -152,17 +200,41 @@ The finding that models use information at the start and end of a long context m
 
 Learn more: [Context engineering](agentic-ai-guide.html#memory:0.0)
 
+### Matryoshka embeddings
+
+Embeddings trained so a vector can be cut to its first dimensions and still work. A 256-dimension truncation takes about a quarter of the storage of a 1024-dimension vector.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
+### Mean reciprocal rank (MRR)
+
+A retrieval score that averages, across queries, one divided by the rank of the first correct result. It is used with recall@k to compare embedding models on your own data.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
 ### Mem0
 
 An open-source memory layer for agents that extracts facts from conversations, decides whether to add, update or delete memories, and recalls them by similarity. Also offered as a hosted platform.
 
 Learn more: [Memory systems in practice](agentic-ai-guide.html#memory:1.1)
 
+### Memory blocks (Letta)
+
+Pieces of text kept in the agent's context that the model itself can edit, as opposed to archival memory that is searched when needed.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
+
 ### Memory consolidation
 
 Merging new information into existing memories: add, update, delete or do nothing, so the store holds one current version of each fact instead of contradictions.
 
 Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-guide.html#memory:1.0)
+
+### Memory extraction
+
+Using a model call to pull facts out of conversation for storage, as Mem0 does on each add. It costs a model call per conversation, and attacker text can be stored as a fact.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
 
 ### Memory tool
 
@@ -176,6 +248,12 @@ The PostgreSQL extension that adds vector column types and HNSW and IVFFlat inde
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
 
+### Pinecone
+
+A managed vector database service. It documents dense, sparse and full-text search, and the team pays for hosting instead of running it.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
 ### Procedural memory
 
 Long-term memory of how to do things: rules, preferences and behaviour, often stored as updated instructions or skills.
@@ -187,6 +265,12 @@ Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-gui
 Reusing the processed state of an identical prompt prefix across requests, at a fraction of the input price and with lower latency. Put stable content (system prompt, tools) first and never put timestamps in the prefix.
 
 Learn more: [Context window management: compaction, summarisation and caching](agentic-ai-guide.html#memory:0.1)
+
+### Query and document input types
+
+The different prefixes many retrieval models expect for the two sides of a search. Voyage and Cohere set them with an `input_type` option, and open models use prompt prefixes.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
 
 ### Recall@k
 
@@ -218,11 +302,29 @@ Long-term memory of facts, such as "the finance team's fiscal year starts in Apr
 
 Learn more: [Long-term memory: semantic, episodic and procedural](agentic-ai-guide.html#memory:1.0)
 
+### Server-side compaction
+
+A beta feature where the API writes a summary of older turns, either on demand or when a threshold is reached, so the client needs no bookkeeping.
+
+Learn more: [Structured outputs, context editing and compaction](agentic-ai-guide.html#claudeplatform:1.4)
+
 ### Short-term memory
 
 What an agent knows within one conversation or run: the message history and working state, saved per thread with checkpoints.
 
 Learn more: [Short-term memory and conversation state](agentic-ai-guide.html#memory:0.2)
+
+### Store migration
+
+Moving between vector stores by keeping a chunk table (text, metadata and the embedding model name) in PostgreSQL or Parquet and re-upserting into the new store. The index is derived data.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
+
+### Temporal knowledge graph
+
+A graph of entities and facts that also records when each fact was true, so a changed fact replaces the old one instead of leaving two conflicting memories. Zep uses this idea.
+
+Learn more: [Memory frameworks: Letta, Mem0 and Zep](agentic-ai-guide.html#agentbuilders:0.3)
 
 ### Thread
 
@@ -241,3 +343,15 @@ Learn more: [Context window management: compaction, summarisation and caching](a
 A database built to store embeddings and run fast similarity search with filters. On-prem choices include pgvector inside PostgreSQL, Qdrant, Milvus and OpenSearch.
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
+
+### Voyage AI
+
+A provider of hosted embedding and reranker models. Anthropic's embeddings guide names it as an option because Anthropic does not offer its own embedding model.
+
+Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
+### Weaviate
+
+A vector database that can run locally and fuses BM25 and vector scores in one hybrid call.
+
+Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
