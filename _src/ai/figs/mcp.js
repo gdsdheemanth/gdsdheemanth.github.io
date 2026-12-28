@@ -51,6 +51,48 @@ mcp_a2a:{ t:"MCP and A2A side by side", cap:"MCP connects one agent to tools and
   B(500, 10, 220, 46, "sp", ["Agent Card", "/.well-known/agent-card.json"]) +
   A("mcp4", "M610 110 L610 62", "ln dash") + T(620, 90, "discovered first", "sm") +
   B(500, 230, 220, 46, "fill", ["its own MCP servers"], false) +
-  A("mcp4", "M610 180 L610 224") + T(620, 206, "hidden from caller", "sm")) }
+  A("mcp4", "M610 180 L610 224") + T(620, 206, "hidden from caller", "sm")) },
+
+mcp_agui:{ t:"AG-UI: one event stream between agent and front end", cap:"The front end posts the run input (messages, state, tools). The backend answers with a stream of typed events: lifecycle, text messages, tool calls and state. The front end folds each event into what the user sees, so text, tool cards and state panels update while the agent works.", svg:S("mcp5", 290, "Front end posts run input to the agent backend, which streams back lifecycle, text message, tool call and state events",
+  B(20, 20, 170, 250, "sp", ["Front end", "folds events into", "UI state"], true) +
+  B(570, 20, 170, 250, "fill", ["Agent backend", "model + MCP tools"], true) +
+  A("mcp5", "M196 52 L564 52") + T(380, 44, "POST run input: messages, state, tools", "sm", "middle") +
+  A("mcp5", "M564 100 L196 100", "acc") + T(380, 92, "RUN_STARTED ... RUN_FINISHED", "mono", "middle") +
+  A("mcp5", "M564 140 L196 140", "acc") + T(380, 132, "STATE_SNAPSHOT, STATE_DELTA", "mono", "middle") +
+  A("mcp5", "M564 180 L196 180", "acc") + T(380, 172, "TOOL_CALL_START, ARGS, END, RESULT", "mono", "middle") +
+  A("mcp5", "M564 220 L196 220", "acc") + T(380, 212, "TEXT_MESSAGE_START, CONTENT, END", "mono", "middle") +
+  T(380, 258, "events arrive as server-sent events, one JSON object each", "sm", "middle")) },
+
+mcp_ap2:{ t:"AP2 in one picture: open mandate, closed mandate, checks", cap:"The user approves an open mandate that sets limits. The agent later closes it for one concrete cart and signs that with its own key. The credential provider and the merchant each check the signatures and the limits before any money moves. The sketch follows the human-not-present flow described in the AP2 documentation.", svg:S("mcp6", 212, "Five steps from the user approving an open mandate to the merchant verifying the closed mandate and sending receipts",
+  B(10, 20, 130, 72, "ka", ["1. User approves", "open mandate"], true) + A("mcp6", "M142 56 L158 56") +
+  B(160, 20, 130, 72, "fill", ["2. Agent shops", "builds a cart"], true) + A("mcp6", "M292 56 L308 56") +
+  B(310, 20, 130, 72, "sp", ["3. Agent closes", "one cart"], true) + A("mcp6", "M442 56 L458 56") +
+  B(460, 20, 130, 72, "st", ["4. Provider", "checks, token"], true) + A("mcp6", "M592 56 L608 56") +
+  B(610, 20, 130, 72, "okf", ["5. Merchant", "checks, charges"], true) +
+  T(75, 112, "user key signs", "sm", "middle") + T(225, 112, "merchant signs cart", "sm", "middle") + T(375, 112, "agent key signs", "sm", "middle") +
+  T(525, 112, "payment mandate", "sm", "middle") + T(675, 112, "checkout mandate", "sm", "middle") +
+  B(10, 140, 280, 54, "box", ["Open mandate", "limits, agent key, expiry"], true) +
+  B(310, 140, 280, 54, "box", ["Closed mandate", "payee, amount, bound to the open one"], true) +
+  B(610, 140, 130, 54, "okf", ["Receipts", "back to the agent"], true)) },
+
+mcp_discovery:{ t:"How agents find tools, docs and other agents", cap:"Each format answers a different question. The registry lists MCP servers, llms.txt gives models a short map of a documentation site, OpenAPI describes REST operations that can become tools, and an A2A Agent Card describes a remote agent. ACP is archived and now part of A2A.", svg:S("mcp7", 330, "An agent host consults the MCP Registry, llms.txt, OpenAPI and A2A Agent Cards to discover servers, documentation, operations and remote agents; ACP is shown archived into A2A",
+  B(20, 100, 170, 100, "sp", ["Agent or host", "needs a capability"], true) +
+  B(330, 12, 410, 52, "fill", ["MCP Registry: server.json", "which MCP servers exist, and how to run them"], true) +
+  B(330, 82, 410, 52, "fill", ["llms.txt: short map of a docs site", "which pages a model should read"], true) +
+  B(330, 152, 410, 52, "fill", ["OpenAPI: REST operations", "which calls can become tools"], true) +
+  B(330, 222, 410, 52, "st", ["A2A Agent Card: /.well-known/agent-card.json", "which remote agent can take the task"], true) +
+  A("mcp7", "M196 130 L324 40") + A("mcp7", "M196 140 L324 108") + A("mcp7", "M196 160 L324 178") + A("mcp7", "M196 172 L324 248") +
+  B(20, 250, 170, 52, "box", ["ACP (archived)", "now part of A2A"], false) + A("mcp7", "M196 276 L324 262", "ln dash")) },
+
+mcp_sampling:{ t:"A server asks for a model completion, with a human in the loop", cap:"A server that needs a model answer returns an input-required result holding a sampling request. The host shows it to the person, who can approve, edit or deny it. Only then does the host call its own model, show the reply for review, and retry the original call with the answer.", svg:S("mcp8", 380, "Sequence: host calls a tool, server returns a sampling request, the person reviews it, the host model answers, the person reviews the reply, the host retries and the server completes",
+  B(20, 12, 300, 40, "sp", ["Host (client)"], true) + B(520, 12, 220, 40, "fill", ["MCP server"], true) +
+  '<path class="ln dash" d="M170 52 L170 366 M630 52 L630 366"/>' +
+  A("mcp8", "M176 82 L624 82") + T(400, 76, "1. tools/call summarize_failure", "sm", "middle") +
+  A("mcp8", "M624 118 L176 118", "kac") + T(400, 112, "2. input_required: sampling/createMessage", "sm", "middle") +
+  B(40, 140, 260, 40, "ka", ["3. person reviews the prompt", "approve, edit or deny"], false) +
+  B(40, 190, 260, 40, "box", ["4. host calls its own model"], false) +
+  B(40, 240, 260, 40, "ka", ["5. person reviews the reply"], false) +
+  A("mcp8", "M176 306 L624 306") + T(400, 300, "6. tools/call again + inputResponses", "sm", "middle") +
+  A("mcp8", "M624 346 L176 346", "acc") + T(400, 340, "7. final result", "sm", "middle")) }
 
 });

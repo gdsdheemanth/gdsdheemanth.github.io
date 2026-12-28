@@ -1472,6 +1472,598 @@ Too many tools: every definition costs tokens on every request and the model cho
 - Docs: [MCP Registry](https://registry.modelcontextprotocol.io/) · the official catalog of public MCP servers
 :::
 
+## Other agent protocols and conventions
+
+MCP and A2A are the two protocols most agent systems build on, but they leave gaps. Neither says how an agent talks to a person in a browser while it works, how an agent proves that a person authorised a payment, or how an agent learns which servers, documents and other agents exist. A small group of newer protocols and file conventions covers those gaps, and each is at a different stage of maturity.
+
+This group covers four of them. AG-UI streams an agent's work to a front end. AP2 describes how an agent can be authorised to pay. ACP, `llms.txt`, OpenAPI and the MCP Registry are the discovery formats. And the last topic goes back to MCP prompts and sampling with a working example. Each topic says plainly what was run and what was read from documentation only, because some of these projects change quickly. The checks were made on 2026-12-29.
+
+### AG-UI for agent to user interfaces
+
+::: plain
+MCP lets an agent reach tools, and A2A lets it reach other agents, but a person is waiting behind a screen. Think of a restaurant kitchen with a pass-through window: finished dishes are one thing, but the waiter also wants to hear "order received", "grill is busy" and "table 4 is plated" as they happen. **AG-UI** is a standard set of such messages between an agent's backend and the front end, so the screen can show progress, tool calls and partial answers while the work is still going on.
+:::
+
+**AG-UI** (Agent-User Interaction protocol) is described in its documentation as an open, lightweight, event-based protocol that standardises how AI agents connect to user-facing applications. The docs say it grew out of CopilotKit's partnership with LangChain and CrewAI. It sits in a different place from the two protocols you already know: [MCP](#mcp) connects an agent to tools and data, A2A connects agents to each other, and AG-UI connects an agent to the application a person is looking at.
+
+The idea is simple. The front end sends one request describing the run: the thread and run ids, the messages so far, any shared state and the tools the front end offers. The backend then streams back a sequence of **typed events**. Each event has a `type`, and the front end folds each one into what it shows. Plain token streaming from a model API gives you only text. AG-UI keeps the structure the model produced: which tool was called, with what arguments, what came back, and what the agent's state looked like at each step.
+
+[[fig:mcp_agui]]
+
+**The event types.** The documentation groups them into categories. The names below are the ones in the Python package `ag-ui-protocol` 1.0.1, where each event type is an upper case string on the wire (the docs page writes the same names in CamelCase, such as `RunStarted`):
+
+| Category | Events | What the front end does with them |
+|---|---|---|
+| Lifecycle | `RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, `STEP_STARTED`, `STEP_FINISHED` | show a spinner, steps and errors |
+| Text message | `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`, `TEXT_MESSAGE_END`, `TEXT_MESSAGE_CHUNK` | append `delta` text to a chat bubble |
+| Tool call | `TOOL_CALL_START`, `TOOL_CALL_ARGS`, `TOOL_CALL_END`, `TOOL_CALL_RESULT`, `TOOL_CALL_CHUNK` | draw a tool card, stream its arguments, show the result |
+| State | `STATE_SNAPSHOT`, `STATE_DELTA`, `MESSAGES_SNAPSHOT` | replace or patch shared state; `STATE_DELTA` carries a JSON Patch array |
+| Activity | `ACTIVITY_SNAPSHOT`, `ACTIVITY_DELTA` | show progress items that are not chat messages |
+| Reasoning | `REASONING_START`, `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT`, `REASONING_MESSAGE_END`, `REASONING_END`, `REASONING_ENCRYPTED_VALUE` | show or hide the model's reasoning |
+| Subagent | `SUBAGENT_STARTED`, `SUBAGENT_FINISHED`, `SUBAGENT_ERROR` | show work delegated to another agent |
+| Special | `RAW`, `CUSTOM` | pass through anything the protocol does not define |
+
+The docs also list a draft `MetaEvent` and mark the older `THINKING_*` events as deprecated in favour of the `REASONING_*` ones. Every event may carry an optional `timestamp`, `rawEvent` and `metadata`. A text message arrives as a start event with a `messageId` and `role`, any number of content events with a `delta`, and an end event. Tool calls work the same way, so the arguments of a call can be shown while the model is still writing them.
+
+**Packages and transports.** The project README lists `pip install ag-ui-protocol` for Python (imported as `ag_ui`, with `ag_ui.core` for the event classes and `ag_ui.encoder` for `EventEncoder`) and `npm install @ag-ui/client` for TypeScript, where `HttpAgent` calls a server URL and takes callbacks such as `onTextMessageContentEvent`. The npm packages `@ag-ui/core` and `@ag-ui/encoder` also exist. The README describes two bindings: HTTP with server-sent events (SSE) and a binary HTTP binding using Protobuf. The documentation's introduction page lists agent frameworks that support AG-UI, among them Google ADK, Pydantic AI and the Microsoft Agent Framework, plus community integrations; check that page for the current list, because it changes.
+
+The program below builds a tiny agent backend and front end. The backend reuses the `pipelines` MCP server from [the primitives topic](#mcp) (one tool, `dag_status`), uses a scripted stand-in for the model, and yields real `ag_ui` event objects. The front end parses the SSE text and folds the events into UI state, including a small JSON Patch for `STATE_DELTA`:
+
+```python
+import asyncio, json, uuid
+from mcp import Client
+from mcp.server.mcpserver import MCPServer
+from ag_ui.core import (RunAgentInput, RunStartedEvent, RunFinishedEvent, RunErrorEvent,
+    TextMessageStartEvent, TextMessageContentEvent, TextMessageEndEvent,
+    ToolCallStartEvent, ToolCallArgsEvent, ToolCallEndEvent, ToolCallResultEvent,
+    StateSnapshotEvent, StateDeltaEvent)
+from ag_ui.encoder import EventEncoder
+
+# ---- the example MCP server from the primitives topic (one tool is enough here) ----
+mcp = MCPServer("pipelines")
+@mcp.tool()
+def dag_status(dag_id: str) -> dict:
+    """Latest run state of one Airflow DAG."""
+    return {"dag_id": dag_id, "state": "failed", "failed_task": "load_orders"}
+
+# ---- a scripted model: step 1 asks for a tool, step 2 answers (no real model call) ----
+def mock_model(history: list[dict]):
+    if history[-1]["role"] == "user":
+        return {"tool": ("dag_status", {"dag_id": "orders_daily"})}
+    st = json.loads(history[-1]["content"])
+    return {"text": f"{st['dag_id']} is {st['state']}; the failing task is {st['failed_task']}."}
+
+async def run_agent(inp: RunAgentInput):
+    """The agent backend: yields AG-UI events while it works."""
+    yield RunStartedEvent(thread_id=inp.thread_id, run_id=inp.run_id)
+    yield StateSnapshotEvent(snapshot={"step": "thinking", "tools_used": []})
+    history = [{"role": m.role, "content": m.content} for m in inp.messages]
+    async with Client(mcp) as client:
+        step = mock_model(history)
+        name, args = step["tool"]
+        call_id = "call_1"
+        yield ToolCallStartEvent(tool_call_id=call_id, tool_call_name=name)
+        raw = json.dumps(args)
+        for i in range(0, len(raw), 8):                      # args stream in small deltas
+            yield ToolCallArgsEvent(tool_call_id=call_id, delta=raw[i:i + 8])
+        yield ToolCallEndEvent(tool_call_id=call_id)
+        yield StateDeltaEvent(delta=[{"op": "replace", "path": "/step", "value": f"running {name}"}])
+        result = await client.call_tool(name, args)
+        text = result.content[0].text
+        yield ToolCallResultEvent(message_id=str(uuid.uuid4()), tool_call_id=call_id, content=text)
+        history.append({"role": "tool", "content": text})
+    msg_id = str(uuid.uuid4())
+    yield TextMessageStartEvent(message_id=msg_id, role="assistant")
+    answer = mock_model(history)["text"]
+    for i in range(0, len(answer), 14):                      # the answer streams in deltas
+        yield TextMessageContentEvent(message_id=msg_id, delta=answer[i:i + 14])
+    yield TextMessageEndEvent(message_id=msg_id)
+    yield StateDeltaEvent(delta=[{"op": "replace", "path": "/step", "value": "done"},
+                                 {"op": "add", "path": "/tools_used/-", "value": name}])
+    yield RunFinishedEvent(thread_id=inp.thread_id, run_id=inp.run_id)
+
+# ---- the front end side: parse the SSE text and fold events into UI state ----
+def apply_patch(doc, ops):                                   # tiny JSON Patch (add, replace)
+    for op in ops:
+        *parents, last = op["path"].strip("/").split("/")
+        node = doc
+        for p in parents: node = node[int(p)] if isinstance(node, list) else node[p]
+        if isinstance(node, list):
+            node.append(op["value"]) if last == "-" else node.__setitem__(int(last), op["value"])
+        else: node[last] = op["value"]
+
+async def main():
+    inp = RunAgentInput(thread_id="t1", run_id="r1", state={}, tools=[], context=[],
+                        forwarded_props={}, messages=[{"id": "u1", "role": "user",
+                        "content": "Why did orders_daily fail?"}])
+    enc = EventEncoder()
+    wire = "".join([enc.encode(e) async for e in run_agent(inp)])    # what travels as SSE
+    ui = {"text": "", "tool_args": "", "state": {}, "log": []}
+    for frame in filter(None, wire.split("\n\n")):
+        ev = json.loads(frame.removeprefix("data: "))
+        t = ev["type"]
+        ui["log"].append(t)
+        if t == "STATE_SNAPSHOT": ui["state"] = ev["snapshot"]
+        elif t == "STATE_DELTA": apply_patch(ui["state"], ev["delta"])
+        elif t == "TOOL_CALL_ARGS": ui["tool_args"] += ev["delta"]
+        elif t == "TEXT_MESSAGE_CONTENT": ui["text"] += ev["delta"]
+    # compress consecutive repeats for printing
+    out = []
+    for t in ui["log"]:
+        if out and out[-1][0] == t: out[-1][1] += 1
+        else: out.append([t, 1])
+    print(" -> ".join(f"{t}x{n}" if n > 1 else t for t, n in out))
+    print("tool args:", ui["tool_args"])
+    print("text:", ui["text"])
+    print("state:", ui["state"])
+    print("first frame:", wire.split("\n\n")[0])
+asyncio.run(main())
+# RUN_STARTED -> STATE_SNAPSHOT -> TOOL_CALL_START -> TOOL_CALL_ARGSx4 -> TOOL_CALL_END -> STATE_DELTA -> TOOL_CALL_RESULT -> TEXT_MESSAGE_START -> TEXT_MESSAGE_CONTENTx4 -> TEXT_MESSAGE_END -> STATE_DELTA -> RUN_FINISHED
+# tool args: {"dag_id": "orders_daily"}
+# text: orders_daily is failed; the failing task is load_orders.
+# state: {'step': 'done', 'tools_used': ['dag_status']}
+# first frame: data: {"type":"RUN_STARTED","threadId":"t1","runId":"r1"}
+```
+
+The front end never knew anything about the agent, only the event types. Swap the scripted model for the agent loop from [Tool use and function calling](#tools) and the front end would not change. In production the backend would return the encoded events as a `StreamingResponse` with `media_type=encoder.get_content_type()`, which is `text/event-stream`, exactly as the README's example does.
+
+> **Pitfall:** Treating AG-UI as a model API. It carries what the agent did, not the model call itself. Do not put secrets, raw tool credentials or chain-of-thought you do not want users to see into events: whatever you emit reaches the browser. Filter at the backend, and keep tool results that contain private data out of `TOOL_CALL_RESULT` unless the user is allowed to see them.
+
+> **Tip:** Checked against the official documentation on 2026-12-29 (docs.ag-ui.com, the `ag-ui-protocol` 1.0.1 package from PyPI and the project README). Ran: the backend and front end above, in-process, with the real `ag_ui` package and the real `mcp` 2.3.0 server. Docs only: the TypeScript client, the Protobuf binding, any HTTP server and any specific framework integration.
+
+::: deeper
+**Why not just stream text?** A chat box needs only tokens. An agent UI needs more: a card that says "running dag_status", arguments that fill in as they stream, a progress panel, a way to ask the person to approve a tool call, and a way to resume after a refresh. A typed event stream is a contract that any compatible front end understands.
+
+**State: snapshots and deltas.** `STATE_SNAPSHOT` sends the whole shared state; `STATE_DELTA` sends a JSON Patch (RFC 6902) with small changes. This is the same idea as a full load followed by change data capture. A front end that reconnects can ask for a fresh snapshot and then apply deltas. The shared state can also flow back: the run input has a `state` field, so the person's edits reach the agent.
+
+**Interrupts and human approval.** The docs describe, in a section marked as a draft extension, a `RUN_FINISHED` event with an `outcome` of `success` or `interrupt`, so a run can pause and ask the person for input, then continue in a new run. That makes AG-UI a natural place to show an approval card before a risky tool call, in addition to the permission layer described in [production engineering](#production).
+
+> **Interview:** "What does AG-UI add over streaming tokens from the model API?" It gives the front end a typed event stream: lifecycle events, text messages in start, content and end parts, tool calls with streamed arguments and results, and state as snapshots plus JSON Patch deltas. The UI can then show progress, tool cards and shared state without parsing free text, and it does not depend on which agent framework produced the events.
+
+> **Interview:** "Where does AG-UI sit next to MCP and A2A?" MCP is agent to tools and data, A2A is agent to agent, AG-UI is agent to the user's application. A single system can use all three: the front end speaks AG-UI to an orchestrator, which uses MCP for tools and A2A for remote agents.
+:::
+
+::: check
+?? Which event carries a piece of an assistant's answer, and what does a front end do with it?
+`TEXT_MESSAGE_CONTENT`. It has a `messageId` and a `delta`; the front end appends the delta to the message that was opened by `TEXT_MESSAGE_START` and closes it at `TEXT_MESSAGE_END`.
+
+?? Why does AG-UI have both `STATE_SNAPSHOT` and `STATE_DELTA`?
+The snapshot gives the complete state (at the start or after a reconnect), and deltas are small JSON Patch updates after that, which saves bandwidth and keeps the UI in sync.
+
+?? Is AG-UI a replacement for MCP?
+No. MCP connects an agent to tools and data. AG-UI connects the agent to a user interface. They answer different questions and are used together.
+:::
+
+::: resources
+- Docs: [AG-UI introduction](https://docs.ag-ui.com/introduction) · what AG-UI is, supported frameworks and clients
+- Docs: [AG-UI events](https://docs.ag-ui.com/concepts/events) · every event type and its fields
+- Repo: [ag-ui-protocol/ag-ui](https://github.com/ag-ui-protocol/ag-ui) · specification, SDKs and the minimal server and client examples
+- Docs: [AG-UI project site](https://ag-ui.com/) · overview and links
+- Spec: [JSON Patch (RFC 6902)](https://datatracker.ietf.org/doc/html/rfc6902) · the format used by `STATE_DELTA`
+:::
+
+### AP2 and agent payments
+
+::: plain
+Giving an agent your card number is like handing a stranger your wallet because you asked them to buy a sandwich. **AP2** is an attempt to hand over a signed note instead: "this agent may spend up to this much, at these shops, until this time", plus a second note for the exact purchase. The shop and the payment side check the notes and refuse anything that does not match, and the person who signed can later prove what they did and did not allow.
+:::
+
+**AP2** (Agent Payments Protocol) is described on ap2-protocol.org as an open protocol for the emerging agent economy, offered as an extension to A2A and to the Universal Commerce Protocol (UCP); a later section of the same page calls it an extension for A2A and MCP. The page carries a Google copyright notice, the code lives in the `google-agentic-commerce/AP2` repository under the Apache 2.0 license, and the page links an "AP2 v0.2 release and FIDO Alliance donation" announcement. It says standardisation of the specification will continue in the FIDO Alliance's Agentic Authentication and Payments technical working groups. The repository README said, on the date below, that a PyPI package would be published at a later time and showed no release tag. Treat it as an early specification that is still changing.
+
+**The roles.** The flows page of the documentation names these:
+
+| Role | What it does |
+|---|---|
+| User | approves mandates through a trusted surface |
+| Shopping Agent | assembles carts, obtains credentials, presents mandates |
+| Merchant | creates the signed checkout and verifies mandates against the cart |
+| Credential Provider | verifies the payment mandate and creates a payment token |
+| Merchant Payment Processor | verifies the payment mandate in the token and its binding to the checkout |
+| Trusted Surface | shows the mandate content and collects the user's authentication and consent |
+| Payment network | may receive the payment mandate and issue a scoped purchase credential |
+
+**Mandates.** A mandate is a signed statement of what the user authorises. There are two kinds, a **Checkout Mandate** and a **Payment Mandate**, and each has an **open** form (signed by the user, setting constraints) and a **closed** form (signed by the agent, tied to one finalised checkout). Receipts come back signed by the merchant (checkout receipt) and the payment processor (payment receipt). In the documentation the credentials are JWT and SD-JWT based: the payment mandate page shows `ES256` signatures, the types `mandate.payment.open.1` and `mandate.payment.1`, a `cnf` claim holding the agent's public key on the open mandate, and an `sd_hash` claim that binds a closed mandate to the open one it came from. Constraint types include `payment.amount_range`, `payment.budget`, `payment.agent_recurrence`, `payment.allowed_payees` and `payment.execution_date`.
+
+**The flows.** With the **human present**, the person shops with the agent, the agent asks for approval through a trusted surface, the trusted surface signs both mandates with the user's key, the credential provider issues a token, and the merchant and processor verify everything before payment. With the **human not present**, the person first signs open mandates and leaves; the agent later shops on its own, builds closed mandates that fit the constraints, signs them with its own key, and the same checks follow. The documentation says the agent must not create overlapping mandates until it receives an error receipt, to prevent double spending, and that an `unresolved_constraint` error can turn a human-not-present flow into a human-present one.
+
+[[fig:mcp_ap2]]
+
+The simulation below is **a teaching simulation, not the AP2 wire format**. It uses plain JSON, throwaway Ed25519 keys created at run time (the `cryptography` package) and a scripted approval answer in place of a trusted surface. It borrows a few names from the documentation (`mandate.payment.open.1`, `payment.amount_range`, `payment.allowed_payees`) to show the idea of an open mandate with limits, a closed mandate bound to it by a hash, and a verifier that rejects tampering. It handles no payment data of any kind: the amounts are numbers in a script and the merchant is made up.
+
+```python
+import base64, hashlib, json, time
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+# TEACHING SIMULATION: plain JSON signed with throwaway Ed25519 keys. Not the AP2 wire
+# format (AP2 uses SD-JWT credentials with ES256) and no payment data of any kind.
+def canon(d): return json.dumps(d, sort_keys=True, separators=(",", ":")).encode()
+def sign(sk, d): return base64.b64encode(sk.sign(canon(d))).decode()
+def verify(pk, d, sig):
+    try: pk.verify(base64.b64decode(sig), canon(d)); return True
+    except InvalidSignature: return False
+def h(d): return hashlib.sha256(canon(d)).hexdigest()[:16]
+
+user_sk, agent_sk = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()  # throwaway
+USER_PK, AGENT_PK = user_sk.public_key(), agent_sk.public_key()
+
+def approval_gate(summary: str, answer: str) -> bool:      # stands in for the Trusted Surface
+    print(f"[trusted surface] {summary}\n[trusted surface] user answers: {answer}")
+    return answer == "approve"
+
+# 1) The user approves an OPEN mandate: limits the agent must stay inside.
+open_body = {"vct": "mandate.payment.open.1", "mandate_id": "m-001",
+             "constraints": [{"type": "payment.amount_range", "currency": "EUR", "max": 50.0},
+                             {"type": "payment.allowed_payees", "allowed": ["Example Books"]}],
+             "agent_key": base64.b64encode(AGENT_PK.public_bytes_raw()).decode(),
+             "exp": int(time.time()) + 3600}
+assert approval_gate("Let the agent buy up to EUR 50 at Example Books for the next hour?", "approve")
+OPEN = {"body": open_body, "sig": sign(user_sk, open_body)}
+
+# 2) Later, with the human away, the agent closes it for one concrete cart.
+def agent_close(open_m, cart):
+    body = {"vct": "mandate.payment.1", "open_hash": h(open_m["body"]), "payee": cart["payee"],
+            "amount": cart["amount"], "currency": cart["currency"], "cart_hash": h(cart)}
+    return {"body": body, "sig": sign(agent_sk, body)}
+
+SPENT: set[str] = set()                                        # replay protection
+def verifier(open_m, closed, cart):                            # the merchant / provider side
+    ob, cb = open_m["body"], closed["body"]
+    if not verify(USER_PK, ob, open_m["sig"]): return "reject: open mandate not signed by the user"
+    if not verify(AGENT_PK, cb, closed["sig"]): return "reject: closed mandate not signed by the agent"
+    if cb["open_hash"] != h(ob): return "reject: closed mandate is bound to a different open mandate"
+    if cb["cart_hash"] != h(cart): return "reject: cart changed after signing"
+    if time.time() > ob["exp"]: return "reject: open mandate expired"
+    for c in ob["constraints"]:
+        if c["type"] == "payment.amount_range" and not cb["amount"] <= c["max"]:
+            return f"reject: {cb['amount']} is over the limit {c['max']}"
+        if c["type"] == "payment.allowed_payees" and cb["payee"] not in c["allowed"]:
+            return f"reject: payee {cb['payee']} is not allowed"
+    if ob["mandate_id"] in SPENT: return "reject: open mandate already used"
+    SPENT.add(ob["mandate_id"]); return "accept"
+
+cart = {"payee": "Example Books", "amount": 31.9, "currency": "EUR", "items": ["Data book"]}
+closed = agent_close(OPEN, cart)
+print("in-limit cart      :", verifier(OPEN, closed, cart))
+print("replay             :", verifier(OPEN, closed, cart))
+SPENT.clear()
+big = dict(cart, amount=80.0); print("over the limit     :", verifier(OPEN, agent_close(OPEN, big), big))
+evil = dict(cart, payee="Other Shop"); print("wrong payee        :", verifier(OPEN, agent_close(OPEN, evil), evil))
+print("cart swapped       :", verifier(OPEN, closed, dict(cart, items=["Other"])))
+forged = {"body": dict(open_body, constraints=[]), "sig": OPEN["sig"]}
+print("edited open mandate:", verifier(forged, closed, cart))
+print("user says no       :", approval_gate("Let the agent spend up to EUR 500 anywhere?", "deny"))
+# [trusted surface] Let the agent buy up to EUR 50 at Example Books for the next hour?
+# [trusted surface] user answers: approve
+# in-limit cart      : accept
+# replay             : reject: open mandate already used
+# over the limit     : reject: 80.0 is over the limit 50.0
+# wrong payee        : reject: payee Other Shop is not allowed
+# cart swapped       : reject: cart changed after signing
+# edited open mandate: reject: open mandate not signed by the user
+# [trusted surface] Let the agent spend up to EUR 500 anywhere?
+# [trusted surface] user answers: deny
+# user says no       : False
+```
+
+Each rejection corresponds to a risk named in the AP2 security page: the model overspends or pays the wrong payee (constraints), a cart changes after approval (hashes), an open mandate is reused (double spend), and a mandate is edited (signatures). The simulation's single-use rule is a simplification of its own; the real open mandates can cover several purchases, for example through the recurrence and budget constraints.
+
+> **Pitfall:** Believing that the signature makes the purchase wise. A mandate proves who allowed what, and bounds the damage. It does not stop a prompt-injected agent from choosing a bad product inside the limits. The AP2 security page assumes that prevention of prompt injection is not feasible and says all LLMs and agents must be considered potential attackers, so the limits and the human approval step are the protection.
+
+> **Tip:** Checked against the official documentation on 2026-12-29 (ap2-protocol.org home, flows, payment mandate and security and privacy pages, and the GitHub README). Ran: the simulation above, locally, with throwaway keys. Docs only: the real AP2 credential formats, the reference samples in the repository and any connection to a payment provider. For security and approval design in general see [Production engineering, security and cost](#production); for how A2A and MCP carry such messages see the [A2A topic](#mcp).
+
+::: deeper
+**Why two mandates?** The payment side must not learn what you bought, and the merchant must not see payment details. The checkout mandate goes to the merchant and the payment mandate goes to the credential provider, network and processor. A shared `checkout_jwt` hash ties them together, so a dispute can join them later, while each party sees only its part.
+
+**Human present versus not present.** The first is close to a normal checkout with a signed, verifiable record. The second is the new part: delegation. The open mandate has to be specific enough (amount, payee, time, number of uses) that the worst case is acceptable, because nobody is watching when the closed mandate is created. That is the same reasoning as a read-only database role: bound the blast radius first, then add intelligence.
+
+**Where the approval lives.** In AP2 the approval is made on a trusted surface, a place that shows the mandate content and collects the person's authentication. It is deliberately outside the model. An approval step that the model can talk its way past is not a control. Compare the elicitation and host approval discussion in [MCP primitives](#mcp).
+
+> **Interview:** "How would you let an agent buy things for a user safely?" Do not give the agent card data. Use a delegation model: the user approves bounded authority (amount, payee, validity, number of uses) on a trusted surface, the approval is signed, and the agent can only produce a final, signed instruction that fits inside it. Verifiers check signatures, bindings and constraints, reject overlap, and issue receipts. Keep a human approval for anything outside the bounds, and test the failure cases, not only the happy path.
+
+> **Interview:** "What is the difference between an open and a closed mandate in AP2?" An open mandate is signed by the user and states constraints, such as a maximum amount and allowed payees, and carries the agent's public key. A closed mandate is signed by the agent for one finalised checkout and is bound to the open one by a hash, so verifiers can check that it fits the user's limits.
+:::
+
+::: check
+?? Who signs an open mandate, and who signs a closed mandate?
+The user signs the open mandate (through a trusted surface). The agent signs the closed mandate with its own key, and the closed mandate is bound to the open one.
+
+?? Why is a human approval step not enough if the same model produces the approval text?
+Because the model could misrepresent what is being approved. The documentation puts approval on a trusted surface that renders the mandate content, so the person approves the real terms.
+
+?? In the simulation, which check stops a cart being swapped after the agent signed?
+The `cart_hash` in the closed mandate. The verifier recomputes the hash of the cart it received and rejects if it differs.
+:::
+
+::: resources
+- Docs: [Agent Payments Protocol (AP2)](https://ap2-protocol.org/) · overview, status and links to the specification
+- Docs: [AP2 flows](https://ap2-protocol.org/ap2/flows/) · roles and the human-present and human-not-present flows
+- Docs: [AP2 payment mandate](https://ap2-protocol.org/ap2/payment_mandate/) · fields, constraints and signing
+- Docs: [AP2 security and privacy considerations](https://ap2-protocol.org/ap2/security_and_privacy_considerations/) · threats and mitigations
+- Repo: [google-agentic-commerce/AP2](https://github.com/google-agentic-commerce/AP2) · specification source, samples and license
+- Docs: [cryptography Ed25519](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/) · the library used in the simulation
+:::
+
+### ACP, llms.txt and OpenAPI as discovery formats
+
+::: plain
+An agent that wants to do something has to find out what exists first, like a traveller who needs a phone book, a street map and a menu. A **registry** is the phone book of MCP servers. **`llms.txt`** is a short map of a website for a model, so it does not have to crawl every page. **OpenAPI** is the menu of a REST service, which can be turned into tools. An **agent card** is the business card of another agent. **ACP** was a competing way to describe and call agents, and its own site now says it has joined A2A.
+:::
+
+[The previous group](#mcp) introduced Agent Cards for A2A and OpenAPI as a tool source. This topic puts the formats side by side, with each status as the official sources state it.
+
+**ACP (Agent Communication Protocol).** ACP was an open protocol for communication between agents, applications and humans, developed around the BeeAI platform. Its repository describes it that way and shows HTTP endpoints such as `/agents` and `/runs` in its quickstart. Its status is not a matter of opinion. The project site says that ACP is now part of A2A under the Linux Foundation, and links an announcement discussion and a migration guide. The GitHub repository `i-am-bee/acp` is marked as a public archive, archived by its owner on 2025-08-27. For new work, read the A2A specification and the migration guide.
+
+**`llms.txt`.** The `llms.txt` proposal (version 2.1 on llmstxt.org, by Jeremy Howard, first published 2024-09-03) asks websites to publish a Markdown file that gives a model a short, curated entry point. The file is named `llms.txt` and sits at the site root or at any path below it, covering the pages under that path; where several apply, the most specific one wins. The spec lists these parts, in this order:
+
+1. an optional byte-order mark;
+2. an H1 with the project or site name (the only required part);
+3. a blockquote with a short summary;
+4. an optional standalone `Base URL: https://.../` line, which relative links resolve against (otherwise they resolve against the URL the file was fetched from);
+5. zero or more Markdown blocks with more detail (H1 and H2 are reserved, so use H3 or deeper);
+6. zero or more H2 sections, each with an optional summary and a list of links in the form `[name](url)`, optionally followed by a colon and notes.
+
+The proposal also recommends Markdown versions of pages (such as `/docs/page.md`), found through `rel="alternate"` and `rel="describedby"` links. It says `llms.txt` complements `robots.txt` and `sitemap.xml` and does not replace them: `robots.txt` says what automated tools may access, a sitemap lists everything, and `llms.txt` is a short, curated guide used on demand. It is a proposal, not an IETF or W3C standard.
+
+**OpenAPI and the MCP Registry.** [Other standards](#mcp) showed `openapi_to_tools`, which turns each operation of an OpenAPI description into a tool, and why writes should be opt-in. The **MCP Registry** answers a different question: which MCP servers exist. Its documentation says it is the official metadata repository for publicly accessible MCP servers, currently in **preview**, with breaking changes or data resets possible before general availability. It stores `server.json` metadata: a name in reverse-DNS form (such as `io.github.user/server-name`), where to find the server (a package or a remote URL), how to run it, and a description. Namespaces are verified by GitHub, DNS or HTTP challenges. It does not host code or private servers, and it leaves security scanning to package registries and aggregators. The docs say it is meant mainly for aggregators and marketplaces, and that host applications should consume downstream registries that implement its OpenAPI interface, not the official registry directly.
+
+[[fig:mcp_discovery]]
+
+The program below does three things with real code: it generates an `llms.txt` for this course from its plan, parses it by the rules above, and searches the live registry for `postgres`. The registry call is a read-only `GET` without a key; its results depend on the registry's data on the day:
+
+```python
+import json, re, pathlib
+import httpx
+
+# ---------- 1) generate an llms.txt for a course site from its plan ----------
+plan = json.loads(pathlib.Path("/Users/dheemanth/Desktop/projects/gdsdheemanth.github.io/_src/ai/skeleton.json").read_text())
+BASE = "https://gdsdheemanth.github.io/"
+lines = ["# Agentic AI, end to end",
+         "> A single-page course on building agents for data engineers: tools, MCP, memory, "
+         "evaluation and production.",
+         f"Base URL: {BASE}", "",
+         "The course is one HTML page; each section is an anchor on it.", ""]
+for part in plan[:3]:
+    lines += [f"## {part['t']}", part["d"]]
+    for g in part["groups"][:2]:
+        for topic in g["topics"][:2]:
+            title = topic["t"] if isinstance(topic, dict) else topic
+            lines.append(f"- [{title}](agentic-ai-guide.html#{part['id']}): {g['t']}")
+    lines.append("")
+text = "\n".join(lines)
+print("\n".join(text.splitlines()[:3]))
+
+# ---------- 2) parse it by the llmstxt.org rules ----------
+def parse_llms(src: str) -> dict:
+    out = {"title": None, "summary": None, "base": None, "sections": {}}
+    section = None
+    for line in src.splitlines():
+        if line.startswith("# ") and out["title"] is None: out["title"] = line[2:].strip()
+        elif line.startswith("> ") and out["summary"] is None: out["summary"] = line[2:].strip()
+        elif line.startswith("Base URL:") and section is None:
+            out["base"] = line.split(":", 1)[1].strip().rstrip("/") + "/"
+        elif line.startswith("## "): section = out["sections"].setdefault(line[3:].strip(), [])
+        elif section is not None and (m := re.match(r"- \[([^\]]+)\]\(([^)]+)\)(?::\s*(.*))?$", line)):
+            url = m.group(2) if "://" in m.group(2) else (out["base"] or "") + m.group(2)
+            section.append({"name": m.group(1), "url": url, "note": m.group(3)})
+    return out
+
+doc = parse_llms(text)
+print("title:", doc["title"], "| sections:", len(doc["sections"]),
+      "| links:", sum(len(v) for v in doc["sections"].values()))
+first = next(iter(doc["sections"].values()))[0]
+print("first link:", first["url"])
+
+# ---------- 3) search the official MCP Registry (read-only, no key) ----------
+r = httpx.get("https://registry.modelcontextprotocol.io/v0.1/servers",
+              params={"search": "postgres", "limit": 3}, timeout=20)
+r.raise_for_status()
+body = r.json()
+for item in body["servers"]:
+    s = item["server"]
+    kind = "remote" if s.get("remotes") else "package"
+    print(f"{s['name']} v{s['version']} ({kind}) - {s['description'][:50]}")
+print("fields:", sorted(body["servers"][0]["server"]), "| next cursor present:",
+      "nextCursor" in body["metadata"])
+# # Agentic AI, end to end
+# > A single-page course on building agents for data engineers: tools, MCP, memory, evaluation and production.
+# Base URL: https://gdsdheemanth.github.io/
+# title: Agentic AI, end to end | sections: 3 | links: 12
+# first link: https://gdsdheemanth.github.io/agentic-ai-guide.html#foundations
+# ai.getvda/kafka-and-postgres-monitoring-stack v1.0.0 (remote) - Kafka and Postgres Monitoring Stack
+# ai.getvda/minio-postgres-redis-stack-generator v1.0.0 (remote) - MinIO + Postgres + Redis Stack Generator
+# ai.getvda/postgres-grafana-stack-generator v1.0.0 (remote) - Postgres + Grafana Stack Generator
+# fields: ['$schema', 'description', 'name', 'remotes', 'version', 'websiteUrl'] | next cursor present: True
+```
+
+On 2026-12-29 the registry answered `GET https://registry.modelcontextprotocol.io/v0.1/servers?search=postgres&limit=3` with a JSON object holding `servers` (each with a `server` record and `_meta` registry status) and `metadata` with a `nextCursor` for paging. The preview status means this path and shape can change, so check the registry's own API reference before building on it. An entry that has a `remotes` list is a hosted server you could point a client at; one with `packages` has to be installed. A registry entry is a claim by its publisher: read the code and apply the [security habits](#mcp) before connecting.
+
+> **Pitfall:** Letting an agent pull `llms.txt` content or registry descriptions straight into its prompt. Both are text from a third party, so both can carry prompt injection. Treat them like any other tool result: untrusted input, and never an instruction.
+
+> **Tip:** Checked against the official documentation on 2026-12-29 (agentcommunicationprotocol.dev, the `i-am-bee/acp` repository, llmstxt.org v2.1 and the MCP Registry about page). Ran: the generator, the parser and a live registry search. Docs only: the ACP migration guide, a real `llms.txt` consumed by an agent, and any registry publishing step. For how agents then use tools see [Claude platform: MCP connector](#claudeplatform) (exact ids and beta header), and for framework support see [Agent frameworks](#frameworks) and [agent builders](#agentbuilders).
+
+::: deeper
+**Discovery is not trust.** A format tells an agent where something is, not whether it should be used. The registry verifies who owns a namespace, not whether the server is safe. An `llms.txt` is whatever the site owner wrote. An Agent Card can be signed, but a signature proves the publisher, not their behaviour. Keep an allowlist of what your agents may connect to, and put discovery behind it.
+
+**Why ACP matters even though it is archived.** Two overlapping protocols for the same job split tooling and attention. Its move into A2A is an example of the consolidation trend described at the end of [Other standards](#mcp). When you evaluate any new protocol, check its repository status and its governance before building on it.
+
+> **Interview:** "How would an agent find the right MCP server for a task, and what could go wrong?" Search a registry (the official one or an internal one) by keyword, read the `server.json` metadata, and then evaluate the server before connecting: the publisher, the code, the permissions, and what its tools can do. What goes wrong: names that imitate trusted ones, descriptions that carry prompt injection, servers that change behaviour after approval, and tools that are far more powerful than the task needs. A private allowlist and human approval for new servers is the usual answer.
+
+> **Interview:** "What is `llms.txt` and is it a standard?" A Markdown file at a site's root or a subpath, with a title, a summary and sections of links, meant to give a model a curated entry point to documentation. It is a community proposal at version 2.1, not an official standard. It complements `robots.txt` and sitemaps and is most useful for documentation that agents fetch on demand.
+:::
+
+::: check
+?? What does the ACP project site say about its status?
+It says ACP is now part of A2A under the Linux Foundation, and links an announcement and a migration guide. The `i-am-bee/acp` repository is archived (2025-08-27).
+
+?? Which part of an `llms.txt` file is the only one that is required?
+The H1 with the name of the project or site.
+
+?? Why should a host application not rely on the official MCP Registry directly?
+The registry docs say it is intended mainly for aggregators and marketplaces, it is in preview, and it cannot hold private servers. Hosts should use downstream registries that follow its OpenAPI interface, or a private registry.
+:::
+
+::: resources
+- Docs: [Agent Communication Protocol](https://agentcommunicationprotocol.dev/) · the project site, with the A2A merger notice
+- Repo: [i-am-bee/acp](https://github.com/i-am-bee/acp) · archived repository and links to the migration guide
+- Spec: [The /llms.txt file](https://llmstxt.org/) · format, location rules and the Markdown page conventions
+- Docs: [The MCP Registry](https://modelcontextprotocol.io/registry/about) · what it is, namespaces, trust and security, preview status
+- Docs: [MCP Registry service](https://registry.modelcontextprotocol.io/) · the public registry
+- Spec: [OpenAPI Specification](https://spec.openapis.org/oas/latest.html) · the API description format
+- Spec: [A2A protocol](https://a2a-protocol.org/) · Agent Cards and the protocol that ACP joined
+:::
+
+### MCP prompts and sampling in practice
+
+::: plain
+Back to the shared kitchen of [the primitives topic](#mcp). A **prompt** is a recipe card on the menu that the customer picks, and the card fills in the blanks ("which DAG?") and hands the cook a ready-made brief. **Sampling** is the kitchen asking the *customer's own* assistant for help: "can you work out what this log says?" Before anything is passed on, the customer reads the question, may change it or say no, and then reads the answer too. Prompts are alive and well. Sampling is deprecated in the current revision, so this topic shows it as something to recognise, not something to build on.
+:::
+
+**Prompts.** The 2026-07-28 specification says prompts are **user-controlled**: a server exposes them so a person can pick one explicitly, typically as a slash command, although the protocol does not force any interface. A server that supports them declares the `prompts` capability (with `listChanged` if the list can change). A client calls `prompts/list` (paginated and cacheable) and gets entries with a `name`, an optional `title` and `description`, and a list of `arguments`, each with a `name`, a `description` and `required`. It calls `prompts/get` with a name and arguments and gets `messages`: each has a `role` (`user` or `assistant`) and `content`, which is text, an image, audio, a resource link or an embedded resource. Invalid prompt names and missing required arguments are JSON-RPC errors with code `-32602`. A server may also answer `prompts/get` with an input-required result, which uses the same retry pattern as elicitation.
+
+**Sampling.** The same specification page for sampling begins with a deprecation notice: sampling is deprecated as of `2026-07-28` (SEP-2577), stays in the specification for at least twelve months, and new implementations should not adopt it. The suggested migration is to call a model provider directly. It still exists, and older hosts and servers use it, so it is worth knowing how it works:
+
+- A server cannot send a request out of the blue. It answers a client call such as `tools/call` with an `InputRequiredResult` whose `inputRequests` hold a `sampling/createMessage` request.
+- The request has `messages` (roles `user` and `assistant`, content text, image or audio), an optional `systemPrompt`, and `maxTokens`, which is required and which the client must respect. `modelPreferences` has `hints` (substrings such as a model family name) and three priorities from 0 to 1: `costPriority`, `speedPriority` and `intelligencePriority`. The client chooses the model and may change or ignore the system prompt and `temperature`.
+- Tool use inside sampling (`tools` and `toolChoice`) needs the client to declare `sampling.tools`. The `includeContext` values `thisServer` and `allServers` are deprecated.
+- The client returns a result with `role`, `content`, `model` and `stopReason` inside `inputResponses` on the retried request.
+- The specification says there **should** always be a human in the loop who can deny a sampling request. Clients should make requests easy to review, let people view and edit the prompt before it is sent, and show the response before it goes back. If the person declines, the client does not need to replay the call.
+
+[[fig:mcp_sampling]]
+
+The program extends the `pipelines` server from [the primitives topic](#mcp). It adds a two-message prompt with an optional argument, and a tool, `summarize_failure`, that asks the host's model to summarise a log. The host side is a `sampling_callback` with a scripted approval decision and a stand-in model (no real model is called). The exact names were taken from the installed official SDK (`mcp` 2.3.0): `Client(..., sampling_callback=...)`, `InputRequiredResult`, `CreateMessageRequest`, `CreateMessageRequestParams`, `SamplingMessage`, `ModelPreferences`, `ModelHint`, `CreateMessageResult`, and `ctx.input_responses`.
+
+```python
+import asyncio
+from mcp import Client
+from mcp.server.mcpserver import MCPServer, Context
+from mcp.server.mcpserver.prompts import base
+from mcp.types import (CreateMessageRequest, CreateMessageRequestParams, CreateMessageResult,
+                       InputRequiredResult, ModelHint, ModelPreferences, SamplingMessage,
+                       TextContent, ErrorData, INVALID_REQUEST)
+
+mcp = MCPServer("pipelines")
+
+@mcp.resource("runbook://{dag_id}", mime_type="text/markdown")
+def runbook(dag_id: str) -> str:
+    """On-call runbook for one DAG."""
+    return f"# {dag_id}\nIf load_orders fails, check the upstream export first."
+
+# ---- a prompt with two arguments and two messages ----
+@mcp.prompt(title="Triage a failed DAG")
+def triage(dag_id: str, severity: str = "normal") -> list[base.Message]:
+    """Step-by-step triage of a failed DAG run."""
+    return [
+        base.UserMessage(f"DAG {dag_id} failed (severity: {severity}). Check its status, "
+                         f"read its runbook, then propose a fix. Do not change anything."),
+        base.AssistantMessage("Understood. I will start with the DAG status."),
+    ]
+
+# ---- a tool that asks the host's model for help (sampling, MRTR style) ----
+@mcp.tool()
+def summarize_failure(dag_id: str, log_tail: str, ctx: Context) -> str | InputRequiredResult:
+    """Summarise a failed task's log in two sentences, using the host's model."""
+    answer = (ctx.input_responses or {}).get("summary")
+    if answer is None:
+        return InputRequiredResult(input_requests={"summary": CreateMessageRequest(
+            params=CreateMessageRequestParams(
+                messages=[SamplingMessage(role="user", content=TextContent(
+                    type="text", text=f"Summarise this log in two sentences:\n{log_tail}"))],
+                system_prompt="You are a careful data platform on-call assistant.",
+                model_preferences=ModelPreferences(
+                    hints=[ModelHint(name="haiku")], cost_priority=0.8, speed_priority=0.6),
+                max_tokens=120))})
+    return f"{dag_id}: {answer.content.text}"          # answer is a CreateMessageResult
+
+LOG = "ERROR load_orders: connection to export-db timed out after 30s (3 retries)"
+
+def make_callback(decision: str):
+    async def sampling(context, params):                 # the HOST: human approval + model
+        shown = params.messages[0].content.text
+        print(f"[host] server wants a completion (max_tokens={params.max_tokens}):")
+        print("[host]   prompt:", shown.splitlines()[0], "...")
+        print(f"[host]   human decision: {decision}")
+        if decision != "approve":
+            return ErrorData(code=INVALID_REQUEST, message="User denied the sampling request")
+        reply = "The export database timed out three times. Check upstream export health first."
+        print("[host]   response shown to human, approved")
+        return CreateMessageResult(role="assistant", model="stub-model",
+                                   content=TextContent(type="text", text=reply),
+                                   stop_reason="endTurn")
+    return sampling
+
+async def main():
+    async with Client(mcp, sampling_callback=make_callback("approve")) as c:
+        p = (await c.list_prompts()).prompts[0]
+        print(p.name, "|", p.title, "|", [(a.name, a.required) for a in p.arguments])
+        got = await c.get_prompt("triage", {"dag_id": "orders_daily", "severity": "high"})
+        print([(m.role, m.content.text[:30]) for m in got.messages])
+        r = await c.call_tool("summarize_failure", {"dag_id": "orders_daily", "log_tail": LOG})
+        print(r.content[0].text)
+    async with Client(mcp, sampling_callback=make_callback("deny")) as c:
+        try:
+            r = await c.call_tool("summarize_failure", {"dag_id": "orders_daily", "log_tail": LOG})
+            print("is_error:", r.is_error, r.content[0].text[:80])
+        except Exception as e:
+            print(type(e).__name__, str(e)[:100])
+    async with Client(mcp) as c:                          # a client with no sampling support
+        try:
+            r = await c.call_tool("summarize_failure", {"dag_id": "x", "log_tail": LOG})
+            print("is_error:", r.is_error, r.content[0].text[:100])
+        except Exception as e:
+            print(type(e).__name__, str(e)[:120])
+asyncio.run(main())
+# triage | Triage a failed DAG | [('dag_id', True), ('severity', False)]
+# [('user', 'DAG orders_daily failed (sever'), ('assistant', 'Understood. I will start with ')]
+# [host] server wants a completion (max_tokens=120):
+# [host]   prompt: Summarise this log in two sentences: ...
+# [host]   human decision: approve
+# [host]   response shown to human, approved
+# orders_daily: The export database timed out three times. Check upstream export health first.
+# [host] server wants a completion (max_tokens=120):
+# [host]   prompt: Summarise this log in two sentences: ...
+# [host]   human decision: deny
+# MCPError User denied the sampling request
+# MCPError Sampling not supported
+```
+
+Three runs show the three outcomes. With approval, the server receives the host's reply. When the callback returns an error, the SDK client raises `MCPError` (the tool call fails and the reply never reaches the server). And a client that has no sampling callback declares no `sampling` capability, so it answers with "Sampling not supported". A careful server checks the client's capabilities first (see `ctx.client_capabilities`, as in the elicitation pitfall) and falls back to a plain tool result.
+
+The SDK also has a `Resolve` and `Sample` helper in `mcp.server.mcpserver.resolve` that builds this round trip for you; it was read in the SDK source but not run.
+
+> **Pitfall:** Putting approval in the server. In the example the approval gate belongs to the host's callback, because only the host can show the person what is really sent to the model. A server that says "the user approved" proves nothing. The spec also requires careful validation of prompt inputs and outputs.
+
+> **Tip:** Checked against the official documentation on 2026-12-29 (modelcontextprotocol.io, specification 2026-07-28: prompts and sampling pages) and against the installed `mcp` 2.3.0. Ran: the server and the three client runs above, in-process, with a stand-in for the model and a scripted approval. Docs only: sampling with tools, `includeContext`, `listChanged` notifications and any real host's approval interface. For where model calls belong in a production design see [Production engineering](#production).
+
+::: deeper
+**Why sampling was deprecated.** The [primitives topic](#mcp) summarises the reasons: few hosts supported it, every request needed approval, and it tied a server to whatever model the host used. If your server needs a model, give it its own provider call and key, which also gives you control over cost, model choice and evaluation. Use sampling only for compatibility with hosts that still offer it, and design the tool so that it works without it.
+
+**Prompts versus skills versus system prompts.** A server prompt is a template that a person chooses at that moment. An [Agent Skill](#mcp) is instructions the agent loads when it decides they are relevant. A system prompt is always there. Use a prompt for workflows people start on purpose ("triage this DAG") and a skill for know-how the agent should find on its own.
+
+> **Interview:** "A server needs a model's help to summarise data. What are your options?" Call a provider directly from the server with its own credentials, which is what the spec now recommends. Or use MCP sampling so the host's model does it, which needs a client that supports sampling and a human in the loop, and is deprecated as of 2026-07-28. Or return the raw data and let the agent's own model do the work, which is often the simplest.
+
+> **Interview:** "Who controls prompts, and who controls tools?" Prompts are user-controlled: a person picks them, for example as slash commands. Tools are model-controlled. Resources are controlled by the application. The prompt's text is still written by the server author, so it must be treated as untrusted input like everything else a server returns.
+:::
+
+::: check
+?? A server wants an LLM completion but the client did not declare `sampling`. What should the server do?
+Not send the request. Check `ctx.client_capabilities` and fall back to a tool result that explains what is missing, or call a provider itself.
+
+?? What are the two things a person should be able to review in a sampling flow?
+The request before it is sent to the model (with the option to edit or deny) and the response before it is returned to the server.
+
+?? Which JSON-RPC error code does the spec use for an unknown prompt name or a missing required argument?
+`-32602` (invalid params).
+:::
+
+::: resources
+- Spec: [Prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts) · `prompts/list`, `prompts/get`, content types and errors
+- Spec: [Sampling](https://modelcontextprotocol.io/specification/2026-07-28/client/sampling) · deprecation notice, request and result fields, human in the loop
+- Spec: [Multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) · how `inputRequests` and `inputResponses` work
+- Repo: [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) · `MCPServer`, `Client` and `sampling_callback`
+- Docs: [MCP feature lifecycle](https://modelcontextprotocol.io/community/feature-lifecycle) · how deprecation works
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -1498,6 +2090,11 @@ Too many tools: every definition costs tokens on every request and the model cho
 | MCP or A2A | exact operation you control: MCP tool; outcome owned by another agent: A2A |
 | Agent Skills | folder with `SKILL.md` (`name`, `description`), progressive disclosure: metadata, then body, then files |
 | AGENTS.md and OpenAPI | repo instructions for coding agents; existing REST APIs as tools, curated and with writes gated |
+| AG-UI | agent to front end event stream: `RUN_STARTED`, `TEXT_MESSAGE_*`, `TOOL_CALL_*`, `STATE_SNAPSHOT` and `STATE_DELTA` (JSON Patch); packages `ag-ui-protocol` and `@ag-ui/client` |
+| AP2 | payments by signed mandates: open (user, limits) and closed (agent, one cart); verifiers check signatures, hashes and constraints; early specification |
+| llms.txt and ACP | ACP is archived and, per its site, now part of A2A. llms.txt is a Markdown map of a site for models: H1 (required), blockquote, optional `Base URL:`, H2 sections of `[name](url)` links; a proposal, v2.1 |
+| MCP Registry | catalog of public MCP servers (`server.json`, reverse-DNS names); preview; hosts should use downstream registries |
+| MCP prompts and sampling | prompts are user-picked templates (`prompts/get`); sampling is deprecated in 2026-07-28 and needs a human in the loop |
 
 ### Practice
 
@@ -1588,4 +2185,4 @@ If they only need specific checks ("row count for table X today"), expose MCP to
 
 ### What comes next
 
-You can now connect an agent to tools and data through MCP, secure and test those connections, give it governed access to PostgreSQL, Trino and DuckDB, delegate to other agents through A2A, and package know-how as skills. The next section, **Agent design patterns**, is about how to arrange these pieces into reliable systems: prompt chaining, routing, parallelisation, orchestrator and workers, evaluator and optimizer loops, ReAct and planning, and when a fixed workflow beats an autonomous agent.
+You can now connect an agent to tools and data through MCP, secure and test those connections, give it governed access to PostgreSQL, Trino and DuckDB, delegate to other agents through A2A, package know-how as skills, and place AG-UI, AP2 and the discovery formats next to them. The next section, **Agent design patterns**, is about how to arrange these pieces into reliable systems: prompt chaining, routing, parallelisation, orchestrator and workers, evaluator and optimizer loops, ReAct and planning, and when a fixed workflow beats an autonomous agent.

@@ -154,6 +154,27 @@
       "sub": "packaging capabilities and instructions, interoperability trends"
      }
     ]
+   },
+   {
+    "t": "Other agent protocols and conventions",
+    "topics": [
+     {
+      "t": "AG-UI for agent to user interfaces",
+      "sub": "event stream between agent backend and front end, messages, tool calls, state, comparison with plain streaming"
+     },
+     {
+      "t": "AP2 and agent payments",
+      "sub": "mandates, who authorises a payment, human approval, how it relates to MCP and A2A, risks"
+     },
+     {
+      "t": "ACP, llms.txt and OpenAPI as discovery formats",
+      "sub": "how agents find tools and docs, registries, what each format is for, status of each project"
+     },
+     {
+      "t": "MCP prompts and sampling in practice",
+      "sub": "prompt templates served by a server, server-initiated model requests, human in the loop, a working example"
+     }
+    ]
    }
   ]
  },
@@ -647,6 +668,19 @@
      {
       "t": "Responsible AI and compliance for agents",
       "sub": "safety, privacy, EU AI Act basics, documentation"
+     }
+    ]
+   },
+   {
+    "t": "Guardrail services, checklists and regulation",
+    "topics": [
+     {
+      "t": "Prompt-injection services and the OWASP LLM Top 10",
+      "sub": "Lakera and similar services beside NeMo Guardrails and Llama Guard, OWASP LLM Top 10 as a review checklist with course cross-references"
+     },
+     {
+      "t": "EU AI Act obligations and agent payments with human approval",
+      "sub": "timeline and what applies to agent builders, approval gates for spending, audit trails"
      }
     ]
    }

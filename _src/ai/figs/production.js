@@ -59,5 +59,47 @@ production_camel:{ t:"Plan first, then data with labels", cap:"The privileged pl
   A("pr4", "M662 206 L662 230", "stc") +
   T(300, 250, "The injected text can change what a value says,", "sm", "middle") +
   T(300, 266, "never which tools run or where data goes", "sm", "middle")) }
+,
+
+production_guardsvc:{ t:"A guard as a pre filter and a post filter", cap:"One screen function wraps any guard (a hosted API, a local classifier or plain rules). It checks the user message before the agent starts, every tool result before it enters the model's context, and the answer before the user sees it. If the guard times out, the policy decides: fail closed (refuse) for risky agents, fail open (continue and log) only where a missed check is cheap.", svg:S("pr5", 310, "The user message passes an input guard into the agent loop. The agent calls tools, and each tool result passes a tool-result guard before returning to the agent. The agent answer passes an output guard to the user. A guard service box feeds the guards with a dashed line.",
+  B(20, 60, 90, 50, "box", ["User"]) +
+  B(140, 50, 120, 70, "sp", ["Input guard", "pre filter"]) +
+  B(300, 50, 130, 70, "ka", ["Agent loop", "model + tools"]) +
+  B(470, 50, 120, 70, "sp", ["Output guard", "post filter"]) +
+  B(630, 60, 110, 50, "okf", ["Answer"]) +
+  B(300, 200, 130, 56, "st", ["Tools", "search, SQL, fetch"]) +
+  B(470, 200, 150, 56, "sp", ["Tool-result guard", "pre filter"]) +
+  B(140, 200, 130, 56, "pr", ["Guard service", "API, model or rules"]) +
+  A("pr5", "M110 85 L134 85") + A("pr5", "M260 85 L294 85") + A("pr5", "M430 85 L464 85") + A("pr5", "M590 85 L624 85") +
+  A("pr5", "M365 120 L365 194") + A("pr5", "M430 228 L464 228") + A("pr5", "M520 200 L440 118") +
+  A("pr5", "M205 200 L205 126", "ln dash") +
+  T(380, 290, "Tool output enters the context only after the check; a timeout fails closed or open by policy", "sm", "middle")) },
+
+production_euact:{ t:"EU AI Act application dates that matter to agent builders", cap:"Dates as listed on the European Commission page (last update 27 November 2026) and on artificialintelligenceact.eu (last updated 31 August 2026), read on 2026-12-29. Green: already applicable on that date. Purple: still ahead. Not legal advice; the Commission page also says some parts have exceptions.", svg:S("pr6", 250, "A timeline of six AI Act dates: 2 February 2025 prohibitions and AI literacy, 2 August 2025 general-purpose model duties, 2 August 2026 the rest of the Act including Article 50, 2 December 2026 marking for older systems and a new prohibition, 2 December 2027 Annex III high-risk systems, 2 August 2028 Annex I products.",
+  A("pr6", "M20 40 L745 40") +
+  B(14, 60, 118, 110, "okf", ["2 Feb 2025", "prohibitions", "AI literacy"]) +
+  B(138, 60, 118, 110, "okf", ["2 Aug 2025", "GPAI model duties", "governance"]) +
+  B(262, 60, 118, 110, "okf", ["2 Aug 2026", "rest of the Act,", "incl. Article 50"]) +
+  B(386, 60, 118, 110, "okf", ["2 Dec 2026", "Art. 50(2) marking,", "older systems; new", "prohibition"]) +
+  B(510, 60, 118, 110, "st", ["2 Dec 2027", "Annex III", "high-risk systems"]) +
+  B(634, 60, 112, 110, "st", ["2 Aug 2028", "Annex I products", "high-risk"]) +
+  T(20, 28, "applies on 2026-12-29", "sm") + T(740, 28, "still ahead", "sm", "end") +
+  T(380, 205, "Use decides the tier, not the technology. Check the Commission page again before relying on a date.", "sm", "middle")) },
+
+production_paygate:{ t:"An approval gate for agent spending", cap:"The agent can only propose. Policy checks reject unknown payees and amounts over the limits before anyone is asked. Approvals are signed over the request id, payee and amount, so they cannot be reused or applied to an edited request; above a threshold two different people must approve. Execution re-checks everything and runs once. Every step is appended to a hash-chained log.", svg:S("pr7", 300, "The agent proposes a payment, policy checks reject or pass it, approvals by one or two people follow, execution re-checks and pays once. A rejected box hangs below the policy checks. Below, five audit log entries each hold the hash of the previous one, and a dashed arrow from execution adds an entry.",
+  B(20, 30, 100, 56, "ka", ["Agent", "proposes"]) +
+  B(160, 30, 150, 56, "sp", ["Policy checks", "payee, limits"]) +
+  B(350, 30, 160, 56, "pr", ["Approvals", "1, or 2 above limit"]) +
+  B(550, 30, 190, 56, "okf", ["Execute", "re-check, once only"]) +
+  A("pr7", "M120 58 L154 58") + A("pr7", "M310 58 L344 58") + A("pr7", "M510 58 L544 58") +
+  B(160, 120, 150, 40, "st", ["Rejected, logged"]) +
+  A("pr7", "M235 86 L235 114", "stc") +
+  T(20, 200, "Audit log: each entry holds the hash of the one before it", "sm") +
+  B(20, 214, 125, 50, "fill", ["entry 1", "prev hash + data"]) + B(165, 214, 125, 50, "fill", ["entry 2", "prev hash + data"]) +
+  B(310, 214, 125, 50, "fill", ["entry 3", "prev hash + data"]) + B(455, 214, 125, 50, "fill", ["entry 4", "prev hash + data"]) +
+  B(600, 214, 125, 50, "fill", ["entry 5", "prev hash + data"]) +
+  A("pr7", "M145 239 L159 239") + A("pr7", "M290 239 L304 239") + A("pr7", "M435 239 L449 239") + A("pr7", "M580 239 L594 239") +
+  A("pr7", "M660 86 L660 208", "ln dash") +
+  T(380, 292, "Edit any old entry and every hash after it stops matching", "sm", "middle")) }
 
 });
