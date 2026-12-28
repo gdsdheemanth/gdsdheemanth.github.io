@@ -48,7 +48,7 @@ A model cannot run code, query PostgreSQL or call an API. What it can do is prod
 | The call | `tool_use` block: `id`, `name`, `input` (object) | `tool_calls[]`: `id`, `function.name`, `function.arguments` (JSON string) | `function_call` item: `call_id`, `name`, `arguments` (JSON string) |
 | The result | `tool_result` block with `tool_use_id`, in a `user` message | message with `role: "tool"`, `tool_call_id`, `content` | `function_call_output` item with `call_id` |
 | Error flag | `is_error: true` | none; say so in `content` | none; say so in `output` |
-| Force a tool | `tool_choice` `{"type": "any"}` or `{"type": "tool", "name": ...}` | `tool_choice` `"required"` or `{"type": "function", "function": {"name": ...}}` | `tool_choice` `"required"` or `{"type": "function", "name": ...}` |
+| Force a tool | `tool_choice` `{"type": "any"}` or `{"type": "tool", "name": ...}` (a 400 on current Fable, Mythos, Opus and Sonnet; Haiku 5.5 accepts it) | `tool_choice` `"required"` or `{"type": "function", "function": {"name": ...}}` | `tool_choice` `"required"` or `{"type": "function", "name": ...}` |
 | Forbid tools | `{"type": "none"}` | `"none"` | `"none"` |
 
 Gemini's `google-genai` SDK uses a fourth shape (`function_call` and `function_response` parts, and `FunctionCallingConfig` modes `AUTO`, `ANY` and `NONE`); the same translate-at-the-edge approach covers it.
@@ -150,7 +150,7 @@ response = client.messages.create(
     model="claude-opus-5-6",                 # use a current model ID from the models overview page
     max_tokens=2048,
     tools=[{**for_claude(SPEC), "strict": True}],
-    tool_choice={"type": "auto"},            # or {"type": "any"}, {"type": "tool", "name": "get_row_count"}, {"type": "none"}
+    tool_choice={"type": "auto"},            # or {"type": "none"}; "any" and "tool" return a 400 on Opus and Sonnet 5.5 and 5.6
     messages=[{"role": "user", "content": "How many orders did we load yesterday (2026-11-23)?"}],
 )
 calls = [b for b in response.content if b.type == "tool_use"]

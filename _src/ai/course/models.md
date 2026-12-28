@@ -444,8 +444,8 @@ A neutral spec of `name`, `description` and a JSON Schema with `additionalProper
 | Meaning | Claude `tool_choice` | OpenAI `tool_choice` | Gemini `generation_config.tool_choice` |
 | --- | --- | --- | --- |
 | Model decides | `auto` | `"auto"` | `auto` |
-| Must call some tool | `any` | `"required"` | `any` |
-| Must call this one | `tool` and a name | `{"type": "function", "name": ...}` | `allowed_tools` with mode `any` |
+| Must call some tool | `any` (a 400 on current Fable, Mythos, Opus and Sonnet; Haiku 5.5 accepts it) | `"required"` | `any` |
+| Must call this one | `tool` and a name (same limit as `any`) | `{"type": "function", "name": ...}` | `allowed_tools` with mode `any` |
 | No tools | `none` | `"none"` | `none` |
 
 **4. Result formats.**

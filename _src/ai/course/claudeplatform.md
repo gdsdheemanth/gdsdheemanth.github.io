@@ -703,7 +703,7 @@ The helpers built these payloads. The conversation flow was not run against a li
 
 **Late results are untrusted.** The async pages say to treat late results as outside data and to enforce approval for risky steps (a deploy, a payment) in your own code. See [Production engineering, security and cost](#production).
 
-> **Interview:** "What does `strict` add over a good schema?" With `strict: true` the API constrains decoding, so the tool name and input always match and you need no validate-and-retry code. The price is a smaller schema subset. Combine it with `tool_choice: any` to also guarantee a call.
+> **Interview:** "What does `strict` add over a good schema?" With `strict: true` the API constrains decoding, so the tool name and input always match and you need no validate-and-retry code. The price is a smaller schema subset. On Haiku 5.5 you can combine it with `tool_choice: any` to also guarantee a call; Fable, Opus and Sonnet return a 400 for forced tool use, so there rely on the prompt and check for the call in your code.
 :::
 
 ::: check

@@ -936,7 +936,7 @@ The `Mock` model has no weights and samples random text, but only text the gramm
 ::: deeper
 **Guarantee, not accuracy.** A grammar guarantees that the output parses, not that it is right. A model forced into `status: delivered` will say delivered even when it is not. Keep a validator for business rules, and evaluate the values, as in [Evaluation](#eval).
 
-**Cost of each approach.** Validate-and-retry costs extra calls only when the first answer fails, works with any hosted model, and can enforce rules a schema cannot. Constrained decoding needs control of the decoding loop, so it applies to servers you run or that expose it. Forcing a tool call also skips thinking, as the Claude docs state, so do not force a call when the step needs reasoning.
+**Cost of each approach.** Validate-and-retry costs extra calls only when the first answer fails, works with any hosted model, and can enforce rules a schema cannot. Constrained decoding needs control of the decoding loop, so it applies to servers you run or that expose it. Forcing a tool call also skips thinking, as the Claude docs state, and current Claude Fable, Opus and Sonnet models return a 400 for it, so use `strict` tools or structured outputs there instead.
 
 **Provider structured outputs versus libraries.** Claude's `output_config.format`, OpenAI's `text.format` and Gemini's response schema do server-side constrained decoding on hosted models, as in [Other models and providers](#models). Use them first when one provider is enough. Instructor's `Mode.JSON_SCHEMA` is a thin way to use Claude's version with Pydantic types and retries on top.
 
@@ -2444,7 +2444,7 @@ The helpers built these payloads. The conversation flow was not run against a li
 
 **Late results are untrusted.** The async pages say to treat late results as outside data and to enforce approval for risky steps (a deploy, a payment) in your own code. See [Production engineering, security and cost](#production).
 
-> **Interview:** "What does `strict` add over a good schema?" With `strict: true` the API constrains decoding, so the tool name and input always match and you need no validate-and-retry code. The price is a smaller schema subset. Combine it with `tool_choice: any` to also guarantee a call.
+> **Interview:** "What does `strict` add over a good schema?" With `strict: true` the API constrains decoding, so the tool name and input always match and you need no validate-and-retry code. The price is a smaller schema subset. On Haiku 5.5 you can combine it with `tool_choice: any` to also guarantee a call; Fable, Opus and Sonnet return a 400 for forced tool use, so there rely on the prompt and check for the call in your code.
 :::
 
 ::: check
@@ -17573,8 +17573,8 @@ A neutral spec of `name`, `description` and a JSON Schema with `additionalProper
 | Meaning | Claude `tool_choice` | OpenAI `tool_choice` | Gemini `generation_config.tool_choice` |
 | --- | --- | --- | --- |
 | Model decides | `auto` | `"auto"` | `auto` |
-| Must call some tool | `any` | `"required"` | `any` |
-| Must call this one | `tool` and a name | `{"type": "function", "name": ...}` | `allowed_tools` with mode `any` |
+| Must call some tool | `any` (a 400 on current Fable, Mythos, Opus and Sonnet; Haiku 5.5 accepts it) | `"required"` | `any` |
+| Must call this one | `tool` and a name (same limit as `any`) | `{"type": "function", "name": ...}` | `allowed_tools` with mode `any` |
 | No tools | `none` | `"none"` | `none` |
 
 **4. Result formats.**
@@ -39302,7 +39302,7 @@ A model cannot run code, query PostgreSQL or call an API. What it can do is prod
 | The call | `tool_use` block: `id`, `name`, `input` (object) | `tool_calls[]`: `id`, `function.name`, `function.arguments` (JSON string) | `function_call` item: `call_id`, `name`, `arguments` (JSON string) |
 | The result | `tool_result` block with `tool_use_id`, in a `user` message | message with `role: "tool"`, `tool_call_id`, `content` | `function_call_output` item with `call_id` |
 | Error flag | `is_error: true` | none; say so in `content` | none; say so in `output` |
-| Force a tool | `tool_choice` `{"type": "any"}` or `{"type": "tool", "name": ...}` | `tool_choice` `"required"` or `{"type": "function", "function": {"name": ...}}` | `tool_choice` `"required"` or `{"type": "function", "name": ...}` |
+| Force a tool | `tool_choice` `{"type": "any"}` or `{"type": "tool", "name": ...}` (a 400 on current Fable, Mythos, Opus and Sonnet; Haiku 5.5 accepts it) | `tool_choice` `"required"` or `{"type": "function", "function": {"name": ...}}` | `tool_choice` `"required"` or `{"type": "function", "name": ...}` |
 | Forbid tools | `{"type": "none"}` | `"none"` | `"none"` |
 
 Gemini's `google-genai` SDK uses a fourth shape (`function_call` and `function_response` parts, and `FunctionCallingConfig` modes `AUTO`, `ANY` and `NONE`); the same translate-at-the-edge approach covers it.
@@ -39404,7 +39404,7 @@ response = client.messages.create(
     model="claude-opus-5-6",                 # use a current model ID from the models overview page
     max_tokens=2048,
     tools=[{**for_claude(SPEC), "strict": True}],
-    tool_choice={"type": "auto"},            # or {"type": "any"}, {"type": "tool", "name": "get_row_count"}, {"type": "none"}
+    tool_choice={"type": "auto"},            # or {"type": "none"}; "any" and "tool" return a 400 on Opus and Sonnet 5.5 and 5.6
     messages=[{"role": "user", "content": "How many orders did we load yesterday (2026-11-23)?"}],
 )
 calls = [b for b in response.content if b.type == "tool_use"]

@@ -452,7 +452,7 @@ The `Mock` model has no weights and samples random text, but only text the gramm
 ::: deeper
 **Guarantee, not accuracy.** A grammar guarantees that the output parses, not that it is right. A model forced into `status: delivered` will say delivered even when it is not. Keep a validator for business rules, and evaluate the values, as in [Evaluation](#eval).
 
-**Cost of each approach.** Validate-and-retry costs extra calls only when the first answer fails, works with any hosted model, and can enforce rules a schema cannot. Constrained decoding needs control of the decoding loop, so it applies to servers you run or that expose it. Forcing a tool call also skips thinking, as the Claude docs state, so do not force a call when the step needs reasoning.
+**Cost of each approach.** Validate-and-retry costs extra calls only when the first answer fails, works with any hosted model, and can enforce rules a schema cannot. Constrained decoding needs control of the decoding loop, so it applies to servers you run or that expose it. Forcing a tool call also skips thinking, as the Claude docs state, and current Claude Fable, Opus and Sonnet models return a 400 for it, so use `strict` tools or structured outputs there instead.
 
 **Provider structured outputs versus libraries.** Claude's `output_config.format`, OpenAI's `text.format` and Gemini's response schema do server-side constrained decoding on hosted models, as in [Other models and providers](#models). Use them first when one provider is enough. Instructor's `Mode.JSON_SCHEMA` is a thin way to use Claude's version with Pydantic types and retries on top.
 
