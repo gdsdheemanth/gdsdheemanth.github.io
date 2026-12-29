@@ -1,6 +1,6 @@
 /* ktxn section diagrams */
 Object.assign(FIGS, {
-ktxn_epoch: { t: "Zombie fencing by epoch", cap: "Instance A runs with epoch 4. After a pause, instance B starts with the same transactional.id and init_transactions bumps the epoch to 5 and aborts A's open transaction. When A wakes up its requests carry epoch 4 and both the coordinator and the partition leader reject them with PRODUCER_FENCED.",
+ktxn_epoch: { t: "Zombie fencing by epoch", cap: "Instance A runs with epoch 4. After a pause, instance B starts with the same transactional.id and init_transactions bumps the epoch to 5 and aborts A's open transaction. When A wakes up its requests carry epoch 4 and the coordinator answers PRODUCER_FENCED and the partition leader INVALID_PRODUCER_EPOCH.",
   svg: S("kxe1", 260, "Old producer with epoch 4 is rejected after a new one gets epoch 5",
     B(20, 30, 150, 46, "fill", ["Instance A", "epoch 4, paused"]) +
     B(20, 170, 150, 46, "ka", ["Instance B", "same transactional.id"]) +
@@ -8,7 +8,7 @@ ktxn_epoch: { t: "Zombie fencing by epoch", cap: "Instance A runs with epoch 4. 
     B(580, 30, 160, 46, "box", ["Partition leader", "last seen epoch 5"]) +
     B(580, 170, 160, 46, "okf", ["Log", "accepts epoch 5"]) +
     A("kxe1", "M170 190 L298 145", "acc") + T(150, 238, "1. init_transactions: bump to 5, abort A's open txn", "sm") +
-    A("kxe1", "M170 50 L298 112", "dash") + T(20, 100, "2. A wakes: PRODUCER_FENCED", "sm tK") +
+    A("kxe1", "M170 50 L298 112", "dash") + T(20, 100, "2. A wakes: fenced", "sm tK") +
     A("kxe1", "M300 53 L578 53", "dash") + T(310, 66, "late Produce, epoch 4: rejected", "sm") +
     A("kxe1", "M170 200 L578 200", "acc") + T(330, 218, "3. B writes with epoch 5", "sm")
   ) },

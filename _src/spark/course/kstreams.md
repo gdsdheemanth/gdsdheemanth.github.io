@@ -31,7 +31,7 @@ Think of a shipping depot with standard loading docks. Connect is the depot: you
 
 **Converters and transforms.** A **converter** translates between Connect's internal data model and the bytes in Kafka. Configured by `key.converter` and `value.converter`, typical choices are `JsonConverter`, `StringConverter` and, with Schema Registry, the Avro, Protobuf and JSON Schema converters. A **single message transform (SMT)** edits one record in flight, for example `ExtractField`, `ReplaceField`, `MaskField`, `RegexRouter` or `InsertField`. SMTs are for light work. Joins, aggregations and anything stateful belong in a stream processor.
 
-**Errors.** For sink connectors, `errors.tolerance=none` (the default) stops the task on the first bad record. With `errors.tolerance=all` the record is skipped, and `errors.deadletterqueue.topic.name` sends it to a dead letter topic. `errors.deadletterqueue.context.headers.enable=true` adds headers saying why it failed. `errors.log.enable` and `errors.retry.timeout` control logging and retries of retriable failures. The dead letter queue covers conversion and transformation errors, and errors in the sink's `put()` are covered only to the extent the connector reports them as such.
+**Errors.** For sink connectors, `errors.tolerance=none` (the default) stops the task on the first bad record. With `errors.tolerance=all` the record is skipped, and `errors.deadletterqueue.topic.name` sends it to a dead letter topic. `errors.deadletterqueue.context.headers.enable=true` adds headers saying why it failed. `errors.log.enable` and `errors.retry.timeout` control logging and retries of retriable failures. Tested on 4.4.0 with the bundled `FileStreamSinkConnector` in distributed mode: the three storage topics were created with `cleanup.policy=compact`, the sink's offsets appeared as consumer group `connect-<connector name>`, and with `errors.tolerance=all` a record that was not valid JSON went to the dead letter topic with `__connect.errors.*` headers (stage `VALUE_CONVERTER`, the topic, partition and offset) while the good records were written. The dead letter queue covers conversion and transformation errors, and errors in the sink's `put()` are covered only to the extent the connector reports them as such.
 
 > **Pitfall:** `errors.tolerance=all` without a dead letter topic silently drops data. Always pair them and alert on the dead letter topic's growth.
 
@@ -50,13 +50,13 @@ Think of a shipping depot with standard loading docks. Connect is the depot: you
 
 **PostgreSQL replication slots.** A slot makes the database keep WAL files until the connector confirms it has read them. If the connector is down for days, or a slot is left behind after deleting the connector, WAL accumulates and can fill the database disk. Monitor slot lag, drop unused slots, and consider Debezium heartbeats on quiet databases so the slot position advances.
 
-**Snapshot modes.** `initial` snapshots once. `always` snapshots at every start. `initial_only` snapshots and stops. `no_data` captures table structure only and starts streaming at the current log position. `when_needed` re-snapshots if the saved position is no longer available in the log. Large tables lock or hold long transactions during a naive snapshot, so Debezium offers incremental snapshots that interleave chunked reads with the live stream.
+**Snapshot modes.** `initial` snapshots once. `always` snapshots at every start. `initial_only` snapshots and stops. `no_data` never snapshots: the connector continues from the stored log position, or, if none is stored, from the point where the replication slot was created (Debezium PostgreSQL connector documentation). `when_needed` re-snapshots if the saved position is no longer available in the log. Large tables lock or hold long transactions during a naive snapshot, so Debezium offers incremental snapshots that interleave chunked reads with the live stream.
 
 **Schema changes at the source.** Debezium tracks table structure and emits events with the new shape after a DDL change. With Schema Registry the new shape is registered and must pass the subject's compatibility rule, which is why the next topic matters for CDC.
 
 **Delivery, ordering and rebalances.** Connect source tasks default to at-least-once. Duplicates are possible after a crash, so downstream upserts keyed by primary key should be idempotent. Connect rebalances stop tasks briefly. The **incremental cooperative rebalancing** protocol (KIP-415) avoids stopping unaffected tasks.
 
-**MirrorMaker 2.** MirrorMaker 2 is a set of Connect connectors (`MirrorSourceConnector`, `MirrorCheckpointConnector`, `MirrorHeartbeatConnector`) that replicate topics, translate consumer group offsets and sync topic configuration between clusters, for disaster recovery, migration and geo-local reads. Replicated topics are named `<source-cluster-alias>.<topic>` by default, which avoids loops in active-active setups. The old MirrorMaker 1 was removed in Kafka 4.0. Offsets differ between clusters, so a failover needs the translated checkpoints rather than copied numbers. See [replication](#krepl).
+**MirrorMaker 2.** MirrorMaker 2 is a set of Connect connectors (`MirrorSourceConnector`, `MirrorCheckpointConnector`, `MirrorHeartbeatConnector`) that replicate topics, translate consumer group offsets and sync topic configuration between clusters, for disaster recovery, migration and geo-local reads. Replicated topics are named `<source-cluster-alias>.<topic>` by default, which avoids loops in active-active setups. The three connector classes ship in `connect-mirror-4.4.0.jar` and appear in the REST endpoint `GET /connector-plugins` of a 4.4.0 worker. The old MirrorMaker 1 was removed in Kafka 4.0. Offsets differ between clusters, so a failover needs the translated checkpoints rather than copied numbers. See [replication](#krepl).
 
 > **Interview:** "How do you load a table into Kafka and keep it current?" A senior answer: "Debezium on Connect. First it snapshots the table, then it reads the binlog or WAL, so Kafka sees every committed change in order per primary key, with before and after images. Delivery is at-least-once, so consumers upsert by key. I key topics by primary key, enable tombstones for compaction, monitor connector lag and, on PostgreSQL, replication slot lag. I register schemas with backward compatibility so a column addition does not break consumers."
 :::
@@ -94,7 +94,7 @@ A schema is the agreed form for a message, like the layout of a shipping label. 
 **How it works.** The registry (Confluent's Schema Registry is the standard implementation; its own store is a Kafka topic) keeps schemas grouped by **subject**. By default the subject is `<topic>-value` and `<topic>-key` (the *TopicNameStrategy*). Each new version of a subject gets an incrementing version number, and each distinct schema gets a **global schema id**. The serializer on the producer side:
 
 1. Looks up or registers the schema for the subject (the client caches the answer).
-2. Writes one **magic byte** (0), then the 4-byte big-endian **schema id**, then the payload in the chosen format. Protobuf adds message index bytes.
+2. Writes one **magic byte** (0), then the 4-byte big-endian **schema id**, then the payload in the chosen format. Protobuf adds message index bytes. Confluent's documentation now also describes a second wire format that carries a schema GUID in a message header instead of in the payload prefix; the payload-prefix format described here is the long-standing one.
 3. The consumer's deserializer reads the id, fetches the schema once from the registry, caches it and decodes the rest. The registry is therefore on the hot path only on a cache miss.
 
 Other subject strategies exist: `RecordNameStrategy` (subject is the record type's full name) and `TopicRecordNameStrategy`. They allow several event types in one topic, which matters when order across types must be preserved.
@@ -176,7 +176,7 @@ A stream is the stack of every receipt a shop ever printed. A table is the ledge
 
 [[fig:kstreams_state]]
 
-**Changelog topics.** Every store has a **changelog topic** named `<application.id>-<store name>-changelog`, compacted, that receives each write. The local store is a cache of that log. When a task moves to a new instance with no local files, it replays the changelog into a fresh RocksDB. That makes state restorable and the application elastic, but restore time grows with state size.
+**Changelog topics.** Every store has a **changelog topic** named `<application.id>-<store name>-changelog`, compacted, that receives each write. (Tested on 4.4.0: stores for windowed aggregations get `cleanup.policy=compact,delete` with a finite `retention.ms`, 86,760,000 ms for a 5-minute window with 1 minute grace, so old windows expire; the `suppress` buffer's changelog is plain `compact`.) The local store is a cache of that log. When a task moves to a new instance with no local files, it replays the changelog into a fresh RocksDB. That makes state restorable and the application elastic, but restore time grows with state size.
 
 **Standby replicas.** With `num.standby.replicas` above 0 (default 0), other instances keep warm copies of a store by reading its changelog continuously. On failure the standby is promoted and processing resumes after a short catch-up instead of a full restore. Each standby needs disk and a connection to the changelog. A related mechanism, **warmup replicas** (`max.warmup.replicas`, default 2), builds the state on a new instance in the background before a task moves, until it is within `acceptable.recovery.lag` (default 10,000 offsets), so scaling out causes less downtime.
 
@@ -193,7 +193,7 @@ perCustomer.toStream().to("order-counts");
 ```
 
 ::: deeper
-**Restore and consistency.** On restart a task compares local checkpoint offsets (the changelog position written to a checkpoint file) with the end of the changelog. If the local state is intact it replays only the gap. With exactly-once, state is not trusted after an unclean shutdown, so the store is wiped and rebuilt. KIP-1035 ("StateStore managed changelog offsets") stores changelog offsets inside each state store instead of in a separate checkpoint file; the Kafka 4.3.x upgrade notes mention it only in a bug-fix entry, so check the release you run for its status.
+**Restore and consistency.** On restart a task compares local checkpoint offsets (the changelog position written to a checkpoint file) with the end of the changelog. If the local state is intact it replays only the gap. With exactly-once, state is not trusted after an unclean shutdown, so the store is wiped and rebuilt. Since Kafka 4.3.0, KIP-1035 ("StateStore managed changelog offsets") stores those changelog offsets inside each state store instead of in a per-task `.checkpoint` file; existing checkpoint files are migrated on first start, and downgrading from 4.3 to 4.2 or older needs special care (Streams upgrade guide).
 
 **Interactive queries.** Local stores can be read directly. `KafkaStreams#store(StoreQueryParameters.fromNameAndType(...))` returns a read-only view; `queryMetadataForKey` tells you which instance holds a key so your own RPC or REST layer can forward the request. Streams provides the lookup, not the transport. Because stores are sharded, a query for one key goes to the instance that owns its partition, and during a rebalance a store can be briefly unavailable or stale (it can also serve from standbys if you allow stale reads).
 
@@ -201,7 +201,7 @@ perCustomer.toStream().to("order-counts");
 
 **Topology evolution.** `Topology#describe()` prints the sub-topologies, sources, processors, stores and internal topics, and is the way to review a change. Adding a stateful operator is generally safe with a new name; removing or reordering operators with auto-names is where state breaks. Reset an application's input position and internal topics with the application reset tool (`kafka-streams-application-reset`).
 
-**The rebalance protocol.** The default Streams assignment runs inside a consumer group with a group leader client computing the assignment, with sticky and cooperative behaviour. KIP-1071 moves the assignment to the broker, as KIP-848 did for plain consumers. In the Kafka Streams upgrade guide it is early access in 4.1 (not for production) and general availability for a core feature set in 4.2; it is selected with `group.protocol=streams` and requires the feature enabled on the brokers. The default `group.protocol` remains `classic`.
+**The rebalance protocol.** The default Streams assignment runs inside a consumer group with a group leader client computing the assignment, with sticky and cooperative behaviour. KIP-1071 moves the assignment to the broker, as KIP-848 did for plain consumers. In the Kafka Streams upgrade guide it is early access in 4.1 (not for production) and general availability for a core feature set in 4.2; it is selected with `group.protocol=streams` and requires the feature enabled on the brokers. The default `group.protocol` remains `classic`. On a freshly formatted 4.4.0 cluster `kafka-features.sh describe` shows `streams.version` finalized at 1, and a small topology started with `group.protocol=streams` ran and appeared as type `streams` in `kafka-groups.sh --list` (tested).
 
 > **Interview:** "A Streams instance dies holding 200 GB of state. What happens?" Model answer: "The group rebalances and its tasks go elsewhere. If a standby replica exists the task resumes after catching up the last changelog records. Without one the new owner replays the compacted changelog into RocksDB, which can take a long time, during which that partition is not processed. So I set `num.standby.replicas=1`, size disks for it, and rely on warmup replicas when scaling so the move happens after the state is ready."
 :::
@@ -219,8 +219,8 @@ Every write to a state store, in a compacted topic, so only the latest value per
 
 ::: resources
 - Docs: [Kafka Streams documentation](https://kafka.apache.org/43/streams/) · architecture, DSL, state, interactive queries
-- Docs: [Streams architecture](https://kafka.apache.org/43/streams/architecture/) · tasks, threads, state and fault tolerance
-- Docs: [Streams configuration](https://kafka.apache.org/43/streams/developer-guide/config-streams/) · standby replicas, warmup replicas, caches, commit interval
+- Docs: [Streams architecture](https://kafka.apache.org/44/streams/architecture/) · tasks, threads, state and fault tolerance
+- Docs: [Streams configuration](https://kafka.apache.org/44/streams/developer-guide/config-streams/) · standby replicas, warmup replicas, caches, commit interval
 - Spec: [KIP-1071: Streams rebalance protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1071%3A+Streams+Rebalance+Protocol) · broker-side assignment for Streams
 - Book: [Kafka Streams in Action, 2nd ed.](https://www.manning.com/books/kafka-streams-in-action-second-edition) · Bill Bejeck
 - Blog: [Streams and tables](https://www.confluent.io/blog/kafka-streams-tables-part-1-event-streaming/) · Confluent series on the stream-table duality
@@ -248,12 +248,15 @@ A stream processor counting "orders per hour" must decide when an hour is over. 
 **Updates versus final results.** A windowed aggregation emits an updated result each time a record changes it (after cache flushes), so consumers see intermediate values. To emit one final result per window use `suppress(Suppressed.untilWindowCloses(BufferConfig.unbounded()))`, which buffers until window end plus grace has passed in stream time. The buffer is held in memory and backed by a changelog, so suppression with unbounded buffers can exhaust memory for many keys, and results are delayed by the grace period. If data stops arriving, stream time stops and the last windows are never emitted.
 
 ```java
-orders.groupByKey()
+orders.groupByKey(Grouped.with(Serdes.String(), Serdes.String()))
   .windowedBy(TimeWindows.ofSizeAndGrace(Duration.ofMinutes(5), Duration.ofMinutes(1)))
   .count()
   .suppress(Suppressed.untilWindowCloses(Suppressed.BufferConfig.unbounded()))
-  .toStream().to("orders-5min");
+  .toStream((windowedKey, count) -> windowedKey.key())
+  .to("orders-5min", Produced.with(Serdes.String(), Serdes.Long()));
 ```
+
+The serdes are not optional decoration. With `groupByKey()` and only default serdes, the same topology on 4.4.0 failed with `ClassCastException: Windowed cannot be cast to String` as soon as `suppress` buffered its first record; passing `Grouped.with(Serdes.String(), Serdes.String())` to `groupByKey` gave the suppress buffer a windowed key serde, and the sink needs its own `Produced.with(...)` because the plain key (not the `Windowed` wrapper) is written.
 
 **Exactly-once.** Setting `processing.guarantee=exactly_once_v2` (default `at_least_once`) makes each processing step a Kafka transaction ([transactions](#ktxn)) that writes the output records, the state-store changelog records and the consumed offsets together. If the application dies mid-way the transaction aborts, the changelog writes are invisible and the input is reprocessed from the last committed offsets, so results look as if each input was processed once. Consumers of the output topics must use `isolation.level=read_committed`. Exactly-once covers the Kafka-to-Kafka path only; a call to an external database or service from a processor can still run twice.
 
@@ -265,7 +268,7 @@ orders.groupByKey()
 | Exception in your processing code | Processing exception handler | Fail or continue |
 | Produce a record fails | Production exception handler | Fail or continue |
 
-Since Kafka 4.2 (KIP-1034, per the upgrade guide) these handlers can send the offending record to a **dead letter queue** topic through `errors.dead.letter.queue.topic.name`, so a poison record is kept for inspection instead of stopping the application or vanishing. A global-store and KTable processing handler arrived in 4.3 (KIP-1270).
+Since Kafka 4.2 (KIP-1034, per the upgrade guide) these handlers can send the offending record to a **dead letter queue** topic through `errors.dead.letter.queue.topic.name`, so a poison record is kept for inspection instead of stopping the application or vanishing. The upgrade guide adds that a custom handler must build the DLQ records itself, so with one the setting may be ignored. A global-store and KTable processing handler arrived in 4.3 (KIP-1270).
 
 > **Pitfall:** Choosing `CONTINUE` without a DLQ is silent data loss. Choosing `FAIL` on a poison record makes the application crash-loop on the same offset after every restart.
 
@@ -293,8 +296,8 @@ It covers consume, state update and produce to Kafka as one atomic transaction; 
 :::
 
 ::: resources
-- Docs: [Streams concepts: time, windowing, processing guarantees](https://kafka.apache.org/43/streams/core-concepts/) · stream time, out-of-order data, exactly-once
-- Docs: [Streams upgrade guide](https://kafka.apache.org/43/streams/upgrade-guide/) · what changed in 4.0 to 4.3, including KIP-1071 and KIP-1034
+- Docs: [Streams concepts: time, windowing, processing guarantees](https://kafka.apache.org/44/streams/core-concepts/) · stream time, out-of-order data, exactly-once
+- Docs: [Streams upgrade guide](https://kafka.apache.org/44/streams/upgrade-guide/) · what changed in 4.0 to 4.4, including KIP-1071, KIP-1034 and KIP-1035
 - Spec: [KIP-447: producer scalability for exactly-once](https://cwiki.apache.org/confluence/display/KAFKA/KIP-447%3A+Producer+scalability+for+exactly+once+semantics) · the EOS v2 design
 - Spec: [KIP-1034: dead letter queue in Kafka Streams](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1034%3A+Dead+letter+queue+in+Kafka+Streams) · handler design
 - Blog: [Crossing the streams: joins and time](https://www.confluent.io/blog/crossing-streams-joins-apache-kafka/) · join semantics in Streams

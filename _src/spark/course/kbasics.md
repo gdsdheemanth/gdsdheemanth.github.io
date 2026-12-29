@@ -40,7 +40,7 @@ Picture a ledger book where entries are only ever added at the bottom and each l
 
 **Ordering is per partition.** Kafka orders the records of one partition and nothing else. A topic with 12 partitions has 12 independent histories, and a consumer that reads all of them sees an interleaving that the cluster does not define. Two consequences follow. First, if events for one entity must be processed in order (all changes of one customer, all state transitions of one order), they must go to one partition, which is what the key is for. Second, the partition count caps the parallelism of a consumer group: a group can usefully have at most as many active consumers as there are partitions.
 
-**Partition choice.** With a key, the producer's default partitioner computes `murmur2(keyBytes) % numPartitions`. Records with the same key land in the same partition as long as the partition count does not change. Increasing a topic's partitions later changes the mapping for existing keys: new records for a key may go to a different partition than its old ones, and ordering for that key is broken across the change. For keyless records the default partitioner fills a batch for one partition before moving to the next (sticky partitioning, KIP-480 and its refinement KIP-794), which gives bigger batches than round-robin per record.
+**Partition choice.** With a key, the producer's default partitioner computes `toPositive(murmur2(keyBytes)) % numPartitions` (the sign bit is masked off so the result is never negative). Records with the same key land in the same partition as long as the partition count does not change. Increasing a topic's partitions later changes the mapping for existing keys: new records for a key may go to a different partition than its old ones, and ordering for that key is broken across the change. For keyless records the default partitioner fills a batch for one partition before moving to the next (sticky partitioning, KIP-480 and its refinement KIP-794), which gives bigger batches than round-robin per record.
 
 > **Pitfall:** Choose the partition count with growth in mind and treat it as nearly permanent. Adding partitions breaks the key-to-partition mapping, and Kafka cannot reduce a topic's partition count at all. A common sizing method is to take the target throughput divided by the measured throughput of one partition or one consumer, take the larger, and add headroom; tens to low hundreds of partitions per topic is typical.
 
@@ -148,7 +148,7 @@ A broker is a storage server. For safety, every ledger from the earlier analogy 
 
 **The in-sync replica set.** The leader tracks which followers are caught up. This set, the **ISR**, always includes the leader. A follower is dropped from the ISR if it has not fetched up to the leader's log end within `replica.lag.time.max.ms` (30 seconds by default), and rejoins when it catches up. The ISR is stored in cluster metadata.
 
-**The commit point.** A record is **committed** when every replica in the ISR has it. The offset up to which records are committed is the **high watermark** (HW). Consumers may read only up to the high watermark, so no consumer ever sees a record that could vanish in a leader change. Meanwhile a record's journey is: the producer sends a batch to the leader, the leader appends it, followers fetch it, the leader advances the high watermark, and (with `acks=all`) the leader acknowledges the producer.
+**The commit point.** A record is **committed** when every replica in the ISR has it. The offset up to which records are committed is the **high watermark** (HW). Consumers may read only up to the high watermark, so no consumer ever sees a record that could vanish in a leader change. In Kafka 4.x the high watermark also stops advancing while the ISR is smaller than `min.insync.replicas` (the "strict min ISR" rule from the eligible-leader-replicas design), so records written to a lone leader in that state stay invisible to consumers until the ISR recovers. Meanwhile a record's journey is: the producer sends a batch to the leader, the leader appends it, followers fetch it, the leader advances the high watermark, and (with `acks=all`) the leader acknowledges the producer.
 
 [[fig:kbasics_path]]
 
@@ -157,21 +157,21 @@ A broker is a storage server. For safety, every ledger from the earlier analogy 
 | Setting | Where | What it controls |
 |---|---|---|
 | `acks=all` | producer | Wait until the ISR has the record (default since 3.0) |
-| `min.insync.replicas` | topic or broker, default 1 | Minimum ISR size for a write to succeed; below it the producer gets `NOT_ENOUGH_REPLICAS` |
+| `min.insync.replicas` | topic, or cluster-wide default (1) | Minimum ISR size for an `acks=all` write to succeed; below it the producer gets `NOT_ENOUGH_REPLICAS` |
 | replication factor | topic | How many copies exist at all |
 
 The classic production choice is replication factor 3, `min.insync.replicas=2` and `acks=all`: a write survives the loss of any one broker, and if two brokers are lost the topic stops accepting writes instead of acknowledging data that sits on one machine. With the default `min.insync.replicas=1`, `acks=all` degrades to "leader only" when followers lag, which is a silent durability hole.
 
-**Leader failure.** When a leader's broker fails, the active controller chooses a new leader from the ISR, publishes the change in the metadata log, and brokers and clients learn of it. Because the new leader was in the ISR it has every committed record. If no ISR member is available, `unclean.leader.election.enable` (default `false`) decides: with `false`, the partition stays offline until an in-sync replica returns (consistency over availability); with `true`, an out-of-sync replica may lead, which restores availability but can lose committed records.
+**Leader failure.** When a leader's broker fails, the active controller chooses a new leader from the ISR, publishes the change in the metadata log, and brokers and clients learn of it. Because the new leader was in the ISR it has every committed record. If no ISR member is available, `unclean.leader.election.enable` (default `false`) decides: with `false`, the partition stays offline until an in-sync replica returns (consistency over availability); with `true`, an out-of-sync replica may lead, which restores availability but can lose committed records. Since Kafka 4.0 a replica in the **eligible leader replica** (ELR) set, one that left the ISR but is known to hold every committed record, can also be elected, which the replication section explains.
 
 ```text
 $ kafka-topics.sh --bootstrap-server broker1:9092 --describe --topic orders
-Topic: orders  PartitionCount: 4  ReplicationFactor: 3 ...
-  Partition: 0  Leader: 1  Replicas: 1,2,3  Isr: 1,2,3
-  Partition: 1  Leader: 2  Replicas: 2,3,1  Isr: 2,3
+Topic: orders  TopicId: W_FIej4KQQ67zX1pKZjBYA  PartitionCount: 4  ReplicationFactor: 3  Configs: min.insync.replicas=1
+  Topic: orders  Partition: 0  Leader: 3  Replicas: 3,1,2  Isr: 3,1,2  Elr:  LastKnownElr:
+  Topic: orders  Partition: 1  Leader: 1  Replicas: 1,2,3  Isr: 1,2  Elr:  LastKnownElr:
 ```
 
-In this trimmed illustration partition 1 has lost broker 1 from its ISR; with `min.insync.replicas=2` writes still succeed, with 3 they would fail.
+This output comes from a local three-broker Kafka 4.4.0 cluster, with columns separated by tabs in the real output (spaces here) and partitions 2 and 3 left out. Broker 3 had been stopped, so partition 1 lost broker 3 from its ISR. With `min.insync.replicas=2` writes to that partition still succeed, with 3 they would fail. The `Elr` and `LastKnownElr` columns (eligible leader replicas) are empty until the ISR falls below `min.insync.replicas`.
 
 ::: deeper
 **Leader epochs and truncation.** Each leadership term has a **leader epoch**, stored with the records. A follower that was behind or ahead when leadership changed asks the new leader for the end offset of its last epoch and truncates its log to match, so replicas converge without losing committed data. This replaced truncation by high watermark alone, which could lose or diverge data in rare failure sequences (KIP-101).
@@ -224,9 +224,12 @@ Somebody has to keep the master address book: which topics exist, which server h
 # controller node
 process.roles=controller
 node.id=1
+listeners=CONTROLLER://ctrl1:9093
 controller.quorum.bootstrap.servers=ctrl1:9093,ctrl2:9093,ctrl3:9093
 controller.listener.names=CONTROLLER
 ```
+
+The `listeners` line is required: `kafka-storage.sh format` rejects a controller config without it.
 
 **Why KRaft replaced ZooKeeper.** Before KRaft, Kafka needed a second distributed system with a different security model, operations and failure modes, and the controller had to load all cluster state from ZooKeeper when it failed over, which made recovery slow in clusters with many partitions. Storing metadata as a log that every broker follows makes controller failover fast (the new active controller already has the log) and removes the metadata ceiling on partitions per cluster. KIP-500 proposed it; KRaft was declared production-ready in Kafka 3.3 for new clusters, and Kafka 4.0 removed ZooKeeper mode entirely, so a ZooKeeper cluster must be migrated (through the 3.x migration path) before upgrading to 4.x. The 4.x upgrade notes also require software and metadata versions of at least 3.3.x before moving to 4.x.
 
@@ -237,7 +240,7 @@ controller.listener.names=CONTROLLER
 
 **Feature versions.** Cluster-wide capabilities are gated by finalized feature levels stored in metadata, for example `metadata.version` and group or share versions. An upgrade is: replace binaries, then finalize the feature version. This is why the 4.1 notes talk about enabling share groups by upgrading `share.version`, and why a downgrade after finalizing a feature can be limited.
 
-**What a lost quorum means.** If a majority of controllers is lost, metadata cannot change: no topics can be created, leaders cannot be re-elected, new brokers cannot register. Existing leaders keep serving reads and writes for as long as nothing needs to change, but any broker failure becomes a partition outage. Hence controller nodes belong on separate failure domains, and quorum size should be 3 or 5, not 2 or 4.
+**What a lost quorum means.** If a majority of controllers is lost, metadata cannot change: no topics can be created, leaders cannot be re-elected, new brokers cannot register. Existing leaders keep answering requests, but only as long as nothing needs to change. In a test on a 4.4.0 cluster with two of three combined nodes killed, `acks=1` writes to the surviving leader were accepted but the high watermark could not advance (the ISR could not shrink without the controller), so consumers could not read them, and `acks=all` writes timed out. Any broker failure becomes a partition outage. Hence controller nodes belong on separate failure domains, and quorum size should be 3 or 5, not 2 or 4.
 
 > **Interview:** "What changed when Kafka went from ZooKeeper to KRaft?" A senior answer: metadata moved from an external ZooKeeper ensemble into an internal Raft-replicated log, `__cluster_metadata`, owned by a controller quorum; brokers consume that log instead of receiving RPC pushes and ZooKeeper watches, so controller failover no longer reloads the world, partition limits rise, and there is one system to deploy, secure and monitor. In 4.0 ZooKeeper support was deleted, so any remaining ZooKeeper cluster must be migrated first. Operationally the new failure unit to watch is the controller quorum's majority.
 :::
@@ -271,7 +274,7 @@ The last two topics deal with what the log does over time and where Kafka fits a
 A ledger cannot grow forever, so there are two housekeeping rules. The first is "throw away the oldest pages after a week, or when the book gets too heavy". The second is for ledgers that act like a phone book: "keep only the latest entry for each name and tear out the superseded ones". Either way, throwing pages away has nothing to do with whether someone has read them.
 :::
 
-**Delete policy.** The default `cleanup.policy=delete` removes old data by time and size. `retention.ms` defaults to 604800000 (7 days) and `retention.bytes` to -1 (no size limit); if both are set, whichever limit is crossed first applies, and the size limit is per partition, not per topic. Deletion works on whole segments: a background task (every `log.retention.check.interval.ms`, 5 minutes by default) deletes a closed segment once its newest record is older than the retention time. The active segment is never deleted. Two consequences: data can live longer than `retention.ms` (the segment must first be closed by `segment.bytes` or `segment.ms`, so a low-volume topic may keep data far longer than intended), and retention is by log age, not by consumer progress. A consumer that is down longer than the retention period finds its offset gone and falls back to `auto.offset.reset`.
+**Delete policy.** The default `cleanup.policy=delete` removes old data by time and size. `retention.ms` defaults to 604800000 (7 days) and `retention.bytes` to -1 (no size limit); if both are set, whichever limit is crossed first applies, and the size limit is per partition, not per topic. Deletion works on whole segments: a background task (every `log.retention.check.interval.ms`, 5 minutes by default) deletes a segment once its newest record is older than the retention time. The active segment follows the same rule, but while records keep arriving its newest record is always recent, so it is not deleted. Two consequences: data can live longer than `retention.ms` (a record waits until every record in its segment has expired, so on a low-volume topic whose segment is slow to roll it may be kept far longer than intended), and retention is by log age, not by consumer progress. A consumer that is down longer than the retention period finds its offset gone and falls back to `auto.offset.reset`.
 
 **Compaction.** With `cleanup.policy=compact`, Kafka guarantees to keep at least the latest record for each key. A background cleaner works on the "dirty" part of the log (records written since the last clean), builds a map of key to latest offset, and rewrites segments without the superseded records. Offsets of surviving records do not change, so there are gaps, and ordering is preserved. Compaction is triggered when the dirty ratio exceeds `min.cleanable.dirty.ratio` (0.5 by default), and `min.compaction.lag.ms` and `max.compaction.lag.ms` bound how soon a record may be compacted or how long it may wait. The active segment is not compacted.
 
@@ -304,7 +307,7 @@ segment.ms=604800000
 
 ::: check
 ?? A topic has `retention.ms` of 7 days but records older than 10 days are still readable. Why might that happen?
-Retention deletes only closed segments. If the active segment has not rolled (low traffic and a large `segment.bytes` or `segment.ms`), its old records remain until it rolls and then is deleted.
+Retention deletes whole segments, and only when the newest record in a segment has expired. If the segment holding the old records has not rolled (low traffic and a large `segment.bytes` or `segment.ms`) and still receives new records, the old records stay until it rolls and every record in it has expired.
 
 ?? What does a compacted topic guarantee about a key?
 At least the latest value for each key is retained. Older values may be removed, offsets do not change, and a null value (tombstone) removes the key after `delete.retention.ms`.
@@ -392,7 +395,7 @@ Pulsar separates stateless serving brokers from BookKeeper storage nodes, wherea
 | Durability | RF 3, `min.insync.replicas=2`, `acks=all`, `unclean.leader.election.enable=false` |
 | KRaft | Controller quorum, `__cluster_metadata`, brokers fetch it; ZooKeeper removed in 4.0 |
 | Quorum size | 3 or 5 voters; majority needed to commit metadata |
-| Delete policy | `retention.ms` 7 days, `retention.bytes` -1; whole closed segments only |
+| Delete policy | `retention.ms` 7 days, `retention.bytes` -1; whole segments, only once their newest record has expired |
 | Compaction | Latest per key; tombstone kept `delete.retention.ms` (1 day); offsets unchanged |
 | Kafka vs queue | Log retained and replayable versus per-message state removed on ack |
 

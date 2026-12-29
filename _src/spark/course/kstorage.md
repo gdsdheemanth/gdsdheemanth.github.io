@@ -17,7 +17,7 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 Storage in Kafka is deliberately boring. A partition is a directory, a directory is a list of segment files, and a segment is a pair of a data file and a couple of small indexes. This group covers that layout and the three jobs the broker does on it over time: it rolls and deletes segments for retention, it rewrites them for compaction, and optionally it moves old ones to remote storage. It also covers what a record looks like inside a segment, because the batch format explains both the compression story and several performance properties later in the section.
 
-Keep one rule in mind throughout: only closed segments are ever touched by background work. The active segment is written by the request threads and is never deleted, compacted or uploaded. Most of the surprises people meet in production (data kept longer than configured, compaction that seems not to run, tiered data that is not yet remote) come from that single rule.
+Keep one rule in mind throughout: background work operates on whole segments, and the active segment gets special treatment. The active segment is written by the request threads, is never compacted and is never uploaded to remote storage. It can be deleted by retention only when every record in it has expired (in a test on Kafka 4.4.0 the broker rolled and then deleted a quiet topic's expired active segment), which in practice means it survives for as long as new records keep arriving. Most of the surprises people meet in production (data kept longer than configured, compaction that seems not to run, tiered data that is not yet remote) come from that rule.
 
 ### Segments, indexes and retention
 
@@ -41,9 +41,9 @@ leader-epoch-checkpoint         epoch -> start offset history
 partition.metadata              the topic id
 ```
 
-The **active** segment is the only one that receives appends. The broker closes ("rolls") it and opens a new one when the segment reaches `segment.bytes` (1 GiB by default), or when it is older than `segment.ms` (7 days by default), or when its index is full (`segment.index.bytes`, 10 MiB). Rolling on time matters for low-volume topics: without `segment.ms` a quiet topic would keep one giant active segment and never delete anything. `segment.jitter.ms` (default 0) spreads the roll times so that many partitions created together do not all roll at once.
+The **active** segment is the only one that receives appends. The broker closes ("rolls") it and opens a new one when the segment reaches `segment.bytes` (1 GiB by default), or when it is older than `segment.ms` (7 days by default), or when its index is full (`segment.index.bytes`, 10 MiB). The roll check runs when a record is appended, so a quiet segment that has passed `segment.ms` is rolled by the next append. Kafka 4.0 raised the minimum allowed `segment.bytes` from 14 bytes to 1 MiB (KIP-1030). Rolling on time matters for low-volume topics: without `segment.ms` a slowly filling topic would keep one giant active segment, and old records in it would only expire after its newest record had. `segment.jitter.ms` (default 0) spreads the roll times so that many partitions created together do not all roll at once.
 
-**Finding a record by offset.** The `.index` is *sparse*: roughly one entry for every `index.interval.bytes` (4096) bytes of log appended, not one per record. Each entry is 8 bytes (a 4-byte offset relative to the segment base and a 4-byte file position). A read at offset N does three small steps: binary-search the in-memory list of segment base offsets for the last base that is at most N; binary-search that segment's index for the last entry at most N; then scan the `.log` forward from that byte position until it reaches N. The scan is at most a few kilobytes, and those bytes are about to be sent to the client anyway.
+**Finding a record by offset.** The `.index` is *sparse*: the broker adds an entry for a batch only when at least `index.interval.bytes` (4096) bytes have been appended since the previous entry, so there is at most one entry per 4 KiB and never one per record. In a test with 16 KiB producer batches the 1 MiB segments had 63 entries each (504 bytes), one per batch. Each entry is 8 bytes (a 4-byte offset relative to the segment base and a 4-byte file position). A read at offset N does three small steps: binary-search the in-memory list of segment base offsets for the last base that is at most N; binary-search that segment's index for the last entry at most N; then scan the `.log` forward from that byte position until it reaches N. The scan is at most a few kilobytes, and those bytes are about to be sent to the client anyway.
 
 [[fig:kstorage_lookup]]
 
@@ -53,9 +53,9 @@ Both index files are preallocated to their maximum size, memory-mapped, and trim
 
 **Retention.** `retention.ms` (7 days by default, set broker-wide by `log.retention.hours=168`) and `retention.bytes` (`-1`, unlimited, applied **per partition**, not per topic) are checked by a background task every `log.retention.check.interval.ms` (5 minutes). A segment is eligible only when it is closed and its *newest* record is older than `retention.ms`, or when removing it keeps the partition under `retention.bytes`. The broker deletes whole segments, first renaming the files with a `.deleted` suffix and removing them after `file.delete.delay.ms` (60 seconds). The earliest readable offset, the **log start offset**, then moves forward. A consumer positioned before it gets an out-of-range error and follows `auto.offset.reset`.
 
-The consequence worth memorising: data can outlive `retention.ms` by up to the segment's age, because a segment cannot be deleted until its last record has expired and the active segment is never deleted. With 1 GiB segments on a topic that receives 10 MB per hour, a segment takes days to fill, so "7 day retention" may keep 14 days or more unless `segment.ms` rolls it earlier.
+The consequence worth memorising: data can outlive `retention.ms` by up to the segment's age, because a segment cannot be deleted until its last record has expired, and a segment that is still being written keeps receiving fresh records. In a test on Kafka 4.4.0 with `retention.ms=20000`, a topic that received one record every 10 seconds kept every record for the more than six minutes of writing (the broker log showed no deletion at the retention check during that time), and the whole segment was rolled and deleted at the first check after the writes stopped. With 1 GiB segments on a topic that receives 10 MB per hour, a segment takes about 4.3 days to fill (1024 MB divided by 10 MB per hour is about 102 hours), so with "7 day retention" its oldest record can be kept for about 11 days (4.3 + 7). If the segment filled only at `segment.ms` (7 days), that would be 14 days.
 
-> **Pitfall:** Lowering `retention.ms` on a topic and expecting space back immediately. Nothing happens until the next retention check, and nothing at all happens to the active segment. If the disk is full right now, a smaller `segment.ms` rolls the segment on the next append and lets retention take it.
+> **Pitfall:** Lowering `retention.ms` on a topic and expecting space back immediately. Nothing happens until the next retention check, and the active segment is only removed once every record in it has expired. If the disk is full right now, a smaller `segment.ms` rolls the segment on the next append and lets retention take it.
 
 > **Tip:** Size segments to the retention. A common pattern is `segment.bytes` such that a partition produces roughly a handful of segments per retention window, so that deletion is smooth and the number of open files stays modest. Very small segments (a few MB) multiply file descriptors, index mappings and checkpoint work; very large ones delay deletion and compaction.
 
@@ -64,15 +64,15 @@ The consequence worth memorising: data can outlive `retention.ms` by up to the s
 
 **Checkpoints.** Besides the files in each partition directory, the broker keeps per log-directory checkpoint files: `recovery-point-offset-checkpoint` (the offset up to which data is known flushed), `log-start-offset-checkpoint`, `replication-offset-checkpoint` (the high watermark per partition) and `cleaner-offset-checkpoint` (where compaction last stopped). After an *unclean* shutdown the broker re-validates every segment from the recovery point onwards, checking CRCs and rebuilding indexes; this is why a crashed broker takes much longer to restart than one that shut down cleanly, and why `num.recovery.threads.per.data.dir` matters for brokers with many partitions.
 
-**Producer snapshots.** The `.snapshot` file stores, for each producer id, its epoch, last sequence numbers and last offset, so that after a restart or a leader change the new leader can still reject duplicate batches from an idempotent producer. The broker keeps only a few recent snapshots and forgets producer ids after `producer.id.expiration.ms` (1 day by default); transactional ids expire after `transactional.id.expiration.ms` (7 days).
+**Producer snapshots.** The `.snapshot` file stores, for each producer id, its epoch, last sequence numbers and last offset, so that after a restart or a leader change the new leader can still reject duplicate batches from an idempotent producer. A snapshot is written when a segment rolls and is deleted together with its segment, and the broker forgets producer ids after `producer.id.expiration.ms` (1 day by default); transactional ids expire after `transactional.id.expiration.ms` (7 days).
 
 **Leader-epoch checkpoint.** Each line maps a leader epoch to the first offset written under it. A follower that was ahead of a new leader asks "what is the end offset of epoch N?" and truncates to the answer. This is what replaced truncation to the high watermark, which could lose or diverge data; the full story is in [Replication, durability and KRaft](#krepl).
 
-**Time-based retention uses the largest timestamp in a segment**, tracked in the time index. A single record with a timestamp far in the future (a bad producer clock) can therefore pin an entire segment, and everything in it, long past `retention.ms`. Seeing disk usage that never falls on one topic while others expire is the classic symptom.
+**Time-based retention uses the largest timestamp in a segment**, tracked in the time index. A record with a timestamp in the future (a bad producer clock) can therefore pin an entire segment, and everything in it, past `retention.ms`. Since Kafka 4.0 the limit is bounded for `CreateTime` topics: `message.timestamp.after.max.ms` defaults to 1 hour (KIP-1030), and a broker on 4.4.0 rejected a record stamped two hours ahead with `INVALID_TIMESTAMP` while accepting one stamped 30 minutes ahead. A bad clock can now delay deletion by at most about an hour on such a topic, but it still pins a segment on older brokers or when the limit is raised. Seeing disk usage that never falls on one topic while others expire is the classic symptom.
 
 **DeleteRecords.** The admin API `deleteRecords` simply advances the log start offset; the segments below it are then removed by the normal cleanup path. It is the supported way to cut a topic at a known offset without changing retention.
 
-> **Interview:** "A topic has `retention.ms` of 1 day but data from three days ago is still readable. Why?" A strong answer: retention works on closed segments only, and a segment is deleted when its newest record is older than the retention. If the topic has low volume the active segment may span days and has not rolled, because `segment.bytes` is 1 GiB and `segment.ms` is 7 days. The fix is a smaller `segment.ms` (for example a few hours), after which the old segment is rolled and the next retention check, which runs every five minutes, removes it. Mention the other cause too: a record with a future timestamp keeps its segment alive, since retention uses the largest timestamp.
+> **Interview:** "A topic has `retention.ms` of 1 day but data from three days ago is still readable. Why?" A strong answer: retention works on whole segments, and a segment is deleted when its newest record is older than the retention. If the topic has low volume but is still being written, the active segment may span days and has not rolled, because `segment.bytes` is 1 GiB and `segment.ms` is 7 days, and it always holds a recent record. The fix is a smaller `segment.ms` (for example a few hours), after which the old segment is rolled and the next retention check, which runs every five minutes, removes it. Mention the other cause too: a record with a future timestamp keeps its segment alive, since retention uses the largest timestamp (limited to one hour ahead by default since 4.0).
 :::
 
 ::: check
@@ -83,7 +83,7 @@ The consequence worth memorising: data can outlive `retention.ms` by up to the s
 Binary-search segment base offsets for the segment whose name is the greatest value at most 5,300,120, binary-search its sparse `.index` for the nearest entry at or below the target, then scan the `.log` forward from that byte position to the exact record.
 
 ?? Why can a record survive for longer than `retention.ms`, and what two settings control how much longer?
-Only closed segments are deleted and only when their newest record has expired, so a record waits for its whole segment. `segment.bytes` (1 GiB) and `segment.ms` (7 days) decide when the active segment rolls and therefore how long that wait can be.
+Retention deletes whole segments, and only when the newest record in the segment has expired, so a record waits for its whole segment (including the active one while new records keep arriving). `segment.bytes` (1 GiB) and `segment.ms` (7 days) decide when the active segment rolls and therefore how long that wait can be.
 :::
 
 ::: resources
@@ -121,7 +121,7 @@ Individual records inside carry only small variable-length deltas (offset delta,
 | `none` | No CPU cost, largest on disk and on the wire |
 | `lz4` | Very fast, moderate ratio; a common default choice for latency-sensitive paths |
 | `snappy` | Fast, moderate ratio; similar to lz4 |
-| `zstd` | Best ratio at moderate CPU; configurable level with the producer's `compression.level` |
+| `zstd` | Best ratio at moderate CPU; configurable level with the producer's `compression.zstd.level` (gzip and lz4 have `compression.gzip.level` and `compression.lz4.level`) |
 | `gzip` | Good ratio, highest CPU cost; usually the slowest |
 
 Treat these as qualitative: real ratios depend on payload shape, so benchmark with your own data before committing. Text-like data (JSON, logs) compresses well; already compressed or encrypted payloads do not, and compressing them only burns CPU.
@@ -141,7 +141,7 @@ Treat these as qualitative: real ratios depend on payload shape, so benchmark wi
 
 **Down-conversion is gone.** Before 4.0, a fetch from a client that only understood an older message format forced the broker to convert batches in the JVM, which also made zero-copy impossible for that response. With v0 and v1 removed there is a single format on disk and on the wire, so this cost disappears; clients old enough to need the legacy formats cannot connect to a 4.x broker.
 
-**Producer defaults changed in 4.0.** `linger.ms` moved from 0 to 5 (KIP-1030 revised several client defaults). If a benchmark that was run against a 3.x client shows different latency or batch sizes, check this first.
+**Producer defaults changed in 4.0.** `linger.ms` moved from 0 to 5 (KIP-1030 changed this and several broker defaults and limits). If a benchmark that was run against a 3.x client shows different latency or batch sizes, check this first.
 
 > **Interview:** "Where should you configure compression, producer or topic, and why?" Model answer: on the producer. The producer compresses whole batches once, the broker stores them as received (`compression.type=producer` is the default) and followers and consumers get the same compressed bytes, so only the clients pay the CPU. A topic-level codec that differs from the producer's makes the leader decompress and recompress every batch, which burns broker CPU and can make the broker the bottleneck. Pick the codec by data: lz4 or zstd for most text, none for already compressed payloads, and always test with real data because ratio depends on the content.
 :::
@@ -160,9 +160,9 @@ Kafka 4.0 removed them. Every log is v2, so there is no down-conversion for old 
 ::: resources
 - Docs: [Kafka protocol: record batch](https://kafka.apache.org/protocol#protocol_recordbatch) · exact field layout of the v2 format
 - Docs: [Message format in the Kafka implementation page](https://kafka.apache.org/43/implementation/) · batch, record and CRC description
-- Docs: [Producer configuration reference](https://kafka.apache.org/documentation/#producerconfigs) · `batch.size`, `linger.ms`, `compression.type`, `compression.level`
+- Docs: [Producer configuration reference](https://kafka.apache.org/documentation/#producerconfigs) · `batch.size`, `linger.ms`, `compression.type`, `compression.zstd.level`
 - Spec: [KIP-98: Exactly Once Delivery and Transactional Messaging](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · introduced the v2 format and its header fields
-- Spec: [KIP-1030: Change constraints and default values for various configurations](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1030%3A+Change+constraints+and+default+values+for+various+configurations) · the 4.0 client default changes
+- Spec: [KIP-1030: Change constraints and default values for various configurations](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1030%3A+Change+constraints+and+default+values+for+various+configurations) · the 4.0 default changes, including `linger.ms`
 :::
 
 ### Log compaction
@@ -252,7 +252,7 @@ The payoff is operational: retention is no longer tied to disk size, brokers hol
 > **Tip:** Make `local.retention.ms` long enough that real-time consumers and follower catch-up after a restart never reach remote storage in normal operation, and watch the remote read rate to tell if a batch job is thrashing the store.
 
 ::: deeper
-**Follower fetch from the tiered offset (KIP-1023).** Without it, a brand new follower copies the leader's whole local log before it can join the in-sync set, even though most of it already exists remotely. KIP-1023 lets an empty follower ask for the earliest offset that has *not yet been uploaded* (a new ListOffsets timestamp), build the remote-log auxiliary state for everything below it, and start fetching from there; the KIP estimates this can cut the data to copy substantially. It is controlled by `follower.fetch.last.tiered.offset.enable` (a boolean, `false` by default) and gated by a metadata version so that it is not turned on mid rolling upgrade. Check the release notes of your Kafka version for when the feature is available.
+**Follower fetch from the tiered offset (KIP-1023).** Without it, a brand new follower copies the leader's whole local log before it can join the in-sync set, even though most of it already exists remotely. KIP-1023 lets an empty follower ask for the earliest offset that has *not yet been uploaded* (a new ListOffsets timestamp), build the remote-log auxiliary state for everything below it, and start fetching from there; the KIP estimates this can cut the data to copy substantially. It was added in Kafka 4.3 (together with version 11 of the ListOffsets API, which carries the new timestamp) and is controlled by the dynamic broker config `follower.fetch.last.tiered.offset.enable` (a boolean, `false` by default). In the 4.4.0 source it applies only to an empty follower of a tiered topic that is not compacted. Kafka 4.4 also added `remote.copy.lag.ms` and `remote.copy.lag.bytes` (KIP-1241), which let a topic delay the upload of a closed segment; the default of 0 keeps uploads immediate.
 
 **Turning tiering off.** KIP-950 added the ability to disable tiered storage on a topic after enabling it. The topic configs `remote.log.copy.disable` and `remote.log.delete.on.disable` control whether new copying stops and whether remote data is deleted when remote storage is disabled; read the migration notes before using them in production.
 
@@ -384,7 +384,7 @@ Timeouts are tracked with a hierarchical timing wheel, so thousands of waiting r
 ::: deeper
 **Thread model trade-offs.** Network threads are cheap and non-blocking, handler threads may block on disk. If disk latency spikes (a failing drive or a page cache storm), all handlers can block, the request queue fills to 500, processors stop reading, and every client slows down, including those on healthy partitions. This head-of-line blocking is the usual shape of a "Kafka is slow cluster wide" incident and is why `RequestHandlerAvgIdlePercent` is the first dashboard to watch.
 
-**Separate control and data planes.** Brokers prioritise controller and replication traffic by listener configuration (`control.plane.listener.name` in older setups); in KRaft, inter-broker replication uses its own listener (`inter.broker.listener.name`), and quotas on client traffic keep a runaway producer from starving replication.
+**Separate control and data planes.** In KRaft, inter-broker replication can use its own listener (`inter.broker.listener.name`), separate from the listener that clients use, and quotas on client traffic keep a runaway producer from starving replication. (The older `control.plane.listener.name` setting belonged to the ZooKeeper-era controller and no longer exists in 4.x.)
 
 **Version notes.** Incremental fetch (KIP-227) arrived in Kafka 1.1; KRaft replaced ZooKeeper for metadata and is the only mode in 4.x.
 
@@ -421,7 +421,7 @@ They let a follower or consumer send only changes to its partition list on each 
 | Roll triggers | `segment.bytes` 1 GiB, `segment.ms` 7 days, full index (`segment.index.bytes` 10 MiB) |
 | Offset index | Sparse, one entry per `index.interval.bytes` (4096), 8 bytes each |
 | Time index | 12-byte entries, timestamp to offset |
-| Retention | `retention.ms` 7 days, `retention.bytes` -1 per partition, whole closed segments only |
+| Retention | `retention.ms` 7 days, `retention.bytes` -1 per partition, whole segments, only after their newest record has expired |
 | Retention check | Every `log.retention.check.interval.ms` (5 min); files removed after `file.delete.delay.ms` (60 s) |
 | v2 batch | 61-byte header, CRC32C, compression codec in attributes, one codec per batch |
 | Compression | Set on the producer; topic `compression.type=producer` keeps batches as received |
@@ -445,7 +445,7 @@ They let a follower or consumer send only changes to its partition list on each 
 :::
 
 ?? Answer to 1
-At 20 MB per hour a partition needs about 50 hours to fill a 1 GiB segment, so the active segment spans two days and is neither rolled nor deleted. Even after it rolls, the segment is deleted only when its newest record is a day old. Set `segment.ms` to a few hours (for example 6 hours) so segments close regularly; retention then removes them within about a day plus a segment and the five-minute check.
+At 20 MB per hour a partition needs about 51 hours to fill a 1 GiB segment (1024 MB divided by 20), so the active segment spans two days, keeps receiving fresh records and is neither rolled nor expired. After it rolls, the segment is deleted only when its newest record is a day old, so the oldest record lives about 75 hours, just over three days. Set `segment.ms` to a few hours (for example 6 hours) so segments close regularly; retention then removes them within about a day plus a segment and the five-minute check.
 
 ::: try
 **2. Compaction by hand.** A compacted topic receives, in order: `k1=a`, `k2=b`, `k1=c`, `k3=d`, `k2=null`, `k1=e`. List the survivors after compaction with their offsets, and say when `k2` disappears completely.

@@ -30,7 +30,7 @@ A **transactional producer** is an idempotent producer (see [Producers, batching
 
 The API is five calls:
 
-1. `init_transactions()` once at startup. The producer asks any broker for the coordinator of its `transactional.id` (a `FindCoordinator` request with key type TRANSACTION). The coordinator is the leader of the `__transaction_state` partition that the id hashes to (`hash(transactional.id) mod partition count`). The coordinator returns a **producer id (PID)** and an **epoch**. If a transaction from a previous instance is still open, `init_transactions` aborts it (or waits for a prepared commit to finish) before returning.
+1. `init_transactions()` once at startup. The producer asks any broker for the coordinator of its `transactional.id` (a `FindCoordinator` request with key type TRANSACTION). The coordinator is the leader of the `__transaction_state` partition that the id hashes to (`hash(transactional.id) mod partition count`; on a 4.4.0 cluster the Java `hashCode` of `hang-1` modulo 50 was 18, and the broker leading partition 18 was the coordinator that `kafka-transactions.sh describe` reported). The coordinator returns a **producer id (PID)** and an **epoch**. If a transaction from a previous instance is still open, `init_transactions` aborts it (or waits for a prepared commit to finish) before returning.
 2. `begin_transaction()` is purely local. Nothing is sent.
 3. `produce(...)` as usual. The first time the producer writes to a new partition inside the transaction, it registers that partition with the coordinator (`AddPartitionsToTxn`) before sending data.
 4. `send_offsets_to_transaction(...)`, covered in the consume-transform-produce topic.
@@ -67,7 +67,7 @@ p.commit_transaction()         # blocks until all markers are written
 
 > **Tip:** Choose `transactional.id` so that each input partition (or each fixed set of input partitions) is always handled by the same id, for example `enricher-<partition>` or a StatefulSet pod name. A random id per run defeats fencing, because the old instance is never recognised as old.
 
-> **Pitfall:** `commit_transaction()` is a blocking round trip to the coordinator plus marker writes to every partition involved. One transaction per record turns a 1 ms write into tens of milliseconds. Batch many records per transaction (typically one per poll batch), at the price of higher end-to-end latency, because `read_committed` consumers see nothing until commit.
+> **Pitfall:** `commit_transaction()` is a blocking round trip to the coordinator plus marker writes to every partition involved. One transaction per record is slow: on a local three-broker 4.4.0 cluster (laptop, hardware unspecified) a single-record Java transaction took about 58 ms, against about 0.2 ms per record when 200 records shared one transaction. Batch many records per transaction (typically one per poll batch), at the price of higher end-to-end latency, because `read_committed` consumers see nothing until commit.
 
 ::: deeper
 **Where the code lives.** On the broker, `TransactionCoordinator` handles the API requests, `TransactionStateManager` loads and caches the state of the `__transaction_state` partitions it leads, and `TransactionMarkerChannelManager` sends `WriteTxnMarkers` to partition leaders and retries until they acknowledge. On the client, `TransactionManager` inside the Java producer is a state machine (`UNINITIALIZED`, `INITIALIZING`, `READY`, `IN_TRANSACTION`, `COMMITTING_TRANSACTION`, `ABORTING_TRANSACTION`, `ABORTABLE_ERROR`, `FATAL_ERROR`). The Python client wraps librdkafka's equivalent.
@@ -115,7 +115,7 @@ Imagine a school that gives each teacher a numbered badge, and the badge number 
 
 A **zombie** is a producer instance that the rest of the system believes is dead but which is still running: a long GC pause, a network partition, a Kubernetes pod that was replaced before it fully stopped. In a consume-transform-produce app this is dangerous: the replacement and the zombie both read the same input and both write output. Without protection you get duplicates and, worse, two writers committing offsets for the same input.
 
-The protection is the **producer epoch**, a 16-bit number attached to the PID. The coordinator stores `(transactional.id, PID, epoch)`. Every `init_transactions` for the same id keeps the PID and **increments the epoch**. Every request the producer sends carries its epoch: `AddPartitionsToTxn`, `Produce`, `EndTxn` and `TxnOffsetCommit`. The coordinator and the partition leaders compare it to the latest value they know and reject anything older with `PRODUCER_FENCED` (or `INVALID_PRODUCER_EPOCH` on the partition). The Java client surfaces this as `ProducerFencedException`; confluent-kafka for Python raises a `KafkaException` whose `args[0].code()` equals `KafkaError.PRODUCER_FENCED` and is fatal for that producer.
+The protection is the **producer epoch**, a 16-bit number attached to the PID. The coordinator stores `(transactional.id, PID, epoch)`. Every `init_transactions` for the same id keeps the PID and **increments the epoch**. Every request the producer sends carries its epoch: `AddPartitionsToTxn`, `Produce`, `EndTxn` and `TxnOffsetCommit`. The coordinator and the partition leaders compare it to the latest value they know and reject anything older: the coordinator answers `PRODUCER_FENCED`, while a partition leader answers a `Produce` with `INVALID_PRODUCER_EPOCH` (a comment in the broker's `ProducerAppendInfo` explains that since Kafka 2.7 the produce response uses `INVALID_PRODUCER_EPOCH` in place of `PRODUCER_FENCED`). In a run on a 4.4.0 cluster the Java zombie's `send()` future failed with `InvalidProducerEpochException` and the following `abortTransaction()` threw `ProducerFencedException`; both classes extend `ApplicationRecoverableException`. confluent-kafka for Python (librdkafka 2.16) raised a `KafkaException` whose `args[0]` was `KafkaError._FENCED` (code -144, "This instance has been fenced by a newer instance"), with `fatal()` true, `retriable()` false and `txn_requires_abort()` false; `abort_transaction()` and `begin_transaction()` on that producer raised the same error again.
 
 Partition leaders enforce this independently, because each keeps a per-PID state in the producer state snapshot (`.snapshot` files next to the log segments): the latest epoch, the last sequence numbers and the open transaction's first offset. A zombie that skips the coordinator and writes directly to a partition is still rejected when its epoch is lower than the one the partition has seen.
 
@@ -123,7 +123,7 @@ Fencing handles two cases:
 
 | Case | What happens |
 |---|---|
-| New instance starts while the old one is alive | `init_transactions` bumps the epoch; the old instance's next request fails with `PRODUCER_FENCED`; the application must stop that producer. |
+| New instance starts while the old one is alive | `init_transactions` bumps the epoch; the old instance's next request fails with `PRODUCER_FENCED` or `INVALID_PRODUCER_EPOCH`; the application must stop that producer. |
 | Old instance's delayed packets arrive late | The partition leader sees an old epoch and rejects them. |
 
 The case that epoch bumping on `init_transactions` alone does **not** cover is a delayed message from the *same* epoch but an *earlier transaction*. That gap is what KIP-890 closes.
@@ -139,18 +139,18 @@ KIP-890 closes the gap in layers:
 - **Broker verification.** Before writing transactional records for a partition, the broker verifies with the coordinator (`AddPartitionsToTxn` with a verify-only flag) that the partition really belongs to the ongoing transaction. This check is controlled by the broker config `transaction.partition.verification.enable`, default `true`.
 - **Epoch bump per transaction.** The coordinator bumps the epoch at every commit or abort and returns the new epoch to the client in the `EndTxn` response, so each transaction is uniquely identified by `(PID, epoch)`. A delayed message from transaction N carries the old epoch and is fenced. The client no longer sends `AddPartitionsToTxn` itself: the broker adds the partition implicitly on the first `Produce` of the transaction.
 
-The epoch bump is enabled by **transaction version 2** (TV2), a cluster-wide feature level named `transaction.version` and managed with the KRaft feature mechanism, so that a rolling upgrade can finish before it is switched on. In the Kafka source, `TransactionVersion` defines levels 0, 1 and 2, with level 2 described as "enables epoch bump per transaction and optimizations" and level 1 as flexible transactional state records. Clients must be new enough to speak the newer `EndTxn` and `Produce` versions.
+The epoch bump is enabled by **transaction version 2** (TV2), a cluster-wide feature level named `transaction.version` and managed with the KRaft feature mechanism, so that a rolling upgrade can finish before it is switched on. In the Kafka source, `TransactionVersion` defines levels 0, 1 and 2, with level 2 described as "enables epoch bump per transaction and optimizations" and level 1 as flexible transactional state records. Clients must be new enough to speak the newer `EndTxn` and `Produce` versions. A `kafka-dump-log.sh` run on a 4.4.0 cluster (`kafka-features.sh describe` showed `transaction.version` finalized at 2) showed the Java 4.4 client's epoch rising with every transaction: data at epoch 0, the commit marker at epoch 1, the next transaction's data at epoch 1, and so on, with the base sequence restarting at 0 in each transaction. The same cluster with confluent-kafka 2.16 (librdkafka 2.16.0) kept `producerEpoch: 0` for all of its transactions, so that client had not adopted the per-transaction bump.
 
 **Epoch exhaustion.** The epoch is a signed 16-bit value, so a bump on every transaction would run out after 32,767 transactions. The coordinator handles this by allocating a **new PID** when the epoch is about to overflow, and the client adopts it. This is invisible to applications but explains why a PID is not forever stable for a transactional id.
 
 **KIP-360 background.** Before KIP-890, recovering from some errors (such as an `UNKNOWN_PRODUCER_ID` after log truncation or id expiry) required a fatal client restart. KIP-360 let the producer bump its epoch to recover safely, and the later error-classification work (KIP-1050, in the next group) builds on it.
 
-> **Interview:** "A pod was replaced but the old one is only paused. What stops duplicates?" Model answer: "Fencing by epoch. The new pod calls `init_transactions` with the same `transactional.id`, so the coordinator keeps the PID, increments the epoch and aborts any transaction the old pod left open. When the old pod wakes up its requests carry the old epoch, and both the coordinator and the partition leaders reject them with `PRODUCER_FENCED`. That needs the id to be stable and tied to the input partitions, otherwise the new pod gets a different id and no one is fenced. KIP-890 additionally bumps the epoch per transaction, so even a delayed write from the same pod's previous transaction cannot be mistaken for part of the next one."
+> **Interview:** "A pod was replaced but the old one is only paused. What stops duplicates?" Model answer: "Fencing by epoch. The new pod calls `init_transactions` with the same `transactional.id`, so the coordinator keeps the PID, increments the epoch and aborts any transaction the old pod left open. When the old pod wakes up its requests carry the old epoch, and both the coordinator and the partition leaders reject them (`PRODUCER_FENCED` from the coordinator, `INVALID_PRODUCER_EPOCH` from partition leaders). That needs the id to be stable and tied to the input partitions, otherwise the new pod gets a different id and no one is fenced. KIP-890 additionally bumps the epoch per transaction, so even a delayed write from the same pod's previous transaction cannot be mistaken for part of the next one."
 :::
 
 ::: check
 ?? What does `init_transactions` do to an older producer with the same `transactional.id`?
-It bumps the epoch for that id and aborts the older instance's open transaction, so the older instance is fenced and gets `PRODUCER_FENCED` on its next request.
+It bumps the epoch for that id and aborts the older instance's open transaction, so the older instance is fenced and gets a fencing error (`PRODUCER_FENCED` or `INVALID_PRODUCER_EPOCH`) on its next request.
 
 ?? Why is a random `transactional.id` per process start a bug?
 A restarted instance gets a different id, so nothing fences the old instance and the old instance's open transaction is only cleaned up after the timeout.
@@ -200,7 +200,7 @@ How a record ends up in each state:
 | Producer dies, timeout passes | stay in the log | ABORT written by the coordinator | no |
 | Producer dies, new instance calls `init_transactions` | stay | ABORT written on init | no |
 
-Aborted data is not deleted. It remains until normal retention or compaction removes the segments, and `read_uncommitted` readers (for example a debugging tool) can still read it.
+Aborted data is not deleted. It remains until normal retention or compaction removes the segments, and `read_uncommitted` readers (for example a debugging tool) can still read it. A run on a 4.4.0 cluster showed all of this on one partition: two committed transactions, one aborted and one still open, plus a plain record written after the open one. `read_uncommitted` returned offsets 0, 1, 3, 5, 7 and 8 (the markers took offsets 2, 4 and 6), while `read_committed` returned only 0, 1 and 5 and its end offset was 7, the LSO, against a high watermark of 9. The plain record at offset 8 stayed hidden until the open transaction committed. A transaction opened with `transaction.timeout.ms=10000` and then left idle showed `Ongoing` in `kafka-transactions.sh list` and `CompleteAbort` about 30 seconds later, with the epoch bumped.
 
 ::: deeper
 **Compaction and transactions.** The log cleaner is transaction aware: it will not clean past the LSO, because records above it might be aborted, and it removes control markers only once they are old enough (`delete.retention.ms` governs marker retention, as for tombstones). A hanging transaction therefore blocks compaction of that partition's tail, one of the problems KIP-890 targets.
@@ -269,7 +269,7 @@ Before KIP-447 the only way to prevent a zombie from committing offsets was to g
 Where does the loop go wrong? Three rules:
 
 1. **On abort, rewind the consumer.** `abort_transaction()` undoes the output and the offsets, but the consumer's in-memory position has already moved past the batch. Seek each partition back to its last committed offset (or recreate the consumer) before the next attempt. Otherwise the batch is silently skipped, which loses data.
-2. **Skip nothing, even on empty polls.** Start a transaction only when there are records; empty transactions still cost round trips.
+2. **Do not open a transaction for an empty poll.** The Java client sends no `EndTxn` for a transaction in which nothing was sent (`TransactionManager` logs "Not sending EndTxn for completed transaction"), so an empty transaction costs little, but it also proves nothing: in a run on 4.4.0 a fenced zombie's empty begin and commit returned without error.
 3. **Use `read_committed` on the input** if the input topic is itself written transactionally, so that the stage never processes aborted upstream data. Chains of such stages give exactly-once across the whole pipeline.
 
 [[fig:ktxn_boundary]]
@@ -446,7 +446,7 @@ A mode where an external coordinator can take part in a Kafka transaction (two-p
 | Markers | COMMIT or ABORT control records written to every partition in the transaction |
 | `transaction.timeout.ms` | Producer 60 s default; broker cap `transaction.max.timeout.ms` is 15 min |
 | Epoch | Bumped on `init_transactions`; per transaction with KIP-890 TV2 |
-| Zombie | Old instance; rejected with `PRODUCER_FENCED` |
+| Zombie | Old instance; rejected with `PRODUCER_FENCED` (coordinator) or `INVALID_PRODUCER_EPOCH` (partition) |
 | LSO | min(high watermark, first offset of earliest open transaction) |
 | `isolation.level` | Default `read_uncommitted`; use `read_committed` to hide aborted data |
 | Offsets in a transaction | `send_offsets_to_transaction(positions, group_metadata)`, auto commit off |

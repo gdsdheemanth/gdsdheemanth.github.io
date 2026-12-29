@@ -54,7 +54,7 @@ KRaft raised the number of partitions a cluster can carry because metadata is re
 > **Tip:** Write the assumption down with the number: "48 partitions: 5 needed for 50 MB/s at 10 MB/s per consumer, tripled for growth, rounded up to a multiple of 12 brokers, matching the largest group we expect".
 
 ::: deeper
-**Where the limits come from.** The broker keeps an open file handle per log segment and, for the indexes, memory maps. The operations documentation recommends at least 100,000 allowed file descriptors for the broker process as a starting point and warns that `vm.max_map_count` (often about 65,535 by default) is consumed at two map areas per segment, so around 50,000 partitions can exhaust it and crash the broker with `OutOfMemoryError: Map failed`. Raise it with `sysctl` before you reach that count. Both numbers scale with partitions times (partition size divided by `segment.bytes`), so tiny segments make the problem worse.
+**Where the limits come from.** The broker keeps an open file handle per log segment and, for the indexes, memory maps. The operations documentation recommends at least 100,000 allowed file descriptors for the broker process as a starting point and warns that `vm.max_map_count` (often about 65,535 by default) is consumed at two map areas per segment, so tens of thousands of partitions can exhaust it (the documentation's own example is 50,000 partitions, which needs 100,000 map areas) and crash the broker with `OutOfMemoryError: Map failed`. Raise it with `sysctl` before you reach that count. Both numbers scale with partitions times (partition size divided by `segment.bytes`), so tiny segments make the problem worse.
 
 **Leader election at scale.** When a broker fails, the controller (the active KRaft quorum leader) picks a new leader from each affected partition's in-sync replicas and records the change in `__cluster_metadata`. Brokers then apply the metadata delta. With tens of thousands of led partitions, the window between failure and a stable leader for every partition is measurable in seconds, and clients see `NOT_LEADER_OR_FOLLOWER` and retry during it. Controlled shutdown avoids this by moving leaders away before the process stops, which is why the rolling restart procedure below always uses it. See [Replication and the controller](#krepl) for the election rules.
 
@@ -77,8 +77,8 @@ Shrinking would require merging logs and would break offsets and ordering; Kafka
 ::: resources
 - Blog: [How to choose the number of partitions](https://www.confluent.io/blog/how-choose-number-topics-partitions-kafka-cluster/) · Confluent's classic throughput and latency reasoning for partition counts
 - Docs: [Kafka operations](https://kafka.apache.org/43/operations/) · official operations guide: hardware, OS limits, basic operations, monitoring
-- Docs: [Hardware and OS](https://kafka.apache.org/43/operations/hardware-and-os/) · file descriptor and `vm.max_map_count` guidance
-- Docs: [Kafka topic configuration](https://kafka.apache.org/43/configuration/topic-configs/) · `segment.bytes`, `retention.ms`, `min.insync.replicas`
+- Docs: [Hardware and OS](https://kafka.apache.org/44/operations/hardware-and-os/) · file descriptor and `vm.max_map_count` guidance
+- Docs: [Kafka topic configuration](https://kafka.apache.org/44/configuration/topic-configs/) · `segment.bytes`, `retention.ms`, `min.insync.replicas`
 - Repo: [Kafka source, `Partitioner` and `Utils.murmur2`](https://github.com/apache/kafka) · the default key hashing in the clients module
 :::
 
@@ -132,7 +132,7 @@ Each partition gets one replica per rack, so a whole rack failing leaves two rep
 :::
 
 ::: resources
-- Docs: [Hardware and OS](https://kafka.apache.org/43/operations/hardware-and-os/) · disk, filesystem, page cache, file descriptor and memory-map guidance
+- Docs: [Hardware and OS](https://kafka.apache.org/44/operations/hardware-and-os/) · disk, filesystem, page cache, file descriptor and memory-map guidance
 - Docs: [Kafka operations](https://kafka.apache.org/43/operations/) · official operations guide, includes rack awareness and basic operations
 - Spec: [KIP-405: Kafka Tiered Storage](https://cwiki.apache.org/confluence/display/KAFKA/KIP-405%3A+Kafka+Tiered+Storage) · the remote tier design
 - Blog: [How to choose the number of partitions](https://www.confluent.io/blog/how-choose-number-topics-partitions-kafka-cluster/) · replication cost and latency in partition planning
@@ -173,7 +173,7 @@ The documentation states normal values of 0 for under-replicated partitions and 
 - `RemoteTimeMs`: waiting for other brokers; for produce with `acks=all` this is the follower replication wait and is non-zero by design. A rise means a slow follower or network. For fetch requests it is the long-poll wait for data and is not a problem.
 - `ResponseQueueTimeMs` and `ResponseSendTimeMs`: waiting for a network thread and sending the bytes; high values suggest saturated network threads or slow clients and links.
 
-**Consumer lag.** Lag is the log end offset of a partition minus the group's committed (or current) offset. Three sources exist. The command-line tool `kafka-consumer-groups.sh --describe --group billing` prints current offset, log end offset and lag per partition on demand. The consumer publishes `records-lag-max` (and a per-partition variant) in `kafka.consumer:type=consumer-fetch-manager-metrics`, measured from its current fetch position rather than its committed offset. External monitors read the committed offsets and the end offsets from the cluster: **Burrow** (from LinkedIn) evaluates a group's lag over a sliding window and classifies it as OK, warning or error depending on whether lag is stable, growing or stuck, which is more meaningful than a fixed threshold; exporters such as the Prometheus Kafka lag exporters expose lag as a metric for Grafana. A group that is "behind by 1 million" but shrinking is catching up; a group behind by 1,000 and growing is the real alarm. Lag in time (how old is the oldest unprocessed record) is often more useful to business owners than lag in messages.
+**Consumer lag.** Lag is the log end offset of a partition minus the group's committed (or current) offset. Three sources exist. The command-line tool `kafka-consumer-groups.sh --describe --group billing` prints current offset, log end offset and lag per partition on demand. The consumer publishes `records-lag-max` (and a per-partition variant) in `kafka.consumer:type=consumer-fetch-manager-metrics`, measured from its current fetch position rather than its committed offset. External monitors read the committed offsets and the end offsets from the cluster: **Burrow** (from LinkedIn) evaluates a group's lag over a sliding window and reports a status such as OK, warning (offsets advance but lag does not shrink) or error (offsets stalled or stopped), which is more meaningful than a fixed threshold; exporters such as the Prometheus Kafka lag exporters expose lag as a metric for Grafana. A group that is "behind by 1 million" but shrinking is catching up; a group behind by 1,000 and growing is the real alarm. Lag in time (how old is the oldest unprocessed record) is often more useful to business owners than lag in messages.
 
 **KRaft metrics.** On the controller side, watch the quorum metrics (`kafka.server:type=raft-metrics`: current state, leader, epoch, high watermark, commit latency) and the controller counters (`FencedBrokerCount`, `MetadataErrorCount`, `LastAppliedRecordLagMs`, which is 0 on the active controller). On the brokers, `kafka.server:type=broker-metadata-metrics` reports metadata load and apply errors, which should stay at zero.
 
@@ -203,11 +203,11 @@ Not by itself: lag shrinking means the group is catching up. Alert on lag that i
 :::
 
 ::: resources
-- Docs: [Kafka monitoring](https://kafka.apache.org/43/operations/monitoring/) · every broker, controller and client metric with MBean names and normal values
+- Docs: [Kafka monitoring](https://kafka.apache.org/44/operations/monitoring/) · every broker, controller and client metric with MBean names and normal values
 - Docs: [Kafka operations](https://kafka.apache.org/43/operations/) · overview of the operations guide, including consumer group tooling
 - Repo: [Burrow](https://github.com/linkedin/Burrow) · consumer lag evaluation by trend, with an HTTP API
 - Repo: [Cruise Control](https://github.com/linkedin/cruise-control) · collects broker load metrics that also feed rebalancing decisions
-- Docs: [Kafka broker configuration](https://kafka.apache.org/43/configuration/broker-configs/) · `replica.lag.time.max.ms`, `min.insync.replicas`, `unclean.leader.election.enable`
+- Docs: [Kafka broker configuration](https://kafka.apache.org/44/configuration/broker-configs/) · `replica.lag.time.max.ms`, `min.insync.replicas`, `unclean.leader.election.enable`
 :::
 
 ### Changing a live cluster: restarts, reassignment, quotas and regions
@@ -241,7 +241,7 @@ The throttle limits both leader and follower replication for the moving replicas
 
 **Quotas.** Quotas limit what a client can use so one runaway producer or a backfill job cannot hurt others. They are set with `kafka-configs.sh` against a user, a client id or both (user and client id is the most specific): `producer_byte_rate` and `consumer_byte_rate` in bytes per second, and `request_percentage` for the share of network and I/O thread time. By default clients have no limit. When a client exceeds its quota the broker does not reject the request; it delays the response by a throttle time, and the client's throttle metrics (`produce-throttle-time-avg`, and on the broker `throttle-time` in the `Produce`, `Fetch` and `Request` metric groups, ideally 0) show it. That makes a quota a rate limiter rather than an error source.
 
-**Cordoning log directories.** To retire a disk, you want new partitions to stop landing on it before you move the existing ones. The 4.3 operations documentation describes cordoning (KIP-1066): a broker config `cordoned.log.dirs` lists directories (or `*` for all) that must not receive new partitions or replicas; you then reassign the existing partitions away, remove the directory from `log.dirs` and restart.
+**Cordoning log directories.** To retire a disk, you want new partitions to stop landing on it before you move the existing ones. The 4.4 operations documentation describes cordoning (KIP-1066): a broker config `cordoned.log.dirs` lists directories (or `*` for all) that must not receive new partitions or replicas; you then reassign the existing partitions away, remove the directory from `log.dirs` and restart. Every entry must already be listed in the broker's `log.dirs`: on a 4.4.0 test cluster, cordoning `/data/disk2` on a broker that did not have it was rejected (`All entries in cordoned.log.dirs must be present in log.dirs or log.dir`), and after cordoning a broker's only directory, a new topic with replication factor 2 was placed on the other two brokers only, while replication factor 3 failed. The example below assumes `/data/disk2` is one of broker 1's `log.dirs`.
 
 ```bash
 bin/kafka-configs.sh --bootstrap-server b1:9092 --alter --entity-type brokers --entity-name 1 \
@@ -250,7 +250,7 @@ bin/kafka-configs.sh --bootstrap-server b1:9092 --alter --entity-type users --en
   --add-config 'producer_byte_rate=20971520,consumer_byte_rate=41943040'
 ```
 
-**Everyday tooling.** `kafka-topics.sh` creates, describes and alters topics; `kafka-configs.sh` changes dynamic configs for topics, brokers, users and client ids without a restart; `kafka-consumer-groups.sh` lists groups, describes members and lag, and resets offsets (dry run by default, `--execute` to apply, and only when the group has no active members; choose a reset like `--to-earliest`, `--to-datetime`, `--shift-by` or `--by-duration`); `kafka-dump-log.sh` prints the batches and records inside a segment file for debugging; the console producer and consumer test a topic by hand. The Admin client API (Java, and `confluent-kafka` in Python) does the same programmatically, which is how teams automate topic provisioning and ACLs.
+**Everyday tooling.** `kafka-topics.sh` creates, describes and alters topics; `kafka-configs.sh` changes dynamic configs for topics, brokers, users and client ids without a restart; `kafka-consumer-groups.sh` lists groups, describes members and lag, and resets offsets (dry run by default, `--execute` to apply, and only when the group has no active members; the 4.4.0 tool warns that Kafka 5.0 will require either `--dry-run` or `--execute`; choose a reset like `--to-earliest`, `--to-datetime`, `--shift-by` or `--by-duration`); `kafka-dump-log.sh` prints the batches and records inside a segment file for debugging; the console producer and consumer test a topic by hand. The Admin client API (Java, and `confluent-kafka` in Python) does the same programmatically, which is how teams automate topic provisioning and ACLs.
 
 **Multi-region.** A **stretch cluster** puts one cluster's brokers in several availability zones of one region with rack awareness; it needs low latency between sites because `acks=all` waits on replicas in other zones, and it is the default high-availability design. For separate regions use **MirrorMaker 2**, which is built on Kafka Connect and replicates topics, configs and consumer group offset checkpoints between clusters. In an **active-passive** design a standby cluster replicates the primary and takes over after failover; clients switch bootstrap servers and resume from translated offsets, accepting that the most recent records may not have been replicated. In an **active-active** design each region produces locally and replicates to the other, with source-cluster-prefixed topic names to prevent infinite loops; consumers must read both, and the data model must ensure two regions never update the same entity concurrently, because Kafka does not resolve conflicts.
 
@@ -281,10 +281,10 @@ The broker delays its responses by a throttle time; the client is slowed, not re
 
 ::: resources
 - Docs: [Kafka operations](https://kafka.apache.org/43/operations/) · basic operations: reassignment, throttles, quotas, cordoning, consumer groups
-- Docs: [Basic Kafka operations](https://kafka.apache.org/43/operations/basic-kafka-operations/) · the exact commands for reassignment, quotas and rack awareness
+- Docs: [Basic Kafka operations](https://kafka.apache.org/44/operations/basic-kafka-operations/) · the exact commands for reassignment, quotas and rack awareness
 - Repo: [Cruise Control](https://github.com/linkedin/cruise-control) · load-aware rebalancing goals and broker add or remove
 - Spec: [KIP-1066: Mechanism to cordon brokers and log directories](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1066%3A+Mechanism+to+cordon+brokers+and+log+directories) · the proposal for cordoning
-- Docs: [Geo-replication (MirrorMaker 2)](https://kafka.apache.org/43/operations/geo-replication-cross-cluster-data-mirroring/) · cross-cluster mirroring
+- Docs: [Geo-replication (MirrorMaker 2)](https://kafka.apache.org/44/operations/geo-replication-cross-cluster-data-mirroring/) · cross-cluster mirroring
 :::
 
 ## Security and Kubernetes
@@ -312,7 +312,7 @@ A building with three checks. The door is locked and the corridor is private (TL
 | `GSSAPI` | Kerberos tickets | Organisations with Kerberos or Active Directory |
 | `OAUTHBEARER` | A signed token (JWT) from an identity provider | Central identity, short-lived credentials, many clients |
 
-SCRAM credentials are created with `kafka-configs.sh --alter --add-config 'SCRAM-SHA-256=[iterations=8192,password=...]' --entity-type users --entity-name alice` after the cluster is running, and in KRaft the first credentials (including the one used between brokers) are bootstrapped when formatting storage with `kafka-storage.sh format --add-scram`. They must exist before the brokers start. The listener's login module is set per listener and mechanism, for example `listener.name.sasl_ssl.scram-sha-256.sasl.jaas.config`, and `sasl.mechanism.inter.broker.protocol` sets the mechanism between brokers.
+SCRAM credentials are created with `kafka-configs.sh --alter --add-config 'SCRAM-SHA-256=[iterations=8192,password=...]' --entity-type users --entity-name alice` after the cluster is running, and in KRaft the first credentials (including the one used between brokers) are bootstrapped when formatting storage with `kafka-storage.sh format --add-scram`. The credential used between brokers must exist before the brokers start; client credentials can be added or changed later with `kafka-configs.sh`, which was tested on 4.4.0 (a single-node cluster formatted with `--standalone --add-scram`, then `alice` added at run time). The listener's login module is set per listener and mechanism, for example `listener.name.sasl_ssl.scram-sha-256.sasl.jaas.config`, and `sasl.mechanism.inter.broker.protocol` sets the mechanism between brokers.
 
 **OAUTHBEARER in practice.** The client fetches a token from the identity provider's token endpoint (`sasl.oauthbearer.token.endpoint.url`) and presents it; the broker validates its signature against the provider's JWKS endpoint (`listener.name.<listener>.oauthbearer.sasl.oauthbearer.jwks.endpoint.url`). The documentation lists two grant types: `client_credentials`, which authenticates with a client secret or with a client assertion (RFC 7523), and the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant, which must be selected explicitly. Both let a client authenticate with a signed assertion instead of a long-lived shared secret. The default OAUTHBEARER implementation that accepts unsecured tokens is only for non-production use and must be replaced in production.
 
@@ -356,9 +356,9 @@ Mutual TLS principals are long distinguished names; rules shorten them so ACLs c
 
 ::: resources
 - Docs: [Kafka security](https://kafka.apache.org/43/security/) · overview of listeners, TLS, SASL and ACLs
-- Docs: [Authentication using SASL](https://kafka.apache.org/43/security/authentication-using-sasl/) · mechanisms, SCRAM setup, OAUTHBEARER grants, delegation tokens
-- Docs: [Authorization and ACLs](https://kafka.apache.org/43/security/authorization-and-acls/) · `StandardAuthorizer`, `kafka-acls.sh`, principal mapping
-- Docs: [Encryption and authentication using SSL](https://kafka.apache.org/43/security/encryption-and-authentication-using-ssl/) · keystores, truststores and client authentication
+- Docs: [Authentication using SASL](https://kafka.apache.org/44/security/authentication-using-sasl/) · mechanisms, SCRAM setup, OAUTHBEARER grants, delegation tokens
+- Docs: [Authorization and ACLs](https://kafka.apache.org/44/security/authorization-and-acls/) · `StandardAuthorizer`, `kafka-acls.sh`, principal mapping
+- Docs: [Encryption and authentication using SSL](https://kafka.apache.org/44/security/encryption-and-authentication-using-ssl/) · keystores, truststores and client authentication
 :::
 
 ### Kafka on Kubernetes with Strimzi

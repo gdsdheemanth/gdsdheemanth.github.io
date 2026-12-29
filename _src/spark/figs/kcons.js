@@ -13,7 +13,7 @@ kcons_loop: { t: "Two clocks on one consumer", cap: "The application thread call
     T(330, 94, "heartbeat", "sm", "start") + T(330, 172, "fetch", "sm") +
     T(20, 212, "No heartbeat for session.timeout.ms (45 s): process presumed dead, member removed.", "sm") +
     T(20, 232, "No poll() for max.poll.interval.ms (5 min): member leaves, partitions move, commits then fail.", "sm") +
-    T(20, 252, "With group.protocol=consumer both timeouts become broker-side group settings.", "sm")
+    T(20, 252, "With group.protocol=consumer, session and heartbeat timing are broker-side group settings.", "sm")
   ) },
 kcons_commit: { t: "Where the commit sits decides the guarantee", cap: "The same three steps in two orders. Commit after processing and a crash between steps replays records (at-least-once). Commit before processing and the same crash skips them (at-most-once).",
   svg: S("kcc1", 250, "Commit after versus before processing",
