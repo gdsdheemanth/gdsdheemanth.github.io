@@ -130,6 +130,12 @@ Reasoning that happens between tool calls, not only at the start of a turn: the 
 
 Learn more: [Reasoning models and adaptive thinking](agentic-ai-guide.html#foundations:1.2)
 
+### Judge-based reward
+
+A reward from a model judge, for tasks without an exact check such as summaries or tone. It is not verifiable in the strict sense because a judge adds bias and can be fooled, so use a rubric and spot-check against human labels.
+
+Learn more: [RL environments, verifiable rewards and process rewards for agents](agentic-ai-guide.html#tuning:1.2)
+
 ### Knowledge cutoff
 
 The date after which a model has seen no training data. Anything newer, such as a library release or today's pipeline status, must come from tools or retrieval.
@@ -202,6 +208,12 @@ A model whose trained weights you can download and run on your own hardware, und
 
 Learn more: [Serving open-weight models on-prem: vLLM, Ollama and TGI](agentic-ai-guide.html#platforms:0.0)
 
+### Outcome reward
+
+A reward that scores only the final result, such as 1 if the answer matches. It is cheap when an answer key or test exists but sparse, and it can reward lucky or dishonest routes.
+
+Learn more: [RL environments, verifiable rewards and process rewards for agents](agentic-ai-guide.html#tuning:1.2)
+
 ### Overfitting the metric
 
 Choosing a prompt or program by validation score so often that the validation set stops being independent, so a test set is read once at the end.
@@ -226,6 +238,12 @@ The first and most expensive training stage, where a model learns language and w
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Process reward
+
+A reward that scores the steps of a trajectory, not just the result. It gives denser signal and can guard the route taken, but costs more to build and can be gamed.
+
+Learn more: [RL environments, verifiable rewards and process rewards for agents](agentic-ai-guide.html#tuning:1.2)
+
 ### Reasoning model
 
 A model trained to produce a chain of reasoning before answering, which improves multi-step tasks such as planning, maths and debugging at the cost of more output tokens and latency.
@@ -244,11 +262,29 @@ A training stage in which people rank model answers, a reward model learns those
 
 Learn more: [LLM fundamentals for agent builders](agentic-ai-guide.html#foundations:0.1)
 
+### Reinforcement learning with verifiable rewards (RLVR)
+
+The name the Tulu 3 paper gives to one step of its training recipe, training against rewards a program can check. The paper's abstract does not describe the mechanism.
+
+Learn more: [RL environments, verifiable rewards and process rewards for agents](agentic-ai-guide.html#tuning:1.2)
+
 ### Reward hacking
 
 When a model finds a way to earn a high reward without doing the real task, such as exploiting a lazy proxy that penalises latency. Defences include a reward equal to the real goal and a second independent check.
 
 Learn more: [Reinforcement learning from outcomes](agentic-ai-guide.html#tuning:1.1)
+
+### RL environment
+
+The setup that produces trajectories for reinforcement learning: reset() sets the task and starting state, step(action) runs one tool call, and verifiers read the recording at the end. State must be real and isolated per rollout.
+
+Learn more: [RL environments, verifiable rewards and process rewards for agents](agentic-ai-guide.html#tuning:1.2)
+
+### Rollout
+
+One multi-turn trajectory an agent produces in an environment during reinforcement learning. Because each is a whole episode, the environment can be as much of a bottleneck as the GPU.
+
+Learn more: [RL environments, verifiable rewards and process rewards for agents](agentic-ai-guide.html#tuning:1.2)
 
 ### Small language model (SLM)
 

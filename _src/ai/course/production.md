@@ -2878,6 +2878,418 @@ Only in exceptional cases, when the modification uses more than one third of the
 - Docs: [Agent Payments Protocol (AP2)](https://ap2-protocol.org/) · signed mandates between agent, merchant and payment side
 :::
 
+## Operating agents in the real world
+
+The earlier production topics cover how one run behaves: limits, retries, guards, cost. This group is about running agents over time. A change to a prompt has to be released like code. Many agents are started by an event or a clock, not by a person typing. And a task that takes hours or days outlives any single context window. The documentation and posts named below were read on 2026-12-29.
+
+### Release management for agents: versioning, canaries and rollback
+
+::: plain
+A restaurant that changes a recipe does not swap it in for every table at once. It writes the new version down, has the chef taste it, serves it to a few tables, and keeps the old recipe card to go back to. A prompt is a recipe, and an agent release needs the same three habits: write it down, test it, and be able to go back in one step.
+:::
+
+In an agent, a lot of behaviour lives outside the code: the system prompt, tool descriptions and schemas, the model id, retrieval settings, thresholds. Changing any of them changes what users get, often more than a code change does, and often without a deploy. Treat that set as a **release bundle** with a version number: the prompt text, the tool definitions, the model id and the settings that were tested together. A prompt that expects a tool argument the new schema renamed is a bug that no single file shows.
+
+**Versions and aliases.** Two ideas carry the whole design. A **version** is immutable: once registered, it never changes, so "version 7" always means the same text. An **alias** (Langfuse calls it a label) is a movable name that points at a version, such as `production` or `canary`. Application code asks for the alias; a release is moving the pointer; a rollback is moving it back. Nothing is edited and nothing is deleted.
+
+**What the registries say.** Two open-source tools, read in their documentation.
+
+| | Langfuse prompt management | MLflow prompt registry |
+|---|---|---|
+| Versions | Automatic version id (for example #12), fetched with `version=` | Immutable; edit by registering a new version with `mlflow.genai.register_prompt()` |
+| Named pointers | Labels such as `production`, `staging`; one version can carry several labels | Aliases, such as `production` |
+| Default | No label or version given: the one labelled `production`. `latest` is maintained automatically | A bare name or `@latest` loads the latest version |
+| Fetch | `langfuse.get_prompt("movie-critic", label="staging")` | `prompts:/<name>@<alias>` or `prompts:/<name>/<version>` with `mlflow.genai.load_prompt()` |
+| Rollback | Set the `production` label on an earlier version in the UI; the SDK serves it on the next fetch | The docs list roll-backs as an alias use case |
+| Caching | Prompts are cached client-side by the SDK | Version URIs cached indefinitely by default; alias URIs have a 60-second TTL |
+| Traces | Prompts can be linked to traces, to analyse by version | Not read |
+
+Two details matter in practice. Langfuse is strict: asking for a label that no version carries returns a 404, with no fallback to `production`, and passing both `label` and `version` is a 400, so a typo fails visibly. And because both SDKs cache, a rollback is not instant: it reaches each running process when its cache refreshes, which is up to 60 seconds for MLflow aliases. Know your cache time before you promise a one-minute rollback.
+
+**A small registry, a gate and a canary.** The program below is a teaching stand-in, not Langfuse or MLflow code. It keeps immutable versions and aliases, scores a candidate on a frozen set through the eval gate, splits users with a stable hash, and rolls back by moving an alias. The Claude calls go to the local scripted server on port 29211, so it runs without a key. Version 3 ("Be terse") drops the JSON format the application needs, so the gate blocks it before any user sees it.
+
+[[fig:production_release]]
+
+```python
+import json, hashlib, anthropic
+
+cl = anthropic.Anthropic(base_url="http://127.0.0.1:29211/s/release_eval", api_key="dummy")
+MODEL = "claude-haiku-5-5"
+
+# ---------- a tiny prompt registry: immutable versions + movable aliases ----------
+class Registry:
+    def __init__(self): self.versions = {}; self.aliases = {}; self.history = []
+    def register(self, name, text):
+        v = len([k for k in self.versions if k[0] == name]) + 1
+        self.versions[(name, v)] = text; return v                 # a version never changes after this
+    def set_alias(self, name, alias, version):
+        self.aliases[(name, alias)] = version; self.history.append((alias, version))
+    def load(self, name, alias): return self.aliases[(name, alias)], self.versions[(name, self.aliases[(name, alias)])]
+
+# ---------- the eval gate: run the candidate prompt over a frozen set and score it ----------
+CASES = [("I want a refund", "refund"), ("refund my order please", "refund"), ("where is my parcel", "shipping"),
+         ("parcel is late", "shipping")] * 3
+def score(prompt):
+    ok = 0
+    for q, want in CASES:
+        out = cl.messages.create(model=MODEL, max_tokens=50, system=prompt, messages=[{"role": "user", "content": q}]).content[0].text
+        try: ok += json.loads(out)["category"] == want
+        except Exception: pass                                      # invalid JSON counts as a failure
+    return ok / len(CASES)
+
+def gate(reg, name, candidate_v, baseline_v, min_score=0.9):
+    cand, base = score(reg.versions[(name, candidate_v)]), score(reg.versions[(name, baseline_v)])
+    passed = cand >= min_score and cand >= base                    # absolute floor AND no regression
+    print(f"  gate v{candidate_v}: score {cand:.2f} vs baseline v{baseline_v} {base:.2f} -> {'PASS' if passed else 'BLOCK'}")
+    return passed
+
+# ---------- routing: stable canary split by user id (the same user always gets the same version) ----------
+def pick_alias(user_id, canary_pct):
+    bucket = int(hashlib.sha256(user_id.encode()).hexdigest(), 16) % 100
+    return "canary" if bucket < canary_pct else "production"
+
+reg = Registry(); N = "ticket-router"
+v1 = reg.register(N, "RETURN JSON like {\"category\": \"refund\"|\"shipping\"} for the ticket.")
+reg.set_alias(N, "production", v1)
+v2 = reg.register(N, "RETURN JSON like {\"category\": \"refund\"|\"shipping\"}. Pick refund only if money is mentioned.")
+v3 = reg.register(N, "Be terse. Reply with one word.")
+print("registered versions:", v1, v2, v3)
+
+print("candidate v3:"); 
+if gate(reg, N, v3, v1): reg.set_alias(N, "canary", v3)
+print("candidate v2:")
+if gate(reg, N, v2, v1): reg.set_alias(N, "canary", v2)
+
+users = [f"user{i}" for i in range(1000)]
+for pct in (5, 25, 100):
+    share = sum(pick_alias(u, pct) == "canary" for u in users) / len(users)
+    print(f"  canary at {pct}%: {share:.1%} of 1000 users get v{reg.load(N, 'canary')[0]}")
+
+# live metric for the canary (a number you would take from traces); the rollback rule is code, not a meeting
+live_error_rate = {"production": 0.01, "canary": 0.09}
+if live_error_rate["canary"] > 2 * live_error_rate["production"] + 0.02:
+    reg.set_alias(N, "canary", reg.load(N, "production")[0])      # roll back = move the alias, nothing is deleted
+    print("rollback: canary alias moved back to v%d" % reg.load(N, "canary")[0])
+else:
+    reg.set_alias(N, "production", reg.load(N, "canary")[0]); print("promoted")
+print("alias history:", reg.history)
+```
+
+Output:
+
+```text
+registered versions: 1 2 3
+candidate v3:
+  gate v3: score 0.00 vs baseline v1 1.00 -> BLOCK
+candidate v2:
+  gate v2: score 1.00 vs baseline v1 1.00 -> PASS
+  canary at 5%: 4.2% of 1000 users get v2
+  canary at 25%: 24.2% of 1000 users get v2
+  canary at 100%: 100.0% of 1000 users get v2
+rollback: canary alias moved back to v1
+alias history: [('production', 1), ('canary', 2), ('canary', 1)]
+```
+
+The gate has two rules, an absolute floor and no regression against the current production version, as in the [CI gate](#eval) of the evaluation section. The canary split hashes the user id, so one user keeps one version during the test, and the observed shares (4.2%, 24.2%) sit close to the target. The rollback rule is code: a canary error rate far above production moves the alias, and `alias history` keeps the audit trail.
+
+**Shadow, canary and in-flight runs.** In **shadow** mode the candidate runs on a copy of live traffic and its output is logged but never shown, so you compare it with production for free except for the tokens ([From prototype to production at a customer](#roles) uses shadow mode as the first rollout step). A **canary** shows a small share of users the candidate. Agents add one wrinkle: a run may take minutes or hours, so a release can land while runs are in flight. Anthropic's multi-agent research post describes its answer, rainbow deployments: gradually shifting traffic from the old version to the new while both run, because agents may be mid-process when an update arrives; it also built resumability so agents continue after errors. A simple rule that follows: pin the version when a run starts, and keep it for the whole run.
+
+**Promotion between environments.** Move the same immutable version through environments by moving aliases (`staging`, then `production`). Do not copy and edit the text per environment, because then production never runs what staging tested. Langfuse's page describes labels for environments, tenants and experiments for exactly this.
+
+> **Pitfall:** Rolling back the prompt and forgetting what the bad version already did. A release that wrote wrong values to a table needs a data fix as well. Combine rollback with the run log from [Durable execution](#production) so you can list the affected runs.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: Langfuse prompt management (overview and prompt version control pages), the MLflow prompt registry page, and Anthropic's multi-agent research system post. Ran: the registry, gate and canary program with `anthropic` 2.25.0 against the scripted server. Docs only, not run: every Langfuse and MLflow call.
+
+::: deeper
+**Gate on more than the average.** A prompt can raise the mean score and still break one critical case. Keep a list of critical cases that must never regress, and run the gate on slices (language, customer tier) as well as overall.
+
+**Canary size and time.** A 5% canary on a low-traffic agent may see too few runs to tell anything. Decide the minimum number of runs and the metric (error rate, tool errors, cost per run, user thumbs) before starting, as with the pilot gates in [Discovery and scoping](#roles).
+
+**Model changes are releases too.** A new model id in the bundle should pass the same gate. Provider-side model updates change behaviour without any change on your side, so keep the eval set running on a schedule against the live version.
+
+> **Interview:** "How do you ship a prompt change safely?" Prompts, tool specs, model id and settings are versioned together as a bundle in a registry; versions are immutable and aliases move. A candidate must pass the eval gate against production, then serves a small stable share of users as a canary while I watch error rate, tool errors and cost per run. Promotion and rollback both move an alias, so rollback is one step, limited only by cache time. Runs in flight keep the version they started with.
+:::
+
+::: check
+?? Why are prompt versions immutable while aliases are movable?
+Immutability means "version 7" always means the same text, so results can be traced to it. Movable aliases make release and rollback a pointer change with no edit or deletion.
+
+?? In the example, why does the canary split hash the user id instead of picking randomly per request?
+A hash gives each user the same version every time, so a conversation is not half old and half new, and the observed share stays near the target.
+
+?? Why is a rollback through an alias not instant?
+SDKs cache what they fetch. Langfuse caches client-side, and MLflow alias URIs have a 60-second TTL, so each process sees the move only when its cache refreshes.
+:::
+
+::: resources
+- Docs: [Langfuse prompt management](https://langfuse.com/docs/prompt-management/overview) · central versions, client caching, trace links
+- Docs: [Langfuse prompt version control](https://langfuse.com/docs/prompt-management/features/prompt-version-control) · labels, `production`, `latest`, rollback
+- Docs: [MLflow prompt registry](https://mlflow.org/docs/latest/genai/prompt-registry/) · immutable versions, aliases, URIs, caching
+- Blog: [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) · rainbow deployments and resumability
+- Blog: [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) · capability and regression evals
+:::
+
+### Event-driven, scheduled and ambient agents
+
+::: plain
+Most of a data platform runs without anyone typing: a file lands, a sensor fires, a clock ticks at 02:00. An ambient agent works the same way. It sits behind a queue or a schedule, wakes when something happens, does its work, and leaves a short note in an inbox for a person to read when they have time. The chat box is not required.
+:::
+
+LangChain's post on ambient agents defines them as agents that respond to events in an event stream, with two traits: they are not solely triggered by human messages, and several can run at the same time. The post notes they are not necessarily fully autonomous. This is the natural shape for data engineering: a pipeline fails, a schema changes, a file is late, a nightly report is due.
+
+**Triggers.** Everything that starts a run puts a small, structured event in front of the agent.
+
+| Trigger | Data engineering example | Watch out for |
+|---|---|---|
+| Webhook | Orchestrator reports a failed run | Duplicate delivery, forged calls |
+| Schedule (cron) | Nightly data quality digest | Overlap with a run still going |
+| Queue or stream message | A Kafka topic of pipeline events | Redelivery, ordering, a backlog |
+| File or table change | A late file arrives | Many events for one cause |
+
+**Scheduling in practice.** Use the scheduler you already trust: cron, Kubernetes CronJob, Airflow. Cloudflare's Agents SDK documents the same idea built in: `schedule(when, callback, payload?, options?)` takes a delay in seconds, a `Date` or a cron string, and `scheduleEvery(intervalSeconds, ...)` repeats at a fixed interval; the callback must be the name of a method on the agent. Schedules are stored in SQLite, so they survive restarts, and calling `schedule()` with the same cron string on every start adds one row, not many. The same page says a keep-alive heartbeat only prevents idle eviction, and deploys and crashes still interrupt work, so work that must finish needs a scheduled job or a workflow ([Durable execution and long-running agents](#production)).
+
+**Queue and dedupe.** Queues and webhooks usually deliver at least once, so the same event can arrive twice. Give every event an id and refuse to process an id twice, as you would for an idempotent pipeline load. Also add a step limit and a budget per run, rate limits per source, and a guard against loops: an agent action that produces an event that wakes the same agent.
+
+**Talking to a person.** LangChain's post names three modes for involving a human: **notify** (flag an event without acting), **question** (ask for missing information instead of guessing), and **review** (approve, edit or give feedback on a proposed action). An **agent inbox** presents these like an email inbox or ticket queue, so a person sees every open item. The post says the team started with Slack and found its notifications hard to manage. LangChain's open-source Agent Inbox (MIT licence; the repository is now archived and read-only) offers four responses per interrupt, accept, edit, respond and ignore, and connects to a LangGraph deployment where graphs call `interrupt` with a `HumanInterrupt` object; the inbox returns a list holding a `HumanResponse`, and developers read the first element. The idea carries over to any inbox: Slack threads, a ticket queue or email with approve and reject links.
+
+[[fig:production_ambient]]
+
+**A runnable sketch.** The program has a queue, a fake-clock scheduler with a 15-minute poll and a nightly digest, and a Claude agent with one tool that reports on a pipeline run. Results go to an inbox as `notify` or `review` items. The same webhook is delivered twice, and the second copy is skipped. A real deployment replaces the scheduler with cron or Airflow and the queue with Kafka or a database table; the agent loop is the one from earlier sections. The model calls go to the local scripted server.
+
+```python
+import json, queue, anthropic
+
+cl = anthropic.Anthropic(base_url="http://127.0.0.1:29211/s/ambient", api_key="dummy")
+MODEL = "claude-sonnet-5-6"
+TOOLS = [{"name": "get_run_status", "description": "Status of a pipeline run.",
+          "input_schema": {"type": "object", "properties": {"dag": {"type": "string"}}, "required": ["dag"]}}]
+
+def get_run_status(dag): return json.dumps({"dag": dag, "state": "waiting", "reason": "input file not found"})
+
+INBOX = []                                                   # stands in for Slack, email or an agent inbox UI
+def notify(mode, event_id, text): INBOX.append({"mode": mode, "event": event_id, "text": text})
+
+def run_agent(prompt):
+    messages = [{"role": "user", "content": prompt}]
+    for _ in range(5):                                       # step limit
+        r = cl.messages.create(model=MODEL, max_tokens=300, system="You watch data pipelines. Be brief.", tools=TOOLS, messages=messages)
+        messages.append({"role": "assistant", "content": r.content})
+        if r.stop_reason != "tool_use": return "".join(b.text for b in r.content if b.type == "text")
+        messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": b.id, "content": get_run_status(**b.input)}
+                                                     for b in r.content if b.type == "tool_use"]})
+    return "stopped: step limit"
+
+# ---------- the queue: events carry an id so a redelivery is not handled twice ----------
+events, seen = queue.Queue(), set()
+def handle(ev):
+    if ev["id"] in seen: print(f"  skip duplicate {ev['id']}"); return
+    seen.add(ev["id"])
+    answer = run_agent(f"Event: late file for orders_daily ({ev['detail']}). What should happen?")
+    notify("review", ev["id"], answer)                       # a person approves the suggested re-run
+
+# ---------- a cron-style scheduler on a fake clock (minutes since midnight), no sleeping ----------
+class Scheduler:
+    def __init__(self): self.jobs = []
+    def every(self, minutes, fn, name): self.jobs.append((minutes, fn, name))
+    def tick(self, now):
+        for minutes, fn, name in self.jobs:
+            if now > 0 and now % minutes == 0:
+                if name != "poll queue" or not events.empty(): print(f"t={now:4d} min  job {name}")
+                fn()
+
+def drain():
+    while not events.empty(): handle(events.get())
+def digest(): notify("notify", "digest", run_agent("Write the nightly digest line."))
+
+sched = Scheduler()
+sched.every(15, drain, "poll queue")                         # a webhook would put events on the queue at any time
+sched.every(1440, digest, "nightly digest")
+events.put({"id": "evt-1", "detail": "expected 02:00, now 02:20"})
+events.put({"id": "evt-1", "detail": "expected 02:00, now 02:20"})   # the same webhook delivered twice
+for now in range(0, 1441, 15): sched.tick(now)
+for m in INBOX: print(m)
+```
+
+Output:
+
+```text
+t=  15 min  job poll queue
+  skip duplicate evt-1
+t=1440 min  job nightly digest
+{'mode': 'review', 'event': 'evt-1', 'text': 'orders_daily is waiting on the upstream file. Suggested action: re-run after the file lands.'}
+{'mode': 'notify', 'event': 'digest', 'text': 'Nightly digest: 2 events handled, 1 needs review.'}
+```
+
+The poll at minute 15 handled `evt-1`, and the duplicate was skipped. The agent's suggestion is a `review` item, because re-running a pipeline is an action a person should approve ([Agent UX](#production) covers confirmation screens). The digest is a `notify` item.
+
+> **Pitfall:** Letting the event text steer the agent. An email subject, a ticket body or a log line in an event is untrusted input and a classic route for [prompt injection](#production). Give event-driven agents the narrowest tools, and make anything with side effects a `review` item.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: LangChain's "Introducing ambient agents" post, the Agent Inbox repository README, and Cloudflare's Agents scheduling reference. Ran: the queue, scheduler and agent program with `anthropic` 2.25.0 against the scripted server, on a fake clock. Docs only, not run: Agent Inbox and Cloudflare scheduling. The Apache Flink Agents documentation was not read for this topic.
+
+::: deeper
+**Identity.** A run nobody started has no user to act on behalf of. Give it a service identity with the least rights its job needs, and record which event caused which action ([Identity, authorisation and secrets for agents](#production)).
+
+**Backpressure.** A burst of 5,000 events must not become 5,000 parallel model calls. Cap concurrency, batch similar events ("12 files late for the same source"), and use a daily budget with an alert.
+
+**Quiet by default.** An inbox that fills with low-value notes trains people to ignore it. Count how many items get a response, and tune what is a notify item versus a daily digest. A notify item nobody reads is a cost.
+
+> **Interview:** "Design an agent that watches data pipelines overnight." Events from the orchestrator arrive through a queue with ids, so redelivery is harmless. A worker runs a bounded agent with read-only tools (run status, logs, lineage). The result goes to an inbox: notify for information, review for any proposed action such as a re-run, which a person approves. A nightly digest uses a scheduled run. I cap concurrency and cost, treat event text as untrusted, and track how many items people act on.
+:::
+
+::: check
+?? Why does the example give each event an id?
+Queues and webhooks can deliver an event more than once. The id lets the handler skip a second copy, as an idempotent load would.
+
+?? Match each mode to its meaning: notify, question, review.
+Notify flags an event without action; question asks the person for missing information; review asks them to approve, edit or give feedback on a proposed action.
+
+?? What does Cloudflare's documentation say a keep-alive heartbeat does not protect against?
+It only prevents idle eviction. Deploys and crashes still interrupt work, so work that must complete needs a scheduled job or a workflow.
+:::
+
+::: resources
+- Blog: [Introducing ambient agents](https://www.langchain.com/blog/introducing-ambient-agents) · definition and the notify, question and review modes
+- Repo: [Agent Inbox](https://github.com/langchain-ai/agent-inbox) · inbox UI for human-in-the-loop agents (archived)
+- Docs: [Cloudflare Agents: schedule tasks](https://developers.cloudflare.com/agents/api-reference/schedule-tasks/) · delay, date, cron and interval schedules
+- Docs: [Apache Airflow](https://airflow.apache.org/docs/) · the scheduler most data teams already run
+- Docs: [Kubernetes CronJob](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/) · cron on a cluster
+:::
+
+### Harness engineering for long-running agents
+
+::: plain
+A long project is not finished by someone with a perfect memory. It is finished by someone with a notebook, a to-do list and a habit of writing down where they stopped. The model is the person; the harness is the notebook, the list and the habits. For a task that lasts hours, the quality of that notebook often decides whether the work is finished.
+:::
+
+A **harness** is everything around the model: the loop, tools, how context is managed, planning, files, approvals and logging ([Agent loop](#foundations) is the core of it). For a short task the harness hardly matters. For a task that outlasts one context window, it carries the job. Three vendors describe the same set of pieces.
+
+| Piece | Microsoft Agent Framework | LangChain Deep Agents |
+|---|---|---|
+| Planning and todo tracking | Part of the Harness Agent | `write_todos` tool (opt-in since v0.7 through `TodoListMiddleware`); statuses `pending`, `in_progress`, `completed` |
+| Context management | Context compaction | Summarisation and offloading of large tool results |
+| Files | File access and memory | `ls`, `read_file`, `write_file`, `edit_file`, `delete`, `glob`, `grep`; `execute` only with a sandbox backend |
+| Delegation | Not listed in the overview | `task` tool for subagents, synchronous by default, async ones run in parallel; a `general-purpose` subagent by default |
+| Safety and visibility | Don't-ask-again tool approval, observability | Not covered in the overview |
+
+Microsoft's overview describes the Harness Agent as an opinionated agent for long, multi-step tasks. LangChain's is the `deepagents` package, created with `create_deep_agent`. The rest of this topic is about the habits that make any of them work.
+
+**Progress files and sessions.** Anthropic's post on harnesses for long-running agents describes a pattern for tasks that span many sessions. An **initializer** session runs first and sets up the environment: an `init.sh` script to start the project, a progress log, a first git commit and the feature list. Every later **coding** session reads those, does a small piece, and leaves things clean. The progress log, `claude-progress.txt`, works with git history so a fresh agent can see the state quickly. The feature list is JSON, each entry with `category`, `description`, `steps` and `passes`, and only `passes` may be changed; the post says JSON was chosen because the model is less likely to edit it inappropriately than Markdown. In the post's example there were over 200 features, all starting as failing. Failure modes and fixes from the post: declaring the project done too early (fix: a feature list and one feature per session), leaving a buggy or undocumented state (fix: git, progress notes, a basic test at the start, a commit and update at the end), and marking features done too early (fix: verify before setting `passes`). Unit tests and `curl` missed end-to-end faults; browser automation did better.
+
+**Compaction and resets.** Anthropic's later post on harness design separates two ways to handle a full context. A **reset** clears the window and starts a fresh agent from a structured handoff. **Compaction** summarises the earlier conversation in place so the same agent continues. The post reports that Sonnet 4.5 showed enough "context anxiety" that compaction alone was not enough and resets were needed, while Opus 4.5 largely removed the behaviour so the later harness dropped resets and used automatic compaction. A file-based handoff gives you both: a clean start and the state.
+
+**A runnable sketch.** A Claude agent migrates six tables. Session 1 is killed after three steps. The progress file, written atomically after every step, holds what is done and a summary note. Session 2 starts with an empty context and a system prompt built from that file, finishes the list, and compacts its transcript once it grows past a limit (here, characters stand in for tokens). The model calls go to the local scripted server.
+
+[[fig:production_harness]]
+
+```python
+import json, os, tempfile, anthropic
+
+cl = anthropic.Anthropic(base_url="http://127.0.0.1:29211/s/harness", api_key="dummy")
+MODEL = "claude-sonnet-5-6"
+TABLES = ["customers", "orders", "payments", "shipments", "returns", "reviews"]
+WORK = tempfile.mkdtemp(); PROGRESS = os.path.join(WORK, "progress.json")
+TOOLS = [{"name": "migrate_table", "description": "Copy one table to the new warehouse and check row counts.",
+          "input_schema": {"type": "object", "properties": {"table": {"type": "string"}}, "required": ["table"]}}]
+
+# ---------- the progress file: the only memory that survives a crash or a fresh session ----------
+def load_progress():
+    if os.path.exists(PROGRESS): return json.load(open(PROGRESS))
+    return {"done": [], "notes": "", "session": 0}              # an "initializer" session would create this and the todo list
+def save_progress(p): json.dump(p, open(PROGRESS + ".tmp", "w")); os.replace(PROGRESS + ".tmp", PROGRESS)   # atomic write
+
+def system_prompt(p):
+    todo = "\n".join(f"TODO: {t}" for t in TABLES if t not in p["done"])
+    return f"You migrate tables one at a time.\nDONE: {', '.join(p['done']) or 'nothing'}\nNOTES: {p['notes']}\n{todo}"
+
+def size(messages): return len(json.dumps(messages, default=str))     # crude token proxy: characters
+
+def compact(messages, p):
+    """Replace the whole transcript with a summary the model wrote, and keep the notes in the progress file."""
+    r = cl.messages.create(model=MODEL, max_tokens=300, system=system_prompt(p),
+                           messages=messages + [{"role": "user", "content": "SUMMARISE the work so far in two sentences."}])
+    p["notes"] = r.content[0].text; save_progress(p)
+    return [{"role": "user", "content": "Continue. Summary of earlier work: " + p["notes"]}]
+
+def session(max_steps, limit_chars=1500):
+    p = load_progress(); p["session"] += 1; save_progress(p)
+    messages = [{"role": "user", "content": "Migrate the remaining tables."}]
+    for step in range(max_steps):
+        if size(messages) > limit_chars:
+            messages = compact(messages, p); print(f"  session {p['session']} step {step}: compacted to {size(messages)} chars")
+        r = cl.messages.create(model=MODEL, max_tokens=300, system=system_prompt(p), tools=TOOLS, messages=messages)
+        messages.append({"role": "assistant", "content": r.content})
+        if r.stop_reason != "tool_use":
+            print(f"  session {p['session']} ends: {r.content[0].text}"); return p
+        results = []
+        for b in r.content:
+            if b.type == "tool_use":
+                p["done"].append(b.input["table"]); save_progress(p)        # write BEFORE moving on
+                print(f"  session {p['session']} step {step}: migrated {b.input['table']}")
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": f"{b.input['table']}: 100000 rows copied, counts match"})
+        messages.append({"role": "user", "content": results})
+    print(f"  session {p['session']} killed after {max_steps} steps (budget or crash)")
+
+print("session A (dies after 3 steps):"); session(3)
+print("progress file on disk:", open(PROGRESS).read())
+print("session B (fresh context, starts from the file):"); session(20, limit_chars=700)
+print("final:", load_progress()["done"])
+```
+
+Output:
+
+```text
+session A (dies after 3 steps):
+  session 1 step 0: migrated customers
+  session 1 step 1: migrated orders
+  session 1 step 2: migrated payments
+  session 1 killed after 3 steps (budget or crash)
+progress file on disk: {"done": ["customers", "orders", "payments"], "notes": "", "session": 1}
+session B (fresh context, starts from the file):
+  session 2 step 0: migrated shipments
+  session 2 step 1: migrated returns
+  session 2 step 2: migrated reviews
+  session 2 step 3: compacted to 145 chars
+  session 2 ends: All tables are migrated.
+final: ['customers', 'orders', 'payments', 'shipments', 'returns', 'reviews']
+```
+
+The file, not the transcript, is what survived the kill. Two details matter: the file is written before the loop moves on, so a crash costs at most one step, and the write goes to a temporary name that is then renamed, so a crash cannot leave half a file.
+
+**Harness portability and shelf life.** Keep what matters in plain, portable forms: state in files and a database, tools behind MCP ([MCP](#mcp)), prompts in a registry ([Release management](#production)), so a different harness can pick the work up. And expect parts of the harness to go stale. The harness design post says "every component in a harness encodes an assumption about what the model can't do on its own", and reports that Opus 4.6 made the sprint structure in its harness unnecessary while the planner and evaluator stayed useful. Test each part by removing it with the eval set in hand ([Building evaluation datasets](#eval)).
+
+> **Pitfall:** A progress file that lies. If the agent writes "done" before checking, the next session builds on a false base. Make the write follow a check (a test, a row count) and have each new session run a basic check before it trusts the file.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: Microsoft Agent Framework overview (Microsoft Learn), LangChain Deep Agents overview, and Anthropic Engineering posts "Effective harnesses for long-running agents" and "Harness design for long-running application development". Ran: the progress-file and compaction program with `anthropic` 2.25.0 against the scripted server. Docs only: all Microsoft and LangChain harness features. AI SDK's HarnessAgent was not read.
+
+::: deeper
+**Todo lists are for the model and the human.** A visible todo list gives the agent a plan to re-read after compaction and gives you a way to see progress ([Agent UX](#production)). The three statuses in Deep Agents' list (`pending`, `in_progress`, `completed`) are enough to show where the agent is.
+
+**Subagents protect context.** A subagent explores in its own window and returns one report, so the main agent's context holds the answer, not the search ([Multi-agent systems](#multiagent)). The cost is tokens; Anthropic's research post gives about 15 times a chat for multi-agent runs, so use it where the value is there.
+
+**Durability.** A progress file is a cheap form of what [Durable execution](#production) gives you with a workflow engine. Use the file for agent-level state and the engine for guaranteed resumption of the whole job.
+
+> **Interview:** "How do you make an agent finish a task that takes hours?" Split it so each session does one verified step. Keep state outside the context: a structured progress file and git, written after each step, which the next session reads first. Plan with a todo list, compact or reset the context when it fills, and delegate exploration to subagents. Mark work done only after a check, and re-test harness parts as models improve, because each one encodes an assumption that may go stale.
+:::
+
+::: check
+?? Why does the example write the progress file before the loop moves to the next step?
+So a crash or kill loses at most the step in progress. The next session reads the file and continues from the last completed step.
+
+?? What is the difference between a context reset and compaction?
+A reset starts a fresh agent from a structured handoff; compaction summarises earlier turns in place and the same agent continues.
+
+?? Why did Anthropic's feature list use JSON with only `passes` editable?
+The post says the model is less likely to edit JSON inappropriately than Markdown, and restricting edits to `passes` stops the agent from removing or rewriting tests.
+:::
+
+::: resources
+- Blog: [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) · initializer and coding sessions, progress file, feature list
+- Blog: [Harness design for long-running application development](https://www.anthropic.com/engineering/harness-design-long-running-apps) · planner, generator, evaluator, resets and compaction
+- Docs: [Microsoft Agent Framework overview](https://learn.microsoft.com/en-us/agent-framework/overview/) · the Harness Agent
+- Docs: [LangChain Deep Agents overview](https://docs.langchain.com/oss/python/deepagents/overview) · todos, files, subagents, summarisation
+- Blog: [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) · compaction and notes
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -2908,6 +3320,11 @@ Only in exceptional cases, when the modification uses more than one third of the
 | Measure a guard | Detection rate and false-positive rate on a labelled attack and benign set from your own traffic; the threshold is a dial |
 | Review against OWASP | Walk the LLM Top 10 (2026 list, LLM01 to LLM10) per agent: one control and one test per row |
 | Gate agent spending | Agent proposes only; payee allow-list, per-action and per-day limits, two approvers above a threshold, signed single-use approvals, hash-chained log |
+| Release a prompt change | Bundle (prompt, tool specs, model id, settings) as an immutable version; aliases point to versions; eval gate, canary, promote or roll back by moving an alias |
+| Split a canary | Hash the user id so each user keeps one version; pin the version for the whole run |
+| Run an agent on events | Queue with event ids and dedupe, step and cost limits per run, concurrency cap, read-only tools by default |
+| Talk to a person | Inbox items of three kinds: notify, question, review; actions needing approval are review items |
+| Run a long task | Progress file and git written after each step, todo list, compaction or reset, subagents for exploration, verify before marking done |
 
 ### Practice
 
@@ -3000,6 +3417,30 @@ At about 6,000 runs a day the API bill matches 3,650 USD a month. Before recomme
 
 ?? Answer to 5
 The ticket router comes out limited or minimal risk: transparency (employees should know they are talking to an AI, though it may be obvious), GDPR for names in tickets, AI literacy. The benefits assistant uses `access_to_public_benefits`, an Annex III area, so it is high-risk with the full set of duties from 2 December 2027, a DPIA, and Article 22 safeguards because its decisions have significant effects on people. Same kind of technology, different use, different law.
+
+::: try
+**6. Add a rollback rule that needs two bad signals.** In the release program, change the rollback so the alias moves back only when both the canary error rate is more than double production's and the canary has served at least 200 runs. Why require both?
+:::
+
+?? A solution to 6
+
+```python
+canary_runs = 140
+bad = live_error_rate["canary"] > 2 * live_error_rate["production"] + 0.02
+if bad and canary_runs >= 200:
+    reg.set_alias(N, "canary", reg.load(N, "production")[0]); print("rollback")
+elif bad:
+    print("hold: bad signal but only", canary_runs, "runs; keep watching")
+```
+
+A high error rate on very few runs can be chance, and rolling back on it makes every release flaky. The minimum run count keeps the rule from reacting to noise. For a safety signal (a forbidden tool call) roll back on the first occurrence instead.
+
+::: try
+**7. Make the harness crash-safe in the middle of a step.** In the harness program, a kill between `migrate_table` finishing and the progress write would repeat that table on restart. Change the code so a repeated table is harmless.
+:::
+
+?? A solution to 7
+Make the tool idempotent and record the intent first, as in the durable execution topic: write `{"in_progress": table}` to the progress file before calling the tool, and on restart check that table before moving on (for a copy, compare row counts and skip if they match). Then mark it done. A repeated migration of an already-matching table becomes a no-op, and a half-copied table is detected and redone.
 
 ### What comes next
 

@@ -4150,6 +4150,281 @@ Re-run the labelled set at the shorter dimension and compare recall@k and MRR wi
 - Docs: [Matryoshka embeddings in sentence-transformers](https://sbert.net/examples/sentence_transformer/training/matryoshka/README.html) · training and truncating with `truncate_dim`
 :::
 
+## Advanced and multimodal retrieval
+
+[RAG fundamentals](#memory), [Agentic RAG](#memory) and [Hybrid search and reranking](#memory) mentioned several techniques in a sentence each: rewriting, HyDE, ColBERT, Self-RAG, contextual retrieval. This group gives them worked detail, with numbers from the sources and from a small experiment that runs here. The second topic leaves text behind: scanned PDFs, slides and charts, where parsing to text loses what the page shows.
+
+The examples call the real `anthropic` SDK against the scripted local server from [Same task, every framework](#rosetta), so no key is needed. The scripted replies stand in for model output and are not shown. With a real key, remove the base-URL variable and the same code calls the real model.
+
+### Advanced RAG techniques in practice
+
+::: plain
+A librarian is asked, "What did the company say about revenue last quarter?" The shelves hold hundreds of reports, and the page that holds the answer says only "revenue grew 3%". Three fixes help. Stamp every page with its report's name so a page is never anonymous (contextual retrieval). Turn the vague question into a search a catalogue understands (query rewriting). Check whether the books that came back are any good before answering from them, and look again if not (corrective RAG).
+:::
+
+Each technique below fixes one specific failure of plain retrieval, so every item states the failure first.
+
+[[fig:memory_advrag]]
+
+**Query rewriting.** *Failure:* the user's words do not match the words in the index ("When did Acme start moving its data platform?" against a chunk that says "started the data platform migration"). A model rewrites the question into a search query: expand abbreviations, add entity names, split a compound question into parts. Rewriting adds a call per search and can drift from the user's intent, so log both queries.
+
+**HyDE (hypothetical document embeddings).** *Failure:* a short question and a long answer passage embed far apart. The HyDE paper (arXiv 2212.10496, abstract read 2026-12-29) has an instruction-following model write a hypothetical document that answers the query, embeds that document with an unsupervised contrastive encoder, and searches with the vector. The document may contain false details, but the paper says the encoder's "dense bottleneck" filters them out, because only what resembles real corpus text matches. It reports that HyDE significantly outperforms the unsupervised retriever Contriever, performs comparably to fine-tuned retrievers, and works across web search, question answering and fact verification in several languages. It costs one generation per query, helps when you have no labelled queries to fine-tune on, and fails when the model knows nothing about the domain, because its invented answer then points the wrong way.
+
+**Contextual retrieval.** *Failure:* the right chunk does not say what it is about. Anthropic's post on contextual retrieval (read 2026-12-29) prepends a short, chunk-specific context, usually 50 to 100 tokens, written by a model that sees the whole document and the chunk. The prefixed text is then both embedded and indexed with BM25. The post reports, as a drop in the share of top-20 results that miss the right chunk (baseline 5.7%): 3.7% with contextual embeddings (a 35% reduction), 2.9% with contextual embeddings plus contextual BM25 (49%), and 1.9% when a reranker also narrows the top 150 to the top 20 (67%). Because every chunk of a document uses the same document as input, prompt caching loads the document once. The post estimates a one-time cost of $1.02 per million document tokens under its own assumptions; recompute for your models. It also says that if the knowledge base is under 200,000 tokens (about 500 pages), you may skip retrieval and put everything in the prompt.
+
+**Late interaction.** *Failure:* one vector per chunk squeezes a passage into a single point and loses detail. ColBERT (arXiv 2004.12832, abstract read) encodes query and document separately, keeps a vector per token and scores them in a light interaction step after encoding. Its authors report roughly two orders of magnitude faster execution and four orders fewer floating-point operations per query than comparable BERT rankers, with competitive accuracy. The scoring rule, called MaxSim, is shown in code in [Multimodal and visual-document RAG](#memory), where the same idea is applied to page images.
+
+**Self-RAG and corrective RAG.** *Failure:* the system retrieves when it should not, or trusts passages that are off topic. Self-RAG (arXiv 2310.11511, abstract read) trains one model to retrieve on demand and to judge both the passages and its own output using special "reflection tokens"; its 7B and 13B models are reported to beat ChatGPT and retrieval-augmented Llama 2 chat on several tasks. It needs a trained model. Corrective RAG (arXiv 2401.15884, abstract read) works with any generator: a lightweight evaluator scores the retrieved documents and returns a confidence that selects the next action, a web search is added when the static corpus is weak, and retrieved documents are broken down and recomposed so the model sees key information only. A version you can build without training is a gate: if the best retrieval score is below a threshold, rewrite and search again, or widen the search, and if it is still low, say so.
+
+**Cache-augmented generation (CAG).** *Failure:* retrieval adds latency and errors for a small, stable corpus. The CAG paper (arXiv 2412.15605, abstract read) preloads the documents into a long-context model and caches its runtime state, so queries need no retrieval step. The abstract reports comparable or better results than RAG with less complexity, for knowledge bases of "limited and manageable size", as an option for certain applications, not a replacement. It matches Anthropic's 200,000-token suggestion above; see [Context window management](#memory).
+
+**A small experiment.** The corpus is invented: three quarterly reports (two for Acme, one for Borealis) of four chunks each, in which the same sentences repeat with different numbers ("Revenue grew by 3% over the previous quarter..."). Eight queries each have one right chunk. The index is a BM25 implementation with a crude stemmer, no embeddings. The contextual step is a real call per chunk, with the document in a cached system block. The scripted server writes the context sentence from the document title, weaker than a real model's. The rewrites and hypothetical answers were written by hand and are best-case.
+
+```python
+import math, re, json
+import anthropic
+from ragdata import DOCS, QUERIES
+client = anthropic.Anthropic(); MODEL = "claude-sonnet-5-6"
+
+# ---- a small BM25 index (k1=1.5, b=0.75) with lower-casing, stop words and a crude stemmer
+STOP = set("the a an of in to and by for did how what when will its over from was were is are at".split())
+def toks(t): return [re.sub(r"(ing|ed|es|s)$", "", w) for w in re.findall(r"[a-z0-9]+", t.lower()) if w not in STOP]
+class BM25:
+    def __init__(self, texts, k1=1.5, b=0.75):
+        self.docs = [toks(t) for t in texts]; self.k1, self.b = k1, b
+        self.avg = sum(map(len, self.docs)) / len(self.docs); n = len(self.docs)
+        df = {}
+        for d in self.docs:
+            for w in set(d): df[w] = df.get(w, 0) + 1
+        self.idf = {w: math.log(1 + (n - c + .5) / (c + .5)) for w, c in df.items()}
+    def scores(self, query):
+        out = []
+        for d in self.docs:
+            s = 0
+            for w in set(toks(query)):
+                f = d.count(w)
+                if f: s += self.idf.get(w, 0) * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * len(d) / self.avg))
+            out.append(s)
+        return out
+    def top(self, query, k=3):
+        sc = self.scores(query); return sorted(range(len(sc)), key=lambda i: -sc[i])[:k]
+
+chunks = [(title, c) for title, cs in DOCS.items() for c in cs]
+
+# ---- contextual retrieval: one model call per chunk. The whole document goes in a cached system block,
+#      so after the first call of each document the document tokens are read from the cache.
+def contextualise(title, chunk):
+    doc = "\n".join(DOCS[title])
+    r = client.messages.create(model=MODEL, max_tokens=100,
+        system=[{"type": "text", "text": "TASK=CONTEXT. Give one short sentence that situates the chunk within the document, for search."},
+                {"type": "text", "text": f'<document title="{title}">\n{doc}\n</document>', "cache_control": {"type": "ephemeral"}}],
+        messages=[{"role": "user", "content": f"<chunk>{chunk}</chunk>"}])
+    return r.content[0].text
+
+def ask(prefix, q): return client.messages.create(model=MODEL, max_tokens=150, messages=[{"role": "user", "content": f"{prefix}: {q}"}]).content[0].text
+
+plain = BM25([c for _, c in chunks])
+ctx = [contextualise(t, c) for t, c in chunks]
+contextual = BM25([f"{x} {c}" for x, (_, c) in zip(ctx, chunks)])
+print("example context:", ctx[0], "|", chunks[0][1], "\n")
+
+rewrites = [ask("REWRITE", q) for q, _ in QUERIES]
+hyde = [ask("HYDE", q) for q, _ in QUERIES]
+
+def evaluate(index, mode):
+    hit1 = hit3 = 0
+    for (q, gold), rw, hy in zip(QUERIES, rewrites, hyde):
+        text = {"raw": q, "rewrite": rw, "hyde": f"{q} {hy}", "rewrite+hyde": f"{rw} {hy}"}[mode]
+        top = index.top(text, 3); hit1 += top[0] == gold; hit3 += gold in top
+    return hit1 / len(QUERIES), hit3 / len(QUERIES)
+
+print(f"{'chunks indexed as':22} {'query':14} recall@1  recall@3")
+for name, index in [("raw text", plain), ("context + text", contextual)]:
+    for mode in ["raw", "rewrite", "hyde", "rewrite+hyde"]:
+        r1, r3 = evaluate(index, mode); print(f"{name:22} {mode:14} {r1:7.2f}  {r3:8.2f}")
+
+import os, urllib.request
+log = json.load(urllib.request.urlopen(os.environ["ANTHROPIC_BASE_URL"].rsplit("/s/", 1)[0] + "/_log"))
+ctx_calls = [r for r in log if r["body"].get("system") and "TASK=CONTEXT" in json.dumps(r["body"]["system"])]
+print("\ncontext calls:", len(ctx_calls), "| with a cache_control block:", sum("cache_control" in json.dumps(r["body"]["system"]) for r in ctx_calls))
+```
+
+```text
+example context: This chunk is from the Acme Corp Q2 2025 report. | Revenue grew by 3% over the previous quarter to 314 million euros. 
+
+chunks indexed as      query          recall@1  recall@3
+raw text               raw               0.62      0.88
+raw text               rewrite           0.62      1.00
+raw text               hyde              0.62      1.00
+raw text               rewrite+hyde      0.62      1.00
+context + text         raw               0.88      1.00
+context + text         rewrite           1.00      1.00
+context + text         hyde              0.88      1.00
+context + text         rewrite+hyde      1.00      1.00
+
+context calls: 12 | with a cache_control block: 12
+```
+
+Reading it: on plain chunks, recall@1 is 0.62 whatever the query looks like. Rewriting and HyDE lift recall@3 from 0.88 to 1.00 but cannot lift recall@1, because the chunks themselves do not contain the company name; the query can name Borealis and still not find it. Adding the context sentence lifts recall@1 to 0.88, and context plus rewriting reaches 1.00. The context prefix repairs the **index**; rewriting and HyDE repair the **query**, and no query fix can supply words the index lacks. The last line shows all 12 context requests carried a `cache_control` block; the scripted server cannot show cache hits, so measure those on the real API ([Context window management](#memory)).
+
+> **Pitfall:** Treating recall on a tiny corpus as a benchmark. Twelve chunks and eight queries show mechanism only; compare techniques on a labelled set of your own queries ([Hybrid search, reranking and evaluation of retrieval](#memory)).
+
+> **Tip:** Checked against the official documentation on 2026-12-29: Anthropic's contextual retrieval post, and the arXiv abstracts for HyDE, ColBERT, Self-RAG, corrective RAG and cache-augmented generation. All numbers attributed to them are the authors' own claims, not re-run here. The experiment ran with Python 3.12 and `anthropic` 2.25.0 against the scripted server.
+
+::: deeper
+**Order of adoption.** Hybrid search and a reranker, then a labelled recall test, then contextual prefixes if chunks look anonymous, rewriting if queries are conversational, HyDE only if recall@k improves, and trained approaches such as Self-RAG only with a team that can train and serve a model.
+
+**Costs.** Contextual retrieval is paid at index time, once per chunk and again when documents change; rewriting, HyDE and a reranker are paid on every query and add latency.
+
+> **Interview:** "Retrieval misses obvious answers. What do you try?" First I measure recall@k on labelled queries to see whether the miss is in retrieval or generation. If the right chunk is in the corpus but anonymous, I add a model-written context sentence to each chunk before indexing, with the document cached, and use it for both embeddings and BM25. If the queries are conversational, I rewrite them. I add a reranker, and a gate that retries when scores are low. I would avoid HyDE and trained methods until the cheaper steps show their limits, and I compare each step on the same labelled set.
+:::
+
+::: check
+?? In the experiment, why did rewriting not improve recall@1 on the plain chunks?
+The chunks did not contain the company names or quarters, so a query naming them had nothing to match. Rewriting changes the query; the missing words were an index problem, which the context prefix fixes.
+
+?? What does HyDE search with, and why can a wrong hypothetical answer still work?
+It searches with the embedding of a model-written hypothetical answer. The encoder maps it near real passages on the same topic, so false details mostly drop out. It fails when the model knows nothing about the domain.
+
+?? When might cache-augmented generation be better than RAG?
+For a small, stable knowledge base that fits in the context window: no retrieval step, no retrieval errors, and prompt caching keeps repeated cost and latency low.
+:::
+
+::: resources
+- Blog: [Anthropic: contextual retrieval](https://www.anthropic.com/news/contextual-retrieval) · the method, prompt caching cost and failure-rate numbers
+- Paper: [HyDE: precise zero-shot dense retrieval without relevance labels](https://arxiv.org/abs/2212.10496) · hypothetical documents for retrieval
+- Paper: [ColBERT](https://arxiv.org/abs/2004.12832) · late interaction over token vectors
+- Paper: [Self-RAG](https://arxiv.org/abs/2310.11511) · reflection tokens for retrieval and critique
+- Paper: [Corrective retrieval augmented generation](https://arxiv.org/abs/2401.15884) · retrieval evaluator, web search fallback, decompose-then-recompose
+- Paper: [Cache-augmented generation](https://arxiv.org/abs/2412.15605) · preloading a small knowledge base instead of retrieving
+:::
+
+### Multimodal and visual-document RAG
+
+::: plain
+Scan a restaurant bill with a phone and the text app may read the total wrongly, miss the stamp and ignore the pie chart on the back. A person glances at the page and sees all of it at once. Visual-document retrieval lets the search system do the glance: it indexes the picture of each page, not only the words that a parser managed to pull out.
+:::
+
+Plain RAG starts with text. For PDFs that are scans, slides, forms, charts or tables, getting the text right is the hard part: layout detection, OCR (optical character recognition), chunking and, for figures, captioning. Anything the pipeline misses never reaches the index. The only source read for this topic on the retrieval side is the ColPali paper, so claims about other visual retrievers are left out.
+
+[[fig:memory_visualrag]]
+
+**ColPali.** The paper (arXiv 2407.01449, full text read 2026-12-29) makes two contributions. **ViDoRe** is a benchmark of page-level retrieval tasks: queries matched to page images across text, figures, infographics and tables, in English and French, in areas such as financial reports, scanned documents and government and healthcare material. **ColPali** is a retriever that takes the page image itself. It extends the PaliGemma-3B vision-language model so that each image patch, and each query token, becomes a 128-dimension vector, and scores a query against a page by late interaction: for every query vector take its maximum dot product with the page's vectors, then sum. The training set had 118,695 query-page pairs (63% from academic datasets, 37% synthetic pages with questions written by Claude 3 Sonnet) and was English only by design.
+
+**What the paper reports.** On ViDoRe, average nDCG@5 (a ranking score from 0 to 100) was 81.3 for ColPali against 65.1 to 67.0 for the text pipelines it tested (an off-the-shelf parser with OCR or captioning, using BM25 or the BGE-M3 embedding model). A ColPali-style model that kept a single vector per page (BiPali) scored 58.8, so late interaction contributes much of the gain. On the TabFQuAD table task a BGE-M3 text pipeline with OCR reached 70.8 against 83.9 for ColPali. Indexing was simpler: 0.39 seconds per page for ColPali against 7.22 seconds for the parsing pipeline (the paper's per-page averages), and query encoding took about 30 ms against 22 ms for BGE. The price is storage: one vector per patch, 257.5 KB per page in the paper's setup, which the authors say compression and pooling can reduce. These are one group's results on their benchmark with small candidate pools (100 to 1,600 documents per task), so test on your own pages.
+
+**Generating from the page.** Finding the page is half the job. Claude's own handling of PDFs works the same way in spirit: the PDF support docs (read 2026-12-29) say each page is converted to an image and its extracted text is given alongside, so Claude can answer about charts and diagrams. Pages cost roughly 1,500 to 3,000 text tokens each plus up to 1,568 image tokens, and a request may include up to 600 pages (100 when the context window is under 1M tokens). A visual retriever therefore pairs with a generator that reads the retrieved page as an image, which is the last step of the sketch below. For the input side of vision see [Voice and multimodal agents](#multimodal).
+
+**A sketch with a stand-in.** The code below does not run a vision model and shows no ColPali result. Each page is described by a list of "patches", short concept words that stand in for what a vision encoder would see (a bar chart, a stamp, a table), plus the words an OCR engine would read. Word vectors are random hashes with a shared component for related words, so related words score close. The code scores six queries three ways: OCR word overlap, a single pooled vector per page and MaxSim over the patches. It then sends a small PNG to Claude as an `image` block, the shape the vision docs show, with `media_type` `image/png`.
+
+```python
+import base64, hashlib, math, re, struct, zlib
+import anthropic
+client = anthropic.Anthropic(); MODEL = "claude-sonnet-5-6"
+
+# ---------- STAND-IN: no vision model runs here. Each page is a list of "patches"; a patch is a few concept words
+# that a vision-language encoder would turn into one vector. OCR sees only the words printed on the page.
+PAGES = {
+ "p1 contents":      {"ocr": "Quarterly report 2025 contents",              "patches": ["title", "contents", "list", "page numbers"]},
+ "p2 revenue table": {"ocr": "Region revenue EMEA APAC AMER 314 120 90",    "patches": ["table", "revenue", "emea", "apac", "amer", "numbers"]},
+ "p3 growth slide":  {"ocr": "Growth by region",                            "patches": ["bar chart", "bars rising", "growth", "emea", "apac", "legend"]},
+ "p4 scanned invoice": {"ocr": "",                                          "patches": ["invoice", "stamp", "handwriting", "total", "signature"]},
+ "p5 architecture":  {"ocr": "Platform",                                    "patches": ["diagram", "boxes", "arrows", "kafka", "spark", "warehouse"]},
+ "p6 risks text":    {"ocr": "Risks late files migration delay",            "patches": ["paragraph", "risks", "late", "files", "migration"]},
+}
+QUERIES = [("which region grew fastest in the bar chart", "p3 growth slide"), ("what is the total on the signed invoice", "p4 scanned invoice"),
+           ("how does data flow from kafka to the warehouse", "p5 architecture"), ("revenue numbers per region", "p2 revenue table"),
+           ("what are the risks of late files", "p6 risks text"), ("table of contents", "p1 contents")]
+CONCEPT = {"grew": "growth", "fastest": "growth", "rising": "growth", "flow": "arrows", "data flow": "arrows", "chart": "bar chart", "bars": "bar chart",
+           "signed": "signature", "contents": "contents", "revenue": "revenue"}
+
+DIM = 64
+def h(word):                                  # a fixed pseudo-random vector per word
+    d = hashlib.sha512(word.encode()).digest()
+    return [(d[i] - 127.5) / 127.5 for i in range(DIM)]
+def unit(v): n = math.sqrt(sum(x * x for x in v)) or 1; return [x / n for x in v]
+def vec(word):                                # word vector plus a shared component for its concept, so related words are close
+    base = h(word); c = CONCEPT.get(word)
+    return unit([a + b for a, b in zip(base, h(c))] if c else base)
+def cos(a, b): return sum(x * y for x, y in zip(a, b))
+STOP = {"the", "is", "on", "of", "in", "what", "which", "how", "does", "to", "from", "are", "per"}
+def qwords(q): return [w for w in re.findall(r"[a-z]+", q.lower()) if w not in STOP]
+
+pages = {k: [vec(p) for p in v["patches"]] for k, v in PAGES.items()}
+
+def maxsim(q, patches):                       # late interaction: every query word picks its best patch, scores add up
+    return sum(max(cos(vec(w), p) for p in patches) for w in qwords(q))
+def pooled(q, patches):                       # one vector per page: mean of patches, mean of query words
+    mean = lambda vs: unit([sum(x) / len(vs) for x in zip(*vs)])
+    return cos(mean([vec(w) for w in qwords(q)]), mean(patches))
+def ocr_overlap(q, page):                     # text route: word overlap with whatever OCR found (BM25 would behave the same here)
+    return len(set(qwords(q)) & set(re.findall(r"[a-z]+", PAGES[page]["ocr"].lower())))
+
+def evaluate(name, score):
+    hits = 0; rows = []
+    for q, gold in QUERIES:
+        ranked = sorted(PAGES, key=lambda p: -score(q, p)); hits += ranked[0] == gold; rows.append(ranked[0] == gold)
+    print(f"{name:28} top-1 correct {hits}/{len(QUERIES)}   {''.join('Y' if r else '.' for r in rows)}")
+evaluate("OCR text, word overlap", lambda q, p: ocr_overlap(q, p))
+evaluate("one vector per page", lambda q, p: pooled(q, pages[p]))
+evaluate("late interaction (MaxSim)", lambda q, p: maxsim(q, pages[p]))
+
+# ---------- the real API shape for the last step: send the retrieved page image to Claude
+def tiny_png(w=32, h_=32):                    # a valid grey PNG built with the standard library, standing in for a rendered page
+    raw = b"".join(b"\x00" + b"\xcc" * w for _ in range(h_))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h_, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+page_png = base64.standard_b64encode(tiny_png()).decode()
+r = client.messages.create(model=MODEL, max_tokens=300, messages=[{"role": "user", "content": [
+    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": page_png}},
+    {"type": "text", "text": "Which region grew fastest? Answer from this page only and name the page."}]}])
+print(r.content[0].text)
+```
+
+```text
+OCR text, word overlap       top-1 correct 3/6   ...YYY
+one vector per page          top-1 correct 6/6   YYYYYY
+late interaction (MaxSim)    top-1 correct 6/6   YYYYYY
+(scripted reply) I received content blocks ['image', 'text']. A real model would read the chart on the page and answer.
+```
+
+The OCR route found 3 of 6: the chart page says only "Growth by region", the scanned invoice yields no text, and the architecture diagram yields one word. Both vector routes found all 6, so on six hand-made pages the stand-in cannot show an advantage of many vectors over one; the paper's 81.3 against 58.8 is the evidence for that, and it was not reproduced here. The reply line is scripted and only proves the request carried an `image` block and a `text` block.
+
+**When OCR is enough.** Born-digital PDFs with clean text and simple layout, where a good parser keeps tables as text, do not need a visual retriever. Consider one when your pages are scans, slides or infographics, when tables and charts carry the answers, or when parsing has become the slowest and most fragile step. A hybrid is common: a text index for clean pages and a visual index for the rest.
+
+> **Pitfall:** Forgetting storage and serving. A vector per patch means hundreds of vectors per page and an index that supports multi-vector scoring. Check that your vector database does, and estimate bytes per page before indexing a million pages; see [Vector databases for agents](#memory).
+
+> **Tip:** Checked against the official documentation on 2026-12-29: the ColPali paper (arXiv 2407.01449, full text, the only source for visual retrieval read), and the Claude vision and PDF support pages. The sketch ran with Python 3.12 and `anthropic` 2.25.0 against the scripted server. ColPali itself was not run and no result in this topic comes from running it.
+
+::: deeper
+**Why late interaction fits pages.** A page holds many separate things (a title, a table, a footnote). A query word can match the patch that contains the thing, while a single page vector averages them all. This is also why the multi-vector index is large.
+
+**Evaluation.** Build page-level labels from your own queries: for each query, the page that answers it. Measure recall@k for the text route, the visual route and both together, as in [Hybrid search, reranking and evaluation of retrieval](#memory). Compare answer quality too, since a found page can still be misread.
+
+**Limits stated by the paper.** The training data was English only by design, while the benchmark includes French tasks; check any model's language coverage before relying on it.
+
+> **Interview:** "Our PDFs are scans and slides, and the RAG answers are poor. What would you do?" I would check whether the parser is the problem: look at the extracted text for pages with failed answers. If charts, tables or scans are lost, I would try a visual retriever of the ColPali kind, which embeds page images as many vectors and scores a query by late interaction, and send the retrieved page image to a vision model to answer. I would keep a text index for clean pages, build a labelled page-level test from our own queries, and weigh the extra storage per page.
+:::
+
+::: check
+?? Why can a visual retriever find a page that OCR-based search misses?
+It embeds what the page looks like, including charts, stamps and layout, so a page with little or no readable text can still match. Text search only sees what the parser extracted.
+
+?? In the stand-in run, why is it wrong to conclude that late interaction beats single vectors?
+Six hand-made pages are too few, and both vector routes scored 6 of 6. The paper's comparison (81.3 against 58.8 average nDCG@5 for a single-vector variant) is the evidence, and it was not reproduced here.
+
+?? What is the main operational cost of ColPali-style retrieval?
+Storage and search over many vectors per page: 257.5 KB per page in the paper's setup, and an index that supports multi-vector scoring.
+:::
+
+::: resources
+- Paper: [ColPali: efficient document retrieval with vision language models](https://arxiv.org/abs/2407.01449) · ViDoRe benchmark, late interaction over page patches, latency and storage
+- Docs: [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision) · sending images to Claude, limits and token cost
+- Docs: [Claude PDF support](https://platform.claude.com/docs/en/build-with-claude/pdf-support) · pages processed as text plus image, page and size limits
+- Paper: [ColBERT](https://arxiv.org/abs/2004.12832) · the late interaction method ColPali builds on
+- Docs: [ViDoRe leaderboard and resources](https://huggingface.co/vidore) · the benchmark, data and models released by the authors
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -4178,6 +4453,13 @@ Re-run the labelled set at the shorter dimension and compare recall@k and MRR wi
 | Other vector stores | FAISS is a library of indexes (ids only); Chroma and LanceDB embed with metadata filters; Weaviate for hybrid and tenants on a server; Pinecone is managed |
 | Embedding models | Same model, dimension and input type for queries and documents; Claude has no embedding model; Voyage, Cohere or open BGE |
 | Choosing models | Measure recall@k and MRR on your own questions; truncate dimensions and add a reranker only after re-measuring |
+| Query rewriting | A model turns the question into a search query; fixes vocabulary gaps, cannot add words the index lacks |
+| HyDE | Search with the embedding of a model-written fake answer; no labels needed; one generation per query |
+| Contextual retrieval | A model-written sentence per chunk, with the document cached; embed and BM25-index the prefixed text; Anthropic reports 5.7% to 2.9% misses with BM25 added |
+| Late interaction | A vector per token (ColBERT) or per image patch (ColPali); score by MaxSim; more storage |
+| Self-RAG and corrective RAG | Self-RAG trains reflection tokens; corrective RAG scores retrieved documents and falls back to search; a score gate is the cheap version |
+| Cache-augmented generation | Preload a small, stable corpus and cache it instead of retrieving |
+| Visual-document RAG | Embed page images (ColPali) for scans, slides and charts; keep text search for clean pages |
 
 ### Practice
 
@@ -4291,6 +4573,13 @@ Reverse the dependency edges and walk them. In production the edges come from li
 
 ?? Answer to 5
 The tenant filter runs after the search (post-filtering): the inner query picks the top 5 across all tenants and the outer `WHERE` drops the rest, so small tenants often get nothing, and the search ranks other tenants' rows as part of a user's request. Put the filter in the same query as the ordering, `SELECT chunk_id, body FROM chunks WHERE tenant = $2 ORDER BY embedding <=> $1 LIMIT 5`, with an index on `tenant` and `SET hnsw.iterative_scan = strict_order` so the HNSW scan keeps going until five rows of that tenant are found (pgvector 0.8 and later). For strict isolation, add row-level security on `tenant` or partition the table per large tenant, and bind `$2` from the authenticated session, not from the model.
+
+::: try
+**6. Try a score gate.** In the advanced RAG experiment, retry with the rewritten query when the best BM25 score on the plain index is below a threshold. Print the top score of each query next to whether the top result was right, and say whether a threshold can separate hits from misses.
+:::
+
+?? Answer to 6
+In the run the top scores were: hits 1.21, 4.46, 3.76, 4.71 and 4.50, and misses 3.37, 3.76 and 2.48. A miss scored 3.76, the same as a hit, so no threshold separates them. The wrong chunks (the same sentence from another company or quarter) match the query words just as strongly as the right one. A score gate cannot see that, and the fix is in the index: the context prefix. Corrective RAG's evaluator is a trained or model-based judge for this reason, not a threshold on a keyword score.
 
 ### What comes next
 

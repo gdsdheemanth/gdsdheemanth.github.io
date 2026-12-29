@@ -89,6 +89,20 @@ roles_case3:{ t:"Example case 3: policy questions with citations", cap:"Invented
   B(20, 130, 130, 56, "box", ["Question", "from analyst"]) + B(180, 130, 130, 56, "ka", ["Retrieve", "top passages"]) + B(340, 130, 150, 56, "sp", ["Answer + quotes", "refuse if no source"]) + B(540, 130, 200, 56, "st", ["Confidence check", "low: send to reviewer"]) +
   A("ro10", "M150 158 L176 158") + A("ro10", "M310 158 L336 158") + A("ro10", "M490 158 L536 158") + A("ro10", "M415 76 L415 100 L245 100 L245 126", "ln dash") +
   B(540, 20, 200, 56, "okf", ["Reviewer verdicts", "become test cases"]) + A("ro10", "M640 130 L640 80", "acc") +
-  B(180, 216, 380, 40, "fill", ["Weekly eval run: citation accuracy, refusal rate"]) + A("ro10", "M740 48 L752 48 L752 236 L564 236", "ln dash")) }
+  B(180, 216, 380, 40, "fill", ["Weekly eval run: citation accuracy, refusal rate"]) + A("ro10", "M740 48 L752 48 L752 236 L564 236", "ln dash")) },
+
+roles_roi:{ t:"From cost per run to a phased rollout", cap:"First turn the use case into numbers: today's baseline, the unit cost of one run, the value of one run and the payback. Then roll out in phases, and move on only when the measured metric clears the gate. The numbers in the course example are labelled illustrative.", svg:S("ro20", 250, "Top row: baseline, unit cost, value per run, payback. Bottom row: pilot, limited rollout, broad rollout, each passing through a metric gate.",
+  B(15, 25, 160, 60, "pr", ["1 Baseline", "time, cost, errors today"]) +
+  B(205, 25, 160, 60, "box", ["2 Unit cost", "per run, with retries"]) +
+  B(395, 25, 160, 60, "ka", ["3 Value per run", "time x rate x adoption"]) +
+  B(585, 25, 160, 60, "okf", ["4 Payback", "build + run vs value"]) +
+  A("ro20", "M175 55 L199 55") + A("ro20", "M365 55 L389 55") + A("ro20", "M555 55 L579 55") +
+  T(20, 128, "Then roll out in phases:", "sm") +
+  B(15, 145, 170, 60, "sp", ["Pilot", "one team, measured"]) +
+  B(255, 145, 170, 60, "sp", ["Limited", "more teams, budget cap"]) +
+  B(495, 145, 170, 60, "sp", ["Broad", "owners, handover"]) +
+  A("ro20", "M185 175 L249 175") + A("ro20", "M425 175 L489 175") +
+  T(217, 165, "gate", "sm", "middle") + T(457, 165, "gate", "sm", "middle") +
+  T(380, 235, "A gate is a metric and a threshold agreed before the pilot starts", "sm", "middle")) }
 
 });

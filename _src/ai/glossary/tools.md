@@ -134,6 +134,12 @@ The model's ability to return a structured request to call a named function with
 
 Learn more: [How function calling works](agentic-ai-guide.html#tools:0.0)
 
+### Generative UI
+
+Letting an agent decide what appears on screen. The common safe form has the agent call a tool naming a component your front-end already has, and your code draws it from a fixed list; rendering model-written HTML is riskier.
+
+Learn more: [Generative UI and agent front-ends](agentic-ai-guide.html#interfaces:0.0)
+
 ### Grounding with Google Search
 
 A Gemini feature turned on with a `google_search` tool, where answers come with sources from Google Search.
@@ -163,6 +169,12 @@ Learn more: [Images, PDFs and documents as inputs](agentic-ai-guide.html#multimo
 The flag on a Claude `tool_result` block that tells the model the tool failed. Put an actionable message in the content so the model can fix its call instead of guessing.
 
 Learn more: [Tool results, errors and retries](agentic-ai-guide.html#tools:0.2)
+
+### LocalPythonExecutor
+
+The smolagents executor that walks the code's syntax tree and runs it one operation at a time, refusing imports unless authorised and capping operations. It is a first layer, and a container is still needed for real isolation.
+
+Learn more: [Data-science and notebook agents](agentic-ai-guide.html#dataplatforms:1.0)
 
 ### MicroVM
 
@@ -235,6 +247,12 @@ Learn more: [Sandboxes for agent code: E2B, Modal, Daytona, gVisor and Firecrack
 How computer use works: Claude names pixel positions in the screenshots the application returns. The API does not shrink images, so an oversized screenshot must be resized and the coordinates scaled back.
 
 Learn more: [Computer use with Claude](agentic-ai-guide.html#codingagents:1.2)
+
+### Seatbelt and bubblewrap
+
+The operating-system sandbox tools Claude Code uses on the user's machine: Seatbelt on macOS and bubblewrap on Linux. They restrict file and network access for commands, but the documentation says a container or virtual machine is needed for a hard security boundary.
+
+Learn more: [Containing agents: sandbox layers, network egress and permission modes](agentic-ai-guide.html#safety:0.0)
 
 ### Server tool
 

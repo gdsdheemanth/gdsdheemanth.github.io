@@ -14,6 +14,12 @@ A list of sampled production traces waiting for a person to label them. Labels f
 
 Learn more: [Observability platforms](agentic-ai-guide.html#eval:1.1)
 
+### Answer-key leakage
+
+An agent with web search finding a benchmark's answers in public sources, or even its source code. Blocking URLs was not enough, and blocking any search result containing variations of the benchmark name was the most effective step Anthropic reports.
+
+Learn more: [Evaluation integrity: contamination, eval awareness and infrastructure noise](agentic-ai-guide.html#eval:3.1)
+
 ### Arize Phoenix
 
 An open-source LLM observability and evaluation tool (Elastic License 2.0) that runs as a single container and ingests OpenTelemetry traces.
@@ -43,6 +49,18 @@ Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 A commercial platform for evaluations, experiments, datasets, tracing and online scoring. In Python an evaluation is an `Eval(...)` call with data, a task and scorers, run with the `bt eval` command.
 
 Learn more: [Platforms: Braintrust and W&B Weave beside Langfuse, Phoenix and LangSmith](agentic-ai-guide.html#eval:2.2)
+
+### BrowseComp
+
+A benchmark of 1,266 hard web-research problems. Anthropic's report on it found answers taken from benchmark material that was public, and two runs where the model suspected a test and worked out the answer key.
+
+Learn more: [Evaluation integrity: contamination, eval awareness and infrastructure noise](agentic-ai-guide.html#eval:3.1)
+
+### Canary string
+
+A unique marker placed in evaluation files so leaked copies can be found in other data. It is one check for keeping a private held-out set private.
+
+Learn more: [Evaluation integrity: contamination, eval awareness and infrastructure noise](agentic-ai-guide.html#eval:3.1)
 
 ### Capability eval and regression eval
 
@@ -74,6 +92,18 @@ An open-source Python evaluation library (Apache-2.0) that works like pytest. Yo
 
 Learn more: [Eval frameworks: promptfoo, DeepEval, Ragas, Inspect and OpenAI Evals](agentic-ai-guide.html#eval:2.0)
 
+### End-state check
+
+Deciding pass or fail by what the agent changed, such as the rows in a refund table, and not by how the reply was worded. A fluent reply can still refund the wrong order.
+
+Learn more: [Simulation testing: user and environment simulators for multi-turn agents](agentic-ai-guide.html#eval:3.0)
+
+### Environment simulation
+
+Replacing real tools with simulated ones in a test so tool results can be controlled. Google ADK's environment simulation can inject errors per tool.
+
+Learn more: [Simulation testing: user and environment simulators for multi-turn agents](agentic-ai-guide.html#eval:3.0)
+
 ### Eval (evaluation)
 
 A repeatable test of an AI system: a set of cases, a way to run the system on them and a grader that scores each result. The agent equivalent of a test suite.
@@ -92,6 +122,12 @@ The text-to-SQL metric that runs generated and gold SQL on the same snapshot and
 
 Learn more: [Agent benchmarks](agentic-ai-guide.html#eval:0.4)
 
+### Failure injection
+
+Making a simulated tool fail on purpose, at a chosen probability with a fixed seed, to test that the agent retries, tells the user and does not claim success. A live tool almost never fails on demand.
+
+Learn more: [Simulation testing: user and environment simulators for multi-turn agents](agentic-ai-guide.html#eval:3.0)
+
 ### GAIA
 
 A benchmark of general assistant questions that need browsing, files and reasoning, graded by exact match on a short answer.
@@ -109,6 +145,12 @@ Learn more: [Tracing agents with OpenTelemetry](agentic-ai-guide.html#eval:1.0)
 A curated set of cases with expert-approved answers that the system must get right. Critical golden cases should never regress.
 
 Learn more: [Building evaluation datasets](agentic-ai-guide.html#eval:0.1)
+
+### Infrastructure noise
+
+Score differences caused by the resources a run gets, not by the agent. Anthropic ran Terminal-Bench 2.0 under six resource settings, so pin CPU, memory, disk and time limits and record them with the score.
+
+Learn more: [Evaluation integrity: contamination, eval awareness and infrastructure noise](agentic-ai-guide.html#eval:3.1)
 
 ### Inspect (inspect-ai)
 
@@ -151,6 +193,12 @@ Learn more: [LLM-as-a-judge](agentic-ai-guide.html#eval:0.2)
 A statistical test for whether two systems differ on the same set of pass or fail cases. Used to decide whether a change really improved or hurt an agent.
 
 Learn more: [Trajectory and tool-call evaluation](agentic-ai-guide.html#eval:0.3)
+
+### MLflow Tracing
+
+The Databricks tracing feature that records inputs, outputs, latency, token usage and cost for each agent step as a tree of spans. Traces can be stored as Unity Catalog Delta tables and queried with SQL.
+
+Learn more: [Databricks Agent Bricks, Genie and Unity governance](agentic-ai-guide.html#dataplatforms:0.1)
 
 ### Observability
 
@@ -206,6 +254,12 @@ The tools, prompt, retry policy and number of attempts around a model. The same 
 
 Learn more: [Measuring coding agents](agentic-ai-guide.html#codingagents:0.2)
 
+### Scenario (persona and goal)
+
+One test conversation for a multi-turn agent, made of a starting message, a hidden goal, a persona, a stop rule and a check. Google ADK stores these in a ConversationScenario with a starting prompt, conversation plan and user persona.
+
+Learn more: [Simulation testing: user and environment simulators for multi-turn agents](agentic-ai-guide.html#eval:3.0)
+
 ### Span
 
 One timed operation in a trace, such as a model call or a tool call, with attributes and a parent. A trace is the tree of spans for one agent run.
@@ -253,6 +307,12 @@ Learn more: [Trajectory and tool-call evaluation](agentic-ai-guide.html#eval:0.3
 One attempt at a task. Because agent outputs vary, a task is run in several trials, and results are reported as pass@k and pass^k.
 
 Learn more: [Anthropic's agent-eval guidance](agentic-ai-guide.html#eval:2.4)
+
+### User simulator
+
+A model or script that plays the user in a multi-turn test, replying to the agent according to a hidden goal and a persona until a stop word or turn limit. A scripted user is cheap and repeatable; a model-driven one finds new paths but costs tokens and varies between runs.
+
+Learn more: [Simulation testing: user and environment simulators for multi-turn agents](agentic-ai-guide.html#eval:3.0)
 
 ### W&B Weave
 

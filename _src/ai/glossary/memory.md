@@ -32,6 +32,12 @@ A classic keyword ranking function that scores documents by how often query term
 
 Learn more: [Hybrid search, reranking and evaluation of retrieval](agentic-ai-guide.html#memory:2.2)
 
+### Cache-augmented generation (CAG)
+
+Preloading the documents of a small, stable corpus into a long-context model and caching its runtime state, so queries need no retrieval step. It avoids retrieval latency and errors for that kind of corpus.
+
+Learn more: [Advanced RAG techniques in practice](agentic-ai-guide.html#memory:4.0)
+
 ### Checkpoint
 
 A saved snapshot of an agent's state after a step, keyed by thread. Any worker can resume from it after a crash or an approval, which is why tools must be idempotent.
@@ -61,6 +67,12 @@ Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-g
 A late-interaction retrieval model that keeps one vector per token and scores documents by matching query tokens to document tokens. More precise than one vector per chunk, at higher storage cost.
 
 Learn more: [Hybrid search, reranking and evaluation of retrieval](agentic-ai-guide.html#memory:2.2)
+
+### ColPali
+
+A model for retrieving document pages as images using late interaction, so scans, slides, charts and tables need no OCR first. On ViDoRe it scored an average nDCG@5 of 81.3 against 65.1 to 67.0 for the text pipelines the paper tested.
+
+Learn more: [Multimodal and visual-document RAG](agentic-ai-guide.html#memory:4.1)
 
 ### Compaction
 
@@ -188,6 +200,12 @@ An embedded vector database that keeps vectors and data together in files and ru
 
 Learn more: [Weaviate, Pinecone, Chroma, LanceDB and FAISS](agentic-ai-guide.html#memory:3.0)
 
+### Late interaction
+
+Scoring query and document through one vector per token instead of one vector per chunk, as in ColBERT, so detail is not squeezed into a single point. The index is larger.
+
+Learn more: [Advanced RAG techniques in practice](agentic-ai-guide.html#memory:4.0)
+
 ### Long-term memory
 
 Information an agent keeps across sessions, such as user preferences, facts and lessons, stored outside the model and recalled when relevant. Usually split into semantic, episodic and procedural memory.
@@ -242,6 +260,18 @@ A tool that lets the model read and write its own memory files. Claude's memory 
 
 Learn more: [Memory systems in practice](agentic-ai-guide.html#memory:1.1)
 
+### nDCG
+
+A ranking score from 0 to 100 that rewards putting the right items near the top of the results. ColPali's results use nDCG@5.
+
+Learn more: [Multimodal and visual-document RAG](agentic-ai-guide.html#memory:4.1)
+
+### Optical character recognition (OCR)
+
+Turning an image of text into text. In a plain RAG pipeline, whatever OCR and layout detection miss never reaches the index.
+
+Learn more: [Multimodal and visual-document RAG](agentic-ai-guide.html#memory:4.1)
+
 ### pgvector
 
 The PostgreSQL extension that adds vector column types and HNSW and IVFFlat indexes, so embeddings sit next to the rows they describe and filters are plain SQL. The usual first choice on-prem.
@@ -271,6 +301,12 @@ Learn more: [Context window management: compaction, summarisation and caching](a
 The different prefixes many retrieval models expect for the two sides of a search. Voyage and Cohere set them with an `input_type` option, and open models use prompt prefixes.
 
 Learn more: [Embedding and reranker models: Voyage, Cohere and BGE](agentic-ai-guide.html#memory:3.1)
+
+### Query rewriting
+
+Having a model turn the user's question into a better search query, for example by expanding abbreviations, when the user's words do not match the words in the index.
+
+Learn more: [Advanced RAG techniques in practice](agentic-ai-guide.html#memory:4.0)
 
 ### Recall@k
 
@@ -343,6 +379,18 @@ Learn more: [Context window management: compaction, summarisation and caching](a
 A database built to store embeddings and run fast similarity search with filters. On-prem choices include pgvector inside PostgreSQL, Qdrant, Milvus and OpenSearch.
 
 Learn more: [Vector databases for agents: pgvector, Qdrant, Milvus and OpenSearch](agentic-ai-guide.html#memory:2.4)
+
+### ViDoRe
+
+The benchmark introduced with ColPali: page-level retrieval tasks that match queries to page images across text, figures, infographics and tables, in English and French.
+
+Learn more: [Multimodal and visual-document RAG](agentic-ai-guide.html#memory:4.1)
+
+### Visual-document RAG
+
+Retrieval over pages treated as images, useful for scans, slides, forms and infographics where layout and charts carry the answer. Born-digital PDFs with clean text often do not need it.
+
+Learn more: [Multimodal and visual-document RAG](agentic-ai-guide.html#memory:4.1)
 
 ### Voyage AI
 

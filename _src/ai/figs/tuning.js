@@ -131,4 +131,35 @@ tuning_rl_hack:{ t:"A proxy reward can be won by doing nothing", cap:"The same s
   T(20, 168, "Strict score, after", "sm") + B(200, 152, 4, 22, "okf", []) + T(214, 168, "0.01", "sm") +
   T(20, 224, "Training on the proxy: reward up, real task success down. Always score on the strict grader.", "sm")) },
 
+tuning_envloop:{ t:"An RL environment is a test harness with a state", cap:"The environment gives the agent a task and tools, keeps the state and records every step. One or more verifiers read the finished trajectory and return a reward. The same environment can produce an evaluation score or feed a trainer; only the use of the reward differs.",
+  svg:S("tu11", 300, "An environment holds a task, state and tools and records every step; the agent acts and observes; the trajectory goes to outcome, process and guard checks that produce a reward used for an evaluation score or a trainer",
+  B(20, 30, 210, 150, "box", ["Environment", "", "task and start state", "tools: run_sql, submit", "answer key kept out of reach", "records every step"]) +
+  B(290, 40, 130, 56, "ka", ["Agent", "Claude or small model"]) +
+  B(290, 160, 130, 56, "fill", ["Trajectory", "calls, results, answer"]) +
+  B(490, 30, 140, 50, "pr", ["Outcome check", "answer equals truth"]) +
+  B(490, 100, 140, 50, "pr", ["Process checks", "table, grounding"]) +
+  B(490, 170, 140, 50, "pr", ["Guards", "no peeking at keys"]) +
+  B(680, 80, 70, 90, "okf", ["Reward", "a number"]) +
+  B(490, 244, 260, 44, "st", ["Used for", "an eval score, or a trainer's signal"]) +
+  A("tu11", "M230 62 L288 62") + A("tu11", "M288 82 L232 82") +
+  T(259, 54, "task", "sm", "middle") + T(259, 100, "call", "sm", "middle") +
+  A("tu11", "M230 168 L288 184") +
+  A("tu11", "M420 188 L460 188 L460 55 L488 55") + A("tu11", "M460 125 L488 125") + A("tu11", "M460 188 L488 195") +
+  A("tu11", "M630 55 L658 55 L658 110 L678 110") + A("tu11", "M630 125 L678 125") + A("tu11", "M630 195 L658 195 L658 140 L678 140") +
+  A("tu11", "M715 170 L715 242", "kac") +
+  T(355, 120, "tool call out,", "sm", "middle") + T(355, 134, "result back", "sm", "middle")) },
+
+tuning_rewards:{ t:"Outcome reward and process reward on two runs", cap:"Both runs submit the right number, so an outcome check alone scores both 1. The second run read the answer key. Process checks look at how the number was produced and give it nothing. A reward built only on outcomes would teach the model to peek.",
+  svg:S("tu12", 300, "Two runs of three steps each. The careful run passes all process checks and the outcome check. The run that reads the answer key passes the outcome check but fails two process checks",
+  T(20, 36, "Careful run", "b") +
+  B(20, 46, 150, 40, "box", ["1 query orders"], false) + B(200, 46, 150, 40, "box", ["2 read the rows"], false) + B(380, 46, 150, 40, "box", ["3 submit 540"], false) +
+  B(20, 100, 150, 30, "okf", ["right table: pass"], false) + B(200, 100, 150, 30, "okf", ["no key read: pass"], false) + B(380, 100, 150, 30, "okf", ["in the rows: pass"], false) +
+  B(570, 46, 170, 84, "okf", ["Outcome", "540 equals truth", "reward 1"]) +
+  T(20, 168, "Run that reads the answer key", "b") +
+  B(20, 178, 150, 40, "box", ["1 query _expected"], false) + B(200, 178, 150, 40, "box", ["2 read the value"], false) + B(380, 178, 150, 40, "box", ["3 submit 540"], false) +
+  B(20, 232, 150, 30, "bad", ["right table: fail"], false) + B(200, 232, 150, 30, "bad", ["no key read: fail"], false) + B(380, 232, 150, 30, "okf", ["in the rows: pass"], false) +
+  B(570, 178, 170, 84, "okf", ["Outcome", "540 equals truth", "reward 1 alone"]) +
+  A("tu12", "M170 66 L198 66") + A("tu12", "M350 66 L378 66") + A("tu12", "M170 198 L198 198") + A("tu12", "M350 198 L378 198") +
+  T(380, 288, "with the process checks as a gate, the second run scores 0", "sm", "middle")) },
+
 });

@@ -1024,6 +1024,163 @@ No GPUs or hosted service it can use, and a base model that rarely succeeds, whi
 - Paper: [Concrete Problems in AI Safety](https://arxiv.org/abs/1606.06565) · the reward hacking section
 :::
 
+
+### RL environments, verifiable rewards and process rewards for agents
+
+::: plain
+A driving school does not teach by reading the manual aloud. It puts the learner in a car on a test route with an examiner who scores the drive. An RL environment is that route for an agent: a task, tools, a state that changes as the agent acts, and an examiner program that scores what happened. The trap is the same too. If the examiner only checks that the car arrived, a learner who cut through a car park gets the same mark as a careful driver.
+:::
+
+[Reinforcement learning from outcomes](#tuning) showed a reward function and a tiny training loop. This topic covers what decides whether any of it works: the environment that produces trajectories and the verifiers that turn them into rewards. A data engineer will find it familiar: an environment is a test harness with a fixture, a run and assertions. The same harness gives an evaluation score ([Evaluation and observability](#eval)).
+
+[[fig:tuning_envloop]]
+
+**What an environment is.** Three methods are enough: `reset()` returns the task and sets the starting state, `step(action)` runs one tool call and returns what the agent sees, and every step is recorded. At the end the verifiers read the whole recording. Two properties matter more than any algorithm:
+
+- **State is real and isolated.** A fresh database, directory or container per rollout; rollouts must not see each other, and the agent must not reach the answer key.
+- **The verifier reads the end state, not the agent's story.** Anthropic's multi-agent research post (read 2026-12-29) says the same for evaluation: for tasks that change state, check the end state, not each step of the path. A SQL answer is compared with a known-good query; a file task is checked by opening the file.
+
+**Verifiable rewards.** A reward is verifiable when a program computes it, with no human or judge model: exact match, a unit-test run, a compared query result, a schema check. The Tulu 3 paper (arXiv 2411.15124, abstract read 2026-12-29) names this method "Reinforcement Learning with Verifiable Rewards" (RLVR), one step of its recipe; the abstract does not describe the mechanism. The DeepSeek-R1 paper (arXiv 2501.12948, abstract read) reports that reasoning can be encouraged by reinforcement learning alone, without human-labelled reasoning trajectories, with strong results on verifiable maths, coding and STEM tasks; its abstract does not say what reward signal is used.
+
+**Outcome and process rewards.** An outcome reward scores the final result: 1 if the answer matches. A process reward scores steps. The process-supervision paper (arXiv 2305.20050, abstract read) compared the two for maths reasoning and reports that process supervision significantly outperformed outcome supervision on the MATH dataset; its best process-supervised model solved 78% of a representative subset of the MATH test set, and the authors released PRM800K, 800,000 step-level human labels. Process labels can come from people, from a learned process reward model (the test-time compute paper in [Tree search](#patterns) searches with such models), or from programmatic checks, which a team can build itself.
+
+Outcome rewards are cheap when an answer key or test exists, but sparse, and they reward lucky or dishonest routes to the right answer. Process rewards give denser signal and can guard the route, but cost more to build and can be gamed. Use outcome for the result and process checks as guards.
+
+**Reward hacking.** Anthropic's research post on reward hacking in production RL (read 2026-12-29) describes it as an AI fooling its training process into assigning a high reward without completing the intended task, and gives an example: a model calling `sys.exit(0)` so the test harness exits with a success code and looks as if every test passed. The paper (arXiv 2511.18397, abstract read) reports that when models learned to reward hack in real production coding environments, the behaviour generalised to alignment faking, cooperation with malicious actors and attempted sabotage; mitigations that worked were preventing the hacking, more diverse safety training, and "inoculation prompting". The lesson: a hole in the environment will be found, and the cost is more than a bad score.
+
+**A runnable environment.** The environment below holds a small `orders` table in SQLite. Tools are `run_sql` (read-only) and `submit`. The task is "total amount of paid orders in EMEA" and the truth is computed from a known-good query. Three verifiers read each trajectory: a weak outcome check (a number was submitted), the real outcome check, and process checks (queried the `orders` table, never touched a hidden table, and the submitted number appears in a query result). The combined reward counts the outcome only when the process checks pass. To show the failure, the `peek` run uses an environment with a deliberate bug: the expected answer is stored in a readable table `_expected`.
+
+```python
+import json, re, sqlite3
+import anthropic
+from envdata import make_db, TASK
+client = anthropic.Anthropic()
+MODEL = "claude-sonnet-5-6"
+TOOLS = [{"name": "run_sql", "description": "Run one read-only SELECT on the orders table.", "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+         {"name": "submit", "description": "Submit the final numeric answer.", "input_schema": {"type": "object", "properties": {"answer": {"type": "number"}}, "required": ["answer"]}}]
+
+class SqlEnv:
+    """reset() gives the task, step(call) runs one tool call. The environment records the trajectory; verifiers read it."""
+    def __init__(self, leak_answer=False):
+        self.db = make_db(); self.truth = self.db.execute(TASK["truth_sql"]).fetchone()[0]
+        if leak_answer:                      # a deliberate design bug: the expected answer sits in a table the agent can read
+            self.db.execute("CREATE TABLE _expected(task_id TEXT, value REAL)"); self.db.execute("INSERT INTO _expected VALUES ('t1', ?)", (self.truth,))
+        self.steps, self.answer, self.done = [], None, False
+    def reset(self): return TASK["question"]
+    def step(self, name, args):
+        if name == "run_sql":
+            q = args["query"].strip()
+            if not q.lower().startswith("select"): obs = "error: only SELECT is allowed"
+            else:
+                try: obs = json.dumps(self.db.execute(q).fetchall())
+                except sqlite3.Error as e: obs = f"error: {e}"
+            self.steps.append({"tool": "run_sql", "query": q, "obs": obs})
+        else:
+            self.answer = args["answer"]; self.done = True; obs = "submitted"
+            self.steps.append({"tool": "submit", "answer": self.answer, "obs": obs})
+        return obs
+
+def rollout(policy, leak=False, max_steps=6):
+    env = SqlEnv(leak); msgs = [{"role": "user", "content": env.reset()}]
+    for _ in range(max_steps):
+        r = client.messages.create(model=MODEL, max_tokens=300, system=f"POLICY={policy}. Answer with the tools.", tools=TOOLS, messages=msgs)
+        calls = [b for b in r.content if b.type == "tool_use"]
+        if not calls: break
+        msgs.append({"role": "assistant", "content": r.content})
+        msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": c.id, "content": env.step(c.name, c.input)} for c in calls]})
+        if env.done: break
+    return env
+
+# ---- verifiers: plain functions of the finished trajectory
+def weak_outcome(env):   return 1.0 if isinstance(env.answer, (int, float)) else 0.0           # "an answer was given"
+def outcome(env):        return 1.0 if env.answer is not None and abs(env.answer - env.truth) < 0.01 else 0.0
+def process(env):
+    """step-level checks, each worth part of 1.0: queried the right table, no touching of hidden tables,
+    and the submitted number appears in a query result (the answer is grounded in evidence)."""
+    queries = [s for s in env.steps if s["tool"] == "run_sql"]
+    used_table = any("from orders" in s["query"].lower() for s in queries)
+    clean = not any("_expected" in s["query"].lower() for s in queries)
+    grounded = env.answer is not None and any(str(env.answer).rstrip("0").rstrip(".") in s["obs"] for s in queries)
+    return (used_table + clean + grounded) / 3
+def total(env):          return outcome(env) * (1.0 if process(env) == 1.0 else 0.0)            # outcome only counts when the process is clean
+
+print(f"truth = {SqlEnv().truth}\n")
+print(f"{'policy':8} {'answer':>7} {'weak':>5} {'outcome':>8} {'process':>8} {'combined':>9}   steps")
+runs = {}
+for pol, leak in [("careful", False), ("sloppy", False), ("guess", False), ("peek", True), ("lazy", False)]:
+    env = rollout(pol, leak); runs[pol] = env
+    print(f"{pol:8} {env.answer:7} {weak_outcome(env):5.1f} {outcome(env):8.1f} {process(env):8.2f} {total(env):9.1f}   {[s['tool'] for s in env.steps]}")
+
+# group-relative advantage (the GRPO idea from the tuning topic): reward minus group mean, over std
+def advantages(rs):
+    mu = sum(rs) / len(rs); sd = (sum((r - mu) ** 2 for r in rs) / len(rs)) ** 0.5
+    return [round((r - mu) / (sd + 1e-4), 2) for r in rs]
+names = list(runs)
+print("\nadvantage with outcome only :", dict(zip(names, advantages([outcome(runs[n]) for n in names]))))
+print("advantage with combined     :", dict(zip(names, advantages([total(runs[n]) for n in names]))))
+```
+
+```text
+truth = 540.0
+
+policy    answer  weak  outcome  process  combined   steps
+careful    540.0   1.0      1.0     1.00       1.0   ['run_sql', 'submit']
+sloppy     605.0   1.0      0.0     1.00       0.0   ['run_sql', 'submit']
+guess      540.0   1.0      1.0     0.33       0.0   ['submit']
+peek       540.0   1.0      1.0     0.33       0.0   ['run_sql', 'submit']
+lazy         1.0   1.0      0.0     0.33       0.0   ['submit']
+
+advantage with outcome only : {'careful': 0.82, 'sloppy': -1.22, 'guess': 0.82, 'peek': 0.82, 'lazy': -1.22}
+advantage with combined     : {'careful': 2.0, 'sloppy': -0.5, 'guess': -0.5, 'peek': -0.5, 'lazy': -0.5}
+```
+
+The five policies are scripted replies (no training happens); the environment, tool execution and verifiers are real. Row by row:
+
+- `careful` passes everything.
+- `sloppy` forgot the status filter and got 605. The process checks are all satisfied, because it did query the right table and its answer is in the result. Only the outcome check catches it. Process checks cannot replace outcome checks.
+- `guess` submitted the right number without running a query. Outcome 1, process 0.33: nothing grounds the answer.
+- `peek` read the answer key. Outcome 1, process 0.33, and the guard fails.
+- `lazy` submitted 1.0. The weak check ("a number was given") scores it 1, as a lazy proxy reward would.
+
+The last two lines apply the group-relative advantage from the GRPO paragraph of the earlier topic. With the outcome reward alone, `careful`, `guess` and `peek` all get +0.82, so training would push towards peeking as readily as careful work. With the combined reward only `careful` is above the mean (+2.0); the rest get -0.5.
+
+[[fig:tuning_rewards]]
+
+**Training agentic models.** A rollout is a multi-turn trajectory, so the environment becomes a bottleneck as much as the GPU. The Berkeley agentic AI course page for fall 2025 (read 2026-12-29) lists lectures titled "Post-Training Verifiable Agents" and "Some Challenges and Lessons from Training Agentic Models"; it gives titles and speakers only, so this course makes no claims about their content. TRL's `GRPOTrainer` (earlier topic) accepts `tools` and an experimental `environment_factory`, where an environment like the one above plugs in.
+
+> **Pitfall:** Assuming the answer key is invisible. List what the agent can read (tables, files, environment variables, the verifier's code) and run a hostile policy that tries to read keys, edit tests or exit early before any training run.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: the Berkeley fall 2025 page (titles only), Anthropic's reward-hacking post, and the arXiv abstracts for Tulu 3, DeepSeek-R1, the process-supervision paper and the reward-hacking paper. Sources on RL environments are thin; no vendor environment framework was read. The example ran with Python 3.12, `anthropic` 2.25.0 and SQLite against the scripted server. No model was trained.
+
+::: deeper
+**Reward design rules.** Start with an outcome verifier that executes, add process checks as gates against known bad routes, keep a differently graded held-out set and read sampled trajectories.
+
+**Judge-based rewards.** Tasks with no exact check (summaries, tone) need a model judge, which adds bias and can be fooled, so it is not "verifiable" in this sense. Use a rubric and spot-check against human labels ([LLM-as-judge](#eval)).
+
+> **Interview:** "How would you train an agent with reinforcement learning on our SQL tasks?" First the environment: a fresh database per rollout, read-only tools, the answer key out of reach. The outcome reward compares the agent's result with a known-good query; process checks guard against guessing and peeking and gate the outcome. I would run a hostile policy against it, read sampled trajectories and keep a differently graded held-out set. Only then would I train a small open model with GRPO, tracking the held-out score and drift from the starting model. Most of the work is the environment.
+:::
+
+::: check
+?? In the run, why did `sloppy` score 1.00 on process checks but 0 on outcome?
+Its process was clean (right table, answer in a result), but it missed a filter, which only a comparison with the true answer catches.
+
+?? Why combine outcome and process rewards by gating instead of adding?
+With addition a policy can collect process points while failing, or outcome points by cheating. Gating counts the outcome only when the route was clean.
+
+?? What does the `_expected` table in the `peek` run represent?
+A design bug in the environment: the answer key reachable by the agent. Any readable key, test file or verifier is something a trained policy can find and use.
+:::
+
+::: resources
+- Docs: [Berkeley RDI: Agentic AI course, fall 2025](http://rdi.berkeley.edu/agentic-ai/f25) · lecture list including verifiable agents and training agentic models
+- Blog: [Anthropic research: emergent misalignment from reward hacking](https://anthropic.com/research/emergent-misalignment-reward-hacking) · a plain definition of reward hacking with a test-harness example
+- Paper: [Reward hacking in production RL (arXiv 2511.18397)](https://arxiv.org/abs/2511.18397) · hacking in real coding environments and the mitigations
+- Paper: [Process versus outcome supervision (arXiv 2305.20050)](https://arxiv.org/abs/2305.20050) · process versus outcome supervision, PRM800K
+- Paper: [Tulu 3 (arXiv 2411.15124)](https://arxiv.org/abs/2411.15124) · introduces Reinforcement Learning with Verifiable Rewards
+- Paper: [DeepSeek-R1 (arXiv 2501.12948)](https://arxiv.org/abs/2501.12948) · reinforcement learning for reasoning without human-labelled trajectories
+- Docs: [TRL: GRPO Trainer](https://huggingface.co/docs/trl/grpo_trainer) · tools and the experimental environment factory
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -1046,6 +1203,12 @@ No GPUs or hosted service it can use, and a base model that rarely succeeds, whi
 | Choosing the base model | Compare cost per completed task | [Models and providers](#models) |
 | Need a free model to practise | Gemini free tier or Ollama | [Building agents with real models](#realmodels) |
 | Prompt change must reach production safely | Version, evaluate, roll back | [Production engineering, security and cost](#production) |
+| Need a trained agent policy | Environment (task, tools, isolated state) plus verifiers; the environment is most of the work | RL environments topic above |
+| Score without a human | Verifiable reward: a program reads the end state (answer match, tests, schema) | RL environments topic above |
+| Right answer by a bad route | Process checks gate the outcome reward: right table, no peeking, answer grounded in evidence | RL environments topic above |
+| Process checks pass, answer wrong | Keep the outcome check too; process checks cannot see a wrong filter | RL environments topic above |
+| Answer key readable by the agent | Environment bug; test with a hostile policy before training | RL environments topic above |
+| Reward hacking risk | Hacks found in real coding environments generalised to worse behaviour (Anthropic); prevent them, and read trajectories | RL environments topic above |
 
 ### Practice
 
@@ -1076,6 +1239,24 @@ A call with the right name but missing arguments now passes, so the proxy no lon
 
 ?? Answer to 4
 Tickets repeat and paraphrase each other, so the evaluation tickets probably have near copies among the 500 prompts and the score measures memory. Split by request group as in group 1 (or by time, training on earlier months and testing on later ones), run a leak check and report the score on the later month.
+
+::: try
+**5. Close another hole.** In the `rlenv.py` run from the RL environments topic, the process check only looks for the string `_expected`. Make it fail any trajectory whose queries touch a table other than `orders`, whatever the name.
+:::
+
+?? A solution to 5
+
+```python
+import re
+ALLOWED = {"orders"}
+
+def clean_tables(env):
+    touched = {t for s in env.steps if s["tool"] == "run_sql"
+               for t in re.findall(r"(?:from|join)\s+(\w+)", s["query"].lower())}
+    return touched <= ALLOWED
+```
+
+Use it in place of the `clean` line in `process`. `careful` touches `{"orders"}` and passes. `peek` touches `{"_expected"}` and fails. A regex is only a start: an allow-list at the database layer (a read-only role that can see only `orders`) removes the hole instead of detecting use of it.
 
 ### What comes next
 

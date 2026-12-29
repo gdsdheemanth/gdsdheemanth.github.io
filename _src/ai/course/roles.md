@@ -310,6 +310,134 @@ Very low volume, no checkable right answer, no reachable data, a severe irrevers
 - Blog: [The lethal trifecta for AI agents](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) · private data, untrusted content, outbound actions
 :::
 
+### Business case, ROI and change management for agent rollouts
+
+::: plain
+A new machine on a factory floor is judged on two questions: what does each run cost, and what is each run worth? An agent is the same. If a run costs 18 cents and saves 4 minutes of a person's time, there may be a case. If the people never use it, the case is empty however good the demo was. This topic is about writing the case down in numbers, then getting people to use what you built.
+:::
+
+[Discovery and scoping](#roles) covered finding a problem worth solving and a metric. A business case turns that into money and time, and a rollout plan turns it into adoption. A forward deployed engineer is often asked for both by the customer's sponsor.
+
+**A note on sources.** No official source read for this topic gives typical savings, adoption rates or payback times for agents, so none are quoted. What follows is a method, with made-up numbers marked illustrative. The sourced facts: Anthropic's multi-agent research post says agents typically use about 4 times the tokens of a chat and multi-agent systems about 15 times, and that multi-agent systems need tasks whose value is high enough to pay for the extra cost. Snowflake's Cortex Agents page lists three spend controls: an orchestration budget on the agent to limit one run, resource budgets that track spend and act at a threshold, and per-user quotas on credits, with an option to block users who reach theirs.
+
+**1. Choose the first use case.** Score candidates on the same few questions, and prefer the one that wins on the cheap-to-undo, checkable and frequent ends.
+
+| Question | Good first use case |
+|---|---|
+| How often does it happen? | Hundreds or thousands of times a month |
+| What does one occurrence cost today? | Minutes of skilled time, or a delay that matters |
+| Can you tell right from wrong? | A checkable answer or a clear reviewer |
+| Is the data reachable? | Read access exists and is allowed |
+| What is the worst case? | Small and reversible, with a person in the loop |
+
+**2. Unit economics.** The unit is one successful run. Take the cost from traces, not a price list: tokens including retries and tool-loop calls, tool and warehouse costs, and review time. Add fixed monthly costs: monitoring, evaluation upkeep and an on-call share ([Cost and latency optimisation](#production), [Observability platforms](#eval)). Divide by successful runs, because failed runs still cost money. Token use depends on design: the 4 and 15 times figures are for Anthropic's system, but they show why design belongs in the business case.
+
+**3. Value per run.** Value is time saved, errors avoided or revenue protected. For time saved, the baseline matters: measure how long the task takes today, on a sample, before the agent exists. Then subtract the time people spend reviewing, and count only what people actually use: value scales with **adoption** (the share of eligible work that goes through the agent) and with the **acceptance rate** (the share of outputs used as they are). A rejected draft costs review time and saves nothing.
+
+**4. A worked example.** All inputs below are invented for illustration: 4,000 tickets a month, 12 minutes to handle one by hand, 4 minutes to review an agent draft, 70% of drafts accepted, 60% adoption, staff time at 40 USD an hour, 0.18 USD per run, 1,500 USD fixed per month and 30,000 USD to build. Replace each with your measurement.
+
+[[fig:roles_roi]]
+
+```python
+# ILLUSTRATIVE numbers only: replace every input with your own measurements.
+tickets_per_month = 4000          # volume the agent could touch
+base_minutes      = 12.0          # human handling time per ticket today (measured in your baseline)
+review_minutes    = 4.0           # human time to check an agent draft
+accept_rate       = 0.70          # share of drafts accepted as is; the rest are redone by hand (review time is wasted)
+adoption          = 0.60          # share of eligible tickets that users actually send through the agent
+hourly_cost       = 40.0          # loaded cost of one hour of staff time, USD
+run_cost          = 0.18          # model + tool cost of one agent run, USD (from traces, incl. retries)
+fixed_monthly     = 1500.0        # monitoring, eval upkeep, on-call share, USD
+build_cost        = 30000.0       # one-off build and pilot, USD
+
+def monthly(accept, adopt, run_cost=run_cost):
+    n = tickets_per_month * adopt
+    minutes_with = accept * review_minutes + (1 - accept) * (review_minutes + base_minutes)
+    saved_minutes = n * (base_minutes - minutes_with)
+    value = saved_minutes / 60 * hourly_cost
+    cost = n * run_cost + fixed_monthly
+    return value, cost, value - cost
+
+value, cost, net = monthly(accept_rate, adoption)
+print(f"value per month  {value:9,.0f}")
+print(f"run + fixed cost {cost:9,.0f}")
+print(f"net per month    {net:9,.0f}")
+print(f"payback (months) {build_cost / net:9.1f}" if net > 0 else "payback: never at these inputs")
+print()
+print("net per month by acceptance rate (rows) and adoption (columns):")
+print("accept   " + "".join(f"{a:>9.0%}" for a in (0.3, 0.6, 0.9)))
+for acc in (0.5, 0.7, 0.9):
+    print(f"{acc:>6.0%}   " + "".join(f"{monthly(acc, a)[2]:>9,.0f}" for a in (0.3, 0.6, 0.9)))
+print()
+v, c, n = monthly(accept_rate, adoption, run_cost=run_cost * 15)
+print(f"if one run used 15x the tokens (run cost {run_cost*15:.2f}): net per month {n:,.0f}")
+```
+
+Output:
+
+```text
+value per month      7,040
+run + fixed cost     1,932
+net per month        5,108
+payback (months)       5.9
+
+net per month by acceptance rate (rows) and adoption (columns):
+accept         30%      60%      90%
+   50%        -116    1,268    2,652
+   70%       1,804    5,108    8,412
+   90%       3,724    8,948   14,172
+
+if one run used 15x the tokens (run cost 2.70): net per month -940
+```
+
+Read the table, not just the headline. With these invented inputs the project pays back in about 6 months at 70% acceptance and 60% adoption, loses money at 50% acceptance and 30% adoption, and gains the most from a better acceptance rate or wider adoption, not from a cheaper model: the run cost is small next to the staff time. The last line shows the opposite danger. If a redesign made each run 15 times more expensive, the net would turn negative, so token cost can break a case that looked fine. These are properties of the invented inputs, not findings about agents.
+
+> **Pitfall:** Counting saved hours as saved money. Time saved only becomes cash if the capacity is used for something else or a vacancy is not filled. Say which, and name the owner of that decision.
+
+**5. Measure value after launch.** Keep the baseline sample. A holdout group that keeps the old process for a few weeks beats a before-and-after comparison, because volume and mix of work change. Track volume, adoption, acceptance and cost per run weekly, plus quality from the evaluation set. If the real numbers differ from the case, change the case.
+
+**6. Control spend.** Use per-run token and step budgets, a daily budget per agent and per-user quotas, as the Snowflake page describes. Decide in advance what happens at the limit: stop, use a cheaper model, or ask a person.
+
+**7. Adoption and change management.** An agent changes how people work, so plan it as a process change.
+
+- **Name an owner and a sponsor.** The owner answers for quality and cost after handover; the sponsor removes blockers.
+- **Involve the users early.** They know the odd cases; use them as pilot testers and a source of evaluation cases.
+- **Say what the agent will never do.** The "never does" list from the project brief reassures people.
+- **Train and support.** Short sessions on what to check in a draft and what to do when it is wrong.
+- **Make feedback one click.** Every accepted, edited or rejected draft is data for the evaluation set.
+- **Watch override and stop signals.** Rising override rates mean trust is falling. Agree stop conditions before the pilot, as in [From prototype to production at a customer](#roles).
+
+**8. Phase the rollout.** Move through shadow mode (the agent runs but nobody sees it), suggestions a person reviews, wider use, and limited automation with audits, as the cheat sheet of this section lists. Each phase has a gate, a metric and threshold agreed before the pilot starts.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: Anthropic Engineering, "How we built our multi-agent research system" (token multiples, value must justify cost), and the Snowflake Cortex Agents page (orchestration budget, resource budgets, per-user quotas, billing components). Ran: the calculation above, locally, with invented inputs. No official ROI guide was read, and no industry figure is claimed.
+
+::: deeper
+**Break-even in one line.** Payback months equal build cost divided by net monthly value. If any term is a guess, test the result at the low and high end of that guess, as the table does.
+
+**Value that is not time, and forgotten costs.** Some agents pay through speed or quality, such as a pipeline failure explained in two minutes instead of forty. Put a number on the delay or error in the baseline, from the customer's own figures, and ask them to sign it off. Forgotten costs: evaluation and labelling effort, security review, on-call load, training time, and the cost of being wrong.
+
+> **Interview:** "How would you justify an agent project to a customer's CFO?" I would measure the current cost of the task on a sample, then model one run's cost from traces and the value of one accepted run, with adoption and acceptance as explicit assumptions. I would show a sensitivity table, a payback range and what breaks it, and agree the gate metrics before a small pilot with a holdout. I would not quote industry averages; I would use their data, and I would plan adoption (owner, training, feedback, stop conditions) as seriously as the build.
+:::
+
+::: check
+?? In the worked example, why does a higher acceptance rate help more than a cheaper model?
+The run cost (0.18 USD) is small next to the staff time saved per accepted draft, and a rejected draft costs review time and saves nothing, so acceptance drives value.
+
+?? Why is a holdout group better than a before-and-after comparison?
+Volume, mix of work and season change over time, so a before-and-after difference may not come from the agent. A holdout group faces the same conditions.
+
+?? Name two spend controls described on the Snowflake Cortex Agents page.
+An orchestration budget on the agent for one run, resource budgets that track spend and act at a threshold, and per-user quotas on credits.
+:::
+
+::: resources
+- Blog: [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) · token cost and when the value justifies it
+- Docs: [Snowflake Cortex Agents](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents) · cost considerations, budgets and per-user quotas
+- Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · start simple and add complexity only when it pays
+- Docs: [NIST AI Risk Management Framework](https://www.nist.gov/itl/ai-risk-management-framework) · a shared language for risk and governance
+- Blog: [Your AI product needs evals](https://hamel.dev/blog/posts/evals/) · measure on real data before arguing about value
+:::
+
 ### From prototype to production at a customer
 
 ::: plain
@@ -474,6 +602,9 @@ Specific attempts that failed, what the numbers showed, and why you changed dire
 | Handover | Runbook, eval set, decision log, trained owner, support window |
 | Portfolio | Two or three varied projects, a result table, failures, free-model path |
 | Case study shape | Problem, baseline, design, result, failure, fix |
+| Business case | Baseline, unit cost per successful run, value per accepted run, adoption, acceptance, fixed cost, payback; show a sensitivity table |
+| Sourced cost facts | Agents about 4x and multi-agent about 15x the tokens of a chat (Anthropic); budgets and per-user quotas exist in vendor platforms |
+| Change management | Owner and sponsor, early users, a "never does" list, training, one-click feedback, stop conditions, gates per phase |
 
 ### Practice
 
@@ -511,6 +642,13 @@ A sound plan has four to six users, four to eight weeks, a weekly review of samp
 
 ?? A solution to 5
 Keep it to four or five sentences. Name what failed in a concrete way, how you found it (traces, a metric), what you changed, and the number that moved. Avoid blaming others. End with what you would do differently at the start.
+
+::: try
+**6. Build your own case.** Take the task from exercise 2. Measure the baseline on 20 samples, estimate the unit cost from a prototype's traces, and fill the model in `roi.py` with your numbers. Produce the sensitivity table and write the one sentence you would say to a sponsor.
+:::
+
+?? A solution to 6
+A good result lists each input with where it came from (measured, traced, or assumed), shows payback as a range, and names what breaks the case, usually acceptance rate or adoption. The sentence should contain a range and a condition, for example "pays back in 4 to 9 months if at least half of drafts are accepted; below that it does not". Assumed inputs should be marked as such, and the pilot should be designed to replace them with measurements.
 
 ### What comes next
 

@@ -198,6 +198,30 @@ agentbuilders_orch:{ t:"One agent job, two orchestrators", cap:"The agent functi
   B(150, 180, 150, 56, "box", ["refund_proposals", "RetryPolicy"]) +
   B(320, 180, 150, 56, "okf", ["asset check", "format is valid"]) +
   B(490, 180, 150, 56, "st", ["approved_refunds", "started by hand"]) +
-  A("ab12", "M300 208 L314 208") + A("ab12", "M470 208 L484 208")) }
+  A("ab12", "M300 208 L314 208") + A("ab12", "M470 208 L484 208")) },
+
+agentbuilders_agentforce_script:{ t:"Agent Script: code decides, the model words it", cap:"Per Salesforce's architecture guide, Agent Script is compiled into an Agent Graph that the Atlas engine walks each turn. Deterministic nodes run as code, and the model is called only where a node has prompt text. Rules that must hold belong in the code path.", svg:S("ab13", 300, "Agent Script compiled into an agent graph with deterministic and model nodes",
+  B(10, 20, 150, 56, "sp", ["Agent Script", ".agent file"]) +
+  B(200, 20, 150, 56, "fill", ["Agent Graph", "compiled, not edited"]) +
+  B(390, 20, 170, 56, "pr", ["Atlas engine", "walks the graph per turn"]) +
+  A("ab13", "M160 48 L194 48") + A("ab13", "M350 48 L384 48") +
+  B(40, 130, 200, 56, "st", ["before_reasoning", "deterministic: checks"]) +
+  B(280, 130, 200, 56, "ka", ["reasoning", "mixed: | text + actions"]) +
+  B(520, 130, 200, 56, "st", ["after_reasoning", "deterministic: updates"]) +
+  A("ab13", "M240 158 L274 158") + A("ab13", "M480 158 L514 158") +
+  A("ab13", "M475 76 L380 124", "ln dash") +
+  B(130, 220, 230, 52, "box", ["available when flag", "set in code, not by the model"], false) +
+  B(400, 220, 230, 52, "okf", ["model call", "only where prompt text exists"], false) +
+  A("ab13", "M380 186 L260 214") + A("ab13", "M380 186 L500 214")) },
+
+agentbuilders_agentforce_lifecycle:{ t:"From script to a tested agent with the sf agent commands", cap:"Commands as listed in the plugin-agent README (checked against the documentation, not run). Validate and publish come first, an agent must be active to be previewed, and a stored test spec lets a pipeline rerun the same cases after every change.", svg:S("ab14", 270, "Lifecycle: generate, validate, publish, activate, preview, test",
+  B(10, 24, 110, 56, "sp", ["generate", "authoring-bundle"]) + B(140, 20, 110, 56, "fill", ["validate", "script compiles"]) +
+  B(270, 20, 110, 56, "fill", ["publish", "deploys bundle"]) + B(400, 20, 110, 56, "st", ["activate", "required to preview"]) +
+  B(530, 20, 110, 56, "ka", ["preview", "start, send, end"]) +
+  A("ab14", "M120 48 L134 48") + A("ab14", "M250 48 L264 48") + A("ab14", "M380 48 L394 48") + A("ab14", "M510 48 L524 48") +
+  B(10, 150, 140, 56, "sp", ["generate test-spec", "YAML test cases"]) + B(180, 150, 140, 56, "fill", ["test create", "--spec, --api-name"]) +
+  B(350, 150, 140, 56, "pr", ["test run --wait", "junit or json"]) + B(520, 150, 140, 56, "okf", ["test results", "--job-id"]) +
+  A("ab14", "M150 178 L174 178") + A("ab14", "M320 178 L344 178") + A("ab14", "M490 178 L514 178") +
+  T(10, 130, "Test loop, rerun after every change", "b") + T(10, 14, "Build loop", "b")) }
 
 });

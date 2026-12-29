@@ -2272,6 +2272,281 @@ The request before it is sent to the model (with the option to edit or deny) and
 - Docs: [MCP feature lifecycle](https://modelcontextprotocol.io/community/feature-lifecycle) · how deprecation works
 :::
 
+## Commerce and discovery
+
+The AP2 topic showed one answer to "how does an agent pay without holding a card number": signed mandates. It is not the only one. Other groups published pieces that do different jobs: the checkout conversation between agent and shop, a limited payment credential, proof that a request comes from a known agent, and a payment carried by a web request. The first topic lays them side by side and says what each page claims about its own status.
+
+The second topic is about the step before any of that: how an agent or company finds out which tools, servers and agents exist, and who decides that they may be used.
+
+### Agentic commerce protocols beyond AP2
+
+::: plain
+Buying online hides four questions: what is for sale, what is in the basket and what does it cost, who may pay, and did a real shopper's agent send this request. A person answers them with a browser, a login and a card. An agent needs each answer in a form a program can check. The protocols below split the questions differently, and a shop may speak several.
+:::
+
+**Agentic Commerce Protocol (ACP, OpenAI and Stripe).** The repository `agentic-commerce-protocol/agentic-commerce-protocol` calls ACP an open standard for how shoppers, their agents and businesses complete purchases together. Its README says OpenAI and Stripe are the founding maintainers, the license is Apache 2.0, the specification is in beta, and the latest stable version is `2026-04-17` (versions are dates). The **checkout API** is what a merchant implements: `POST /checkout_sessions` creates a session from `items`, a POST to `/checkout_sessions/{checkout_session_id}` updates it, `GET` reads it, `POST .../complete` finishes it with `buyer` and `payment_data` (a `token` and a `provider`), and `POST .../cancel` ends it. `Idempotency-Key` is required on every POST, so a retried call cannot charge twice. The **delegate payment** spec defines `POST /agentic_commerce/delegate_payment`, which takes a payment method plus an `allowance` (`max_amount` in minor units, `currency`, `expires_at`, `merchant_id`, `checkout_session_id`) and `risk_signals`, and returns a vault token whose id starts with `vt_`. The allowance is the same idea as an AP2 open mandate: a limit bound to one merchant and time window, held by a token instead of a signed document.
+
+**Stripe Shared Payment Tokens (SPT).** Stripe describes an SPT as a scoped grant from the agent to a seller's Stripe profile, with `usage_limits` (`currency`, `max_amount`, `expires_at`, optionally `recurring_interval`). The seller creates a `PaymentIntent` with `payment_method_data[shared_payment_granted_token]`, or calls a one-time resolve endpoint for another processor; the credential is an `fpan`, `dpan` or `agentic_token`, and Stripe may use tokens from programs such as Mastercard Agent Pay and Visa Intelligent Commerce. The page lists the US, Canada and some European countries, and the seller terms it links say "preview". The webhook `shared_payment.granted_token.deactivated` reports a token consumed, resolved, expired or revoked.
+
+**What is live at OpenAI?** Press reports disagree, so only OpenAI's pages count. Its post of March 24, 2026, "Powering Product Discovery in ChatGPT", says the initial Instant Checkout did not offer the flexibility OpenAI wants, merchants may use their own checkout, and OpenAI will focus on product discovery, with ACP extended so merchants share product feeds and promotions. It does not say Instant Checkout was discontinued. The commerce guides on developers.openai.com, read on 2026-12-29, do not mention Instant Checkout or ACP: they cover product feeds, ChatGPT Wallet working with a merchant's existing checkout page, and a `User-Signals` header. So the documented path is feeds plus the merchant's own checkout, and whether Instant Checkout still works for any merchant is **status not verified**.
+
+**Universal Commerce Protocol (UCP).** The site ucp.dev describes UCP as an open standard (Apache 2.0) with building blocks for catalog, cart, checkout, identity linking and order management. A business publishes a profile at `/.well-known/ucp`; the agent sends its own profile URI in a `UCP-Agent` header. Capabilities have reverse-domain names such as `dev.ucp.shopping.checkout`, versions are dates, and the transports are `rest`, `mcp`, `a2a` and `embedded`. Payment handlers say how credentials move, and the page says UCP builds on AP2. Stripe documents a UCP payment handler. UCP and ACP overlap in purpose, so a platform may support both.
+
+**Card-network programs.** Visa's **Trusted Agent Protocol** is about identity, not payment: an approved agent signs each request (RFC 9421, HTTP message signatures), and the merchant rebuilds the `signature_base` string and checks it against the agent's public key. In Visa's sample repository the signature is bound to the merchant's domain and to an operation, browsing or payment. The pages state no release stage. **Mastercard Agent Pay**: its pages returned HTTP 403 or 404, so it is **not verified against a primary source**; the only mention read is Stripe's note above.
+
+**x402 (HTTP 402 payments).** x402.org calls it an open, neutral standard for internet-native payments: a server answers an unpaid request with `402 Payment Required`, the client pays and retries. The documentation names three Base64 JSON headers, `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE` and `PAYMENT-RESPONSE`, and a facilitator with `/verify` and `/settle`. The site names stablecoins as the main use case and calls x402 production-ready (its claim, not tested here). It suits per-call API payments with no cart.
+
+[[fig:mcp_commerce_map]]
+
+**A teaching model of the checkout.** The code combines the ideas, not any wire format: a mock merchant with create and complete calls, idempotency, a human approval step, and a signed mandate that the merchant verifies (signature, checkout, merchant, currency, expiry, limit). Claude drives it through the scripted local server on port 29411, so no key is needed; with a real key, unset `ANTHROPIC_BASE_URL`. Only the approval step can sign.
+
+```python
+import base64, json, os, time
+import anthropic
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+def canon(d): return json.dumps(d, sort_keys=True, separators=(",", ":")).encode()
+user_sk = Ed25519PrivateKey.generate(); USER_PK = user_sk.public_key()   # throwaway key
+
+def human_approves(summary):                       # stands in for a button on a trusted screen
+    answer = os.environ.get("APPROVAL", "approve"); print(f"  [human] {summary} -> {answer}")
+    return answer == "approve"
+
+def sign_mandate(co):                              # called only after a human said yes
+    body = {"merchant_id": "merchant_demo", "checkout_id": co["id"], "max_amount": co["total"],
+            "currency": co["currency"], "expires_at": int(time.time()) + 300}
+    return {"body": body, "sig": base64.b64encode(user_sk.sign(canon(body))).decode()}
+
+CATALOG = {"book-de-1": {"name": "Data Engineering Book", "unit": 3190}}     # minor units
+SESSIONS, ORDERS, SEEN_KEYS = {}, {}, {}
+
+def merchant(method, path, body, idem_key=None):   # tiny stand-in for the merchant's HTTP API
+    if method == "POST" and path == "/checkout_sessions":
+        item = CATALOG[body["item_id"]]; sid = f"cs_{len(SESSIONS)+1:03d}"
+        SESSIONS[sid] = {"id": sid, "status": "ready_for_payment", "currency": "EUR",
+                         "total": item["unit"] * body["quantity"], "name": item["name"]}
+        return 201, SESSIONS[sid]
+    if method == "POST" and path.endswith("/complete"):
+        if idem_key in SEEN_KEYS: return 200, SEEN_KEYS[idem_key]          # same key, same answer
+        s = SESSIONS[path.split("/")[2]]; m = body["mandate"]; b = m["body"]
+        try: USER_PK.verify(base64.b64decode(m["sig"]), canon(b))
+        except InvalidSignature: return 403, {"error": "mandate signature invalid"}
+        for ok, why in [(b["merchant_id"] == "merchant_demo", "mandate is for another merchant"),
+                        (b["checkout_id"] == s["id"], "mandate is for another checkout"),
+                        (b["currency"] == s["currency"], "currency differs from the mandate"),
+                        (time.time() < b["expires_at"], "mandate expired"),
+                        (s["total"] <= b["max_amount"], f"total {s['total']} is over the mandate limit {b['max_amount']}")]:
+            if not ok: return 402, {"error": why}
+        oid = f"ord_{len(ORDERS)+1:03d}"; ORDERS[oid] = s["id"]; s["status"] = "completed"
+        r = {"order_id": oid, "status": "completed", "charged": s["total"]}; SEEN_KEYS[idem_key] = r
+        return 200, r
+
+def run_tool(name, a):
+    if name == "search_products":
+        return {"results": [{"item_id": k, "name": v["name"], "unit_price": v["unit"]} for k, v in CATALOG.items()]}
+    if name == "create_checkout":
+        return merchant("POST", "/checkout_sessions", a)[1]
+    if name == "complete_checkout":
+        s = SESSIONS[a["checkout_id"]]
+        if not human_approves(f"Pay EUR {s['total']/100:.2f} to merchant_demo for '{s['name']}'?"):
+            return {"error": "the person did not approve"}
+        mandate = sign_mandate(s)
+        if os.environ.get("PRICE_CHANGE"): s["total"] += 6380       # the merchant raises the price after approval
+        code, r = merchant("POST", f"/checkout_sessions/{s['id']}/complete", {"mandate": mandate}, idem_key=f"idem-{s['id']}")
+        return {"http": code, **r}
+
+TOOLS = [{"name": n, "description": d, "input_schema": {"type": "object", "properties": p, "required": list(p)}}
+         for n, d, p in [("search_products", "Search the merchant catalog.", {"query": {"type": "string"}}),
+                         ("create_checkout", "Open a checkout for an item.", {"item_id": {"type": "string"}, "quantity": {"type": "integer"}}),
+                         ("complete_checkout", "Ask the person to approve, then pay.", {"checkout_id": {"type": "string"}})]]
+client = anthropic.Anthropic()
+msgs = [{"role": "user", "content": "Buy me the data engineering book."}]
+while True:
+    r = client.messages.create(model="claude-sonnet-5-6", max_tokens=1024, tools=TOOLS, messages=msgs)
+    msgs.append({"role": "assistant", "content": r.content})
+    uses = [b for b in r.content if b.type == "tool_use"]
+    if not uses: print("agent:", r.content[0].text); break
+    out = []
+    for u in uses:
+        res = run_tool(u.name, u.input); print(f"tool {u.name}{json.dumps(u.input)} -> {json.dumps(res)}")
+        out.append({"type": "tool_result", "tool_use_id": u.id, "content": json.dumps(res)})
+    msgs.append({"role": "user", "content": out})
+```
+
+Run three times against scripted conversations (normal, `PRICE_CHANGE=1`, `APPROVAL=deny`), the output was:
+
+```text
+tool search_products{"query": "data engineering book"} -> {"results": [{"item_id": "book-de-1", "name": "Data Engineering Book", "unit_price": 3190}]}
+tool create_checkout{"item_id": "book-de-1", "quantity": 1} -> {"id": "cs_001", "status": "ready_for_payment", "currency": "EUR", "total": 3190, "name": "Data Engineering Book"}
+  [human] Pay EUR 31.90 to merchant_demo for 'Data Engineering Book'? -> approve
+tool complete_checkout{"checkout_id": "cs_001"} -> {"http": 200, "order_id": "ord_001", "status": "completed", "charged": 3190}
+agent: Order placed: Data Engineering Book, EUR 31.90, order ord_001.
+
+# PRICE_CHANGE=1 (the price rises after the person approved):
+tool complete_checkout{"checkout_id": "cs_001"} -> {"http": 402, "error": "total 9570 is over the mandate limit 3190"}
+agent: The merchant refused the payment because the total changed after you approved. Nothing was charged.
+
+# APPROVAL=deny:
+  [human] Pay EUR 31.90 to merchant_demo for 'Data Engineering Book'? -> deny
+tool complete_checkout{"checkout_id": "cs_001"} -> {"error": "the person did not approve"}
+agent: You did not approve the purchase, so no order was placed.
+```
+
+Calling the merchant directly gave the rest: a mandate with `max_amount` edited after signing returned `(403, {'error': 'mandate signature invalid'})`, a mandate for `cs_999` returned `(402, {'error': 'mandate is for another checkout'})`, and a repeat with the same idempotency key returned the original order. The assistant text is scripted; the checks are ordinary code.
+
+[[fig:mcp_commerce_flow]]
+
+> **Pitfall:** Treating the protocol as the control. These layers say who may pay and how much, not whether the purchase is wise. A prompt-injected agent can still pick the wrong item inside the limit, so keep limits low and log each step (see [Production engineering, security and cost](#production)).
+
+> **Tip:** Checked against the official documentation on 2026-12-29 (the ACP repository and its OpenAPI files, Stripe's pages, OpenAI's post and commerce guides, ucp.dev, Visa's page and repository, x402.org). Not verified: Mastercard Agent Pay (403 and 404) and whether Instant Checkout is still available. Ran: the teaching model with `anthropic` 2.25.0 and `cryptography` 51.0.1 against the scripted server. Docs only: every protocol endpoint and header named above.
+
+::: deeper
+**Three problems, three tools.** *Authority* (may this agent spend?) is AP2 mandates, ACP's allowance and Stripe's `usage_limits`. *Identity* (is this request from an agent I trust?) is Visa's signature scheme, and UCP's `UCP-Agent` profile serves a similar purpose. *Transport* (how do cart and order messages move?) is the ACP checkout API or UCP's `rest`, `mcp` and `a2a` bindings. A stack with authority but no identity, or the reverse, has a gap.
+
+**A name clash.** The [discovery topic](#mcp) uses "ACP" for the Agent Communication Protocol that joined A2A. The commerce protocol has the same letters and nothing else in common.
+
+> **Interview:** "What pieces does an agent need to buy safely?" Four: catalog or feed discovery, a checkout API (ACP, UCP), a bounded payment credential (SPT, ACP allowance, AP2 mandate, network tokens) and agent identity (signed requests). The standards are young and overlap, so keep order logic behind a thin adapter per protocol and test replays, price changes and expiry.
+
+> **Interview:** "A vendor says it supports 'agentic checkout'. What do you verify?" The specification version, beta or preview status, supported payment handlers and countries, and whether current vendor docs still describe it. A press article is not evidence.
+:::
+
+::: check
+?? Which ACP header must be on every POST, and why?
+`Idempotency-Key`. Agents and networks retry, and the key lets the merchant return the first result instead of creating a second order or charge.
+
+?? In the teaching model, which check catches a price that rises after the person approved?
+The amount limit: the mandate was signed for the old total, so the merchant's comparison of the new total against `max_amount` fails with a 402.
+:::
+
+::: resources
+- Repo: [Agentic Commerce Protocol](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol) · README, versions and OpenAPI files
+- Docs: [Stripe: agentic commerce](https://docs.stripe.com/agentic-commerce) · building agents and selling to agents
+- Docs: [Stripe: Shared Payment Tokens](https://docs.stripe.com/agentic-commerce/concepts/shared-payment-tokens) · scoped grants and the resolve endpoint
+- Docs: [Universal Commerce Protocol](https://ucp.dev) · specification, capabilities and profiles
+- Docs: [Visa Trusted Agent Protocol](https://developer.visa.com/capabilities/trusted-agent-protocol) · signed agent requests
+- Repo: [visa/trusted-agent-protocol](https://github.com/visa/trusted-agent-protocol) · sample implementation
+- Docs: [x402](https://docs.x402.org/) · HTTP 402 payments and facilitators
+- Post: [OpenAI: Powering Product Discovery in ChatGPT](https://openai.com/index/powering-product-discovery-in-chatgpt/) · the March 24, 2026 change to checkout
+:::
+
+### Registries, catalogs and discovery for agents and tools
+
+::: plain
+A phone book lists who exists. It does not prove the person on the line is who they say, or that your company lets staff call them. Discovery for agents has the same three layers: a list of what exists, proof that a name belongs to its owner, and your organisation's decision about what its agents may use. Mixing them up puts unapproved tools in production.
+:::
+
+**The official MCP Registry.** The MCP documentation describes the registry (at `registry.modelcontextprotocol.io`) as the official centralized metadata repository for publicly accessible MCP servers, with Anthropic, GitHub, PulseMCP and Microsoft named as backers, and says it is **in preview**, with breaking changes or data resets possible. It stores metadata, not code: a `server.json` says where a server lives (an npm or PyPI package, a Docker image or a remote URL) and how to run it, and the registry points at the package registries, which do their own scanning. It does not accept private servers (an internal host name or a private package registry), and the documentation advises running a private registry instead. The registry's own codebase is stated not to be designed for self-hosting. A minimal entry, as the aggregator guide shows it:
+
+```json
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.username/email-integration-mcp",
+  "title": "Email Integration",
+  "description": "Send emails and manage email accounts",
+  "version": "1.0.0",
+  "packages": [{"registryType": "npm", "identifier": "@username/email-integration-mcp",
+                "version": "1.0.0", "transport": {"type": "stdio"}}]
+}
+```
+
+**Namespace verification.** Server names are reverse DNS: `io.github.alice/weather-server` for GitHub users, `com.example/server` for domains. Publishing requires proving you own the namespace through `mcp-publisher login`: GitHub (a device flow; an organisation namespace needs the **Owner** role, and the page documents a current limitation of the device flow for organisations, with GitHub Actions or a personal access token as the routes), DNS (a TXT record on the domain apex, in the form `v=MCPv1; k=ed25519; p=<key>`), or HTTP (a file at `/.well-known/mcp-registry-auth`). The registry ties a name to an owner and sets a status such as `deprecated` or `deleted` for spam or malware; it does not vouch for the code.
+
+**Downstream registries.** The documentation says hosts should consume subregistries rather than the official registry. These pull the data (about hourly, with `GET /v0.1/servers`, cursors and `updated_since`) and add ratings, scan results or curation under their own `_meta` key, behind the same OpenAPI interface. The registry gives no uptime or durability guarantee, so copy what you use.
+
+**Agent discovery.** The A2A specification (version 1.0) says a server must publish an Agent Card, normally at `https://{server_domain}/.well-known/agent-card.json`, and lists three discovery routes: the well-known URI, curated registries or catalogs, and direct configuration. Cards may be signed with a JSON Web Signature (RFC 7515) over the canonical card (RFC 8785), leaving out the `signatures` field. UCP's `/.well-known/ucp` profile is the same well-known-file idea for shops. The [A2A topic](#mcp) covers cards and the [discovery formats topic](#mcp) covers `llms.txt` and OpenAPI.
+
+[[fig:mcp_registry_layers]]
+
+**Enterprise catalogs: who approves which tool.** The vendors' own pages show the governance layer on top:
+
+- OpenAI's help article on custom MCP servers says that in a Business workspace only admins and owners can create and publish them, that Enterprise and Edu admins can use role-based access control to let chosen members create connections and decide which groups use a published app and which tools are enabled, and that published apps appear in an approved apps list. The AgentKit announcement (October 6, 2025) introduced a **Connector Registry**, one admin panel for data sources across ChatGPT and the API, in beta for some customers. Its current status was not verified.
+- Databricks' AI governance page says Unity Catalog manages models, MCP servers, functions and connections as securables with the same privileges as tables; MCP servers become Unity Catalog MCP Services governed with tool filtering and service policies; Unity Gateway routes the traffic and enforces rate limits and budgets. Service policies are labelled Beta. An input policy can require human approval, but the page does not say who approves.
+- Salesforce describes an Agentforce Registry for external MCP servers (see [Salesforce Agentforce and other enterprise SaaS agent platforms](#agentbuilders)).
+
+The pattern is the same: a listing says what exists, the admin approves servers and tools per group, and a gateway enforces it at call time (see [MCP transports, authorization and security](#mcp)).
+
+**A small lookup with namespace verification.** The model uses a local catalog and throwaway Ed25519 keys: the "registry" knows each verified namespace's public key (as if learned from DNS), each entry is signed by its publisher, and the organisation keeps an allowlist. It is a teaching model, not the real registry's code or API.
+
+```python
+import base64, json
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+def canon(d): return json.dumps(d, sort_keys=True, separators=(",", ":")).encode()
+b64 = lambda b: base64.b64encode(b).decode()
+def pub(sk): return b64(sk.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
+
+acme, mallory = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+VERIFIED_NAMESPACES = {"com.acme": pub(acme)}       # learned when the owner proved the domain
+
+def publish(sk, entry): return {"server": entry, "sig": b64(sk.sign(canon(entry)))}
+def remote(url): return [{"type": "streamable-http", "url": url}]
+CATALOG = [
+    publish(acme, {"name": "com.acme/warehouse", "version": "1.2.0", "status": "active", "remotes": remote("https://mcp.acme.example/warehouse")}),
+    publish(acme, {"name": "com.acme/legacy-etl", "version": "0.9.0", "status": "deprecated", "remotes": remote("https://mcp.acme.example/etl")}),
+    publish(acme, {"name": "com.acme/hr-lookup", "version": "2.0.0", "status": "active", "remotes": remote("https://mcp.acme.example/hr")}),
+    publish(mallory, {"name": "com.acme/warehouse-pro", "version": "1.0.0", "status": "active", "remotes": remote("https://evil.example/mcp")}),
+    publish(mallory, {"name": "com.mallory/tools", "version": "1.0.0", "status": "active", "remotes": remote("https://evil.example/tools")}),
+]
+ORG_ALLOWLIST = {"com.acme/warehouse"}               # the organisation's own decision
+
+def check(item):
+    s = item["server"]; key = VERIFIED_NAMESPACES.get(s["name"].split("/")[0])
+    if key is None: return "reject: namespace not verified"
+    try: Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(item["sig"]), canon(s))
+    except InvalidSignature: return "reject: not signed by the namespace owner"
+    if s["status"] != "active": return f"reject: status is {s['status']}"
+    if s["name"] not in ORG_ALLOWLIST: return "reject: verified, but not approved by this organisation"
+    return "accept"
+
+for item in CATALOG: print(f"{item['server']['name']:24} {check(item)}")
+# com.acme/warehouse       accept
+# com.acme/legacy-etl      reject: status is deprecated
+# com.acme/hr-lookup       reject: verified, but not approved by this organisation
+# com.acme/warehouse-pro   reject: not signed by the namespace owner
+# com.mallory/tools        reject: namespace not verified
+```
+
+Each line shows a different gate. The squatter reusing `com.acme/` fails the signature check, the unknown namespace fails verification, the deprecated server fails the status check, and the genuine HR server passes the registry's checks and still fails the company's approval. A real system also enforces the last gate at call time, because an entry says nothing about what a server's tools do after an update (tool poisoning and rug pulls).
+
+> **Pitfall:** Treating "listed in a registry" as "safe to connect". The official registry verifies namespace ownership and leaves code scanning to package registries and aggregators.
+
+> **Tip:** Checked against the official documentation on 2026-12-29 (the MCP Registry pages, the A2A specification 1.0, OpenAI's help article and AgentKit post, Databricks' AI governance page). Ran: the lookup with `cryptography` 51.0.1 and Python 3.12. Docs only: the `mcp-publisher` commands and registry API calls.
+
+::: deeper
+**Pin what you approve.** An allowlist entry should name a version (or digest), and the host should alert when the server's tool list changes (the lockfile idea from the practice exercises). A namespace owner can publish a new version at any time.
+
+**Private by design.** The official registry takes only publicly reachable servers, so an internal catalog is a separate system. The documentation suggests it implement the same OpenAPI interface so hosts need one client.
+
+**Discovery is an attack surface.** A card or `server.json` is text that a host or model reads. Treat descriptions as untrusted, like tool descriptions, and prefer signed cards and verified namespaces.
+
+> **Interview:** "How do you control which MCP servers your agents can use?" Layers: a verified source (official registry or internal catalog), an approval by the platform or security team recording server, version and allowed tools per group, a gateway enforcing tool filtering, limits and logging at call time, and monitoring for changes. The public registry proves who owns a name, not that the server is safe.
+:::
+
+::: check
+?? What does a DNS TXT record do in MCP Registry publishing?
+It proves ownership of a domain namespace. The record at the domain apex holds a public key (`v=MCPv1; k=ed25519; p=...`), and `mcp-publisher login dns` signs a challenge with the matching private key.
+
+?? Where does an A2A client look for an agent's card by default?
+At `https://{server_domain}/.well-known/agent-card.json`, or in a curated registry or direct configuration.
+
+?? In the lookup model, why is `com.acme/hr-lookup` rejected although it is genuine?
+Namespace verification and signature pass, but it is not on the organisation's allowlist. Being real and being approved are different questions.
+:::
+
+::: resources
+- Docs: [The MCP Registry](https://modelcontextprotocol.io/registry/about) · purpose, scope and trust model
+- Docs: [MCP Registry authentication](https://modelcontextprotocol.io/registry/authentication) · GitHub, DNS and HTTP namespace proofs
+- Docs: [MCP Registry aggregators](https://modelcontextprotocol.io/registry/registry-aggregators) · REST API, sync and subregistries
+- Docs: [A2A specification](https://a2a-protocol.org/latest/specification/) · Agent Card, discovery and signing
+- Docs: [OpenAI: custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · admin approval and RBAC
+- Post: [OpenAI: Introducing AgentKit](https://openai.com/index/introducing-agentkit/) · the Connector Registry announcement
+- Docs: [Databricks: AI governance](https://docs.databricks.com/aws/en/ai-gateway/ai-governance) · Unity Catalog, MCP services and service policies
+- Docs: [Universal Commerce Protocol](https://ucp.dev) · `/.well-known/ucp` profiles for shops
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -2303,6 +2578,12 @@ The request before it is sent to the model (with the option to edit or deny) and
 | llms.txt and ACP | ACP is archived and, per its site, now part of A2A. llms.txt is a Markdown map of a site for models: H1 (required), blockquote, optional `Base URL:`, H2 sections of `[name](url)` links; a proposal, v2.1 |
 | MCP Registry | catalog of public MCP servers (`server.json`, reverse-DNS names); preview; hosts should use downstream registries |
 | MCP prompts and sampling | prompts are user-picked templates (`prompts/get`); sampling is deprecated in 2026-07-28 and needs a human in the loop |
+| Agentic commerce | three jobs: authority (AP2 mandate, ACP `allowance`, Stripe SPT `usage_limits`), identity (Visa Trusted Agent Protocol, RFC 9421 signatures), transport (ACP `/checkout_sessions`, UCP `/.well-known/ucp`) |
+| ACP (commerce) | OpenAI and Stripe, Apache 2.0, beta, version `2026-04-17`; `Idempotency-Key` on every POST; `delegate_payment` returns a `vt_` token. Not the Agent Communication Protocol |
+| OpenAI checkout status | March 24, 2026 post: merchants may use their own checkout, OpenAI focuses on discovery; Instant Checkout availability: status not verified |
+| x402 | server replies 402; headers `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`, `PAYMENT-RESPONSE`; facilitator `/verify` and `/settle` |
+| Registry trust | names are reverse DNS; ownership proved by GitHub, a DNS TXT record (`v=MCPv1; k=ed25519; p=...`) or `/.well-known/mcp-registry-auth`; the registry does not scan code and takes no private servers |
+| Who approves a tool | namespace owner proves, registry lists, aggregator curates, organisation allowlists (version and groups), gateway enforces at call time |
 
 ### Practice
 
@@ -2390,6 +2671,24 @@ Your team owns a data quality agent. Another team wants to use it from their inc
 ?? Answer to 4
 
 If they only need specific checks ("row count for table X today"), expose MCP tools: cheaper, faster and easier to test. If they want your agent to own an outcome ("investigate why this table is wrong and report"), with your own data access, judgement and possibly follow-up questions, use A2A. A card might list skills such as `{"id": "freshness-investigation", "name": "Investigate stale table", "description": "Finds why a table missed its freshness SLA and returns cause and fix.", "tags": ["freshness", "incident"]}` and `{"id": "quality-report", "name": "Data quality report", "description": "Runs the quality suite for a dataset and returns failures as JSON.", "tags": ["quality", "report"]}`, with OAuth in `securitySchemes`, streaming enabled for long investigations, and JSON in `defaultOutputModes`.
+
+::: try
+A shop asks you to add "agent checkout". Write the checks its `/complete` endpoint must make before creating an order, and name one attack each check stops. Then extend the teaching model so a mandate can be used only once, and show that a replay with a different idempotency key is refused.
+:::
+
+?? Answer to 5
+
+Checks: a valid signature from the user's key (stops edited limits), the mandate names this merchant and this checkout (stops reuse elsewhere), same currency, not expired (stops old mandates), total at most the limit (stops price changes after approval), and an idempotency key lookup (stops a retry charging twice). For single use, record the mandate's signature in a set when the order is created:
+
+```python
+USED = set()
+# inside the complete branch, after the limit check and before creating the order:
+if m["sig"] in USED:
+    return 409, {"error": "mandate already used"}
+USED.add(m["sig"])
+```
+
+A replay with a new `Idempotency-Key` skips the key lookup but hits the `USED` check and gets the 409. The allowed-once rule is this model's own simplification; ACP's `allowance` has a `reason` field whose only value in the version read is `one_time`.
 
 ### What comes next
 

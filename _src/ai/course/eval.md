@@ -2592,6 +2592,214 @@ Agents can reach a correct result in several valid ways, and a path grader will 
 - Docs: [promptfoo introduction](https://www.promptfoo.dev/docs/intro/) · a config-driven harness
 :::
 
+## Testing beyond static cases
+
+The evaluation sets so far are lists of fixed inputs. Two problems sit outside that picture. A conversational agent cannot be tested with fixed inputs alone, because the next user message depends on what the agent just said. And a score from any test, fixed or not, is only useful if the test measured the agent and not something else. This group covers both: simulated users and simulated environments for multi-turn agents, then the ways a benchmark score can mislead. The documentation and posts named below were read on 2026-12-29.
+
+### Simulation testing: user and environment simulators for multi-turn agents
+
+::: plain
+A flight simulator lets a pilot practise a landing without a plane, and lets the instructor trigger an engine fault on demand. Simulation testing does the same for an agent. A second model plays the customer with a goal in mind, and the tools can be faked so that a database timeout happens exactly when you want it. Then you check whether the agent finished the job.
+:::
+
+A fixed test case has one input and one expected output. A multi-turn agent has a conversation: the agent asks "which order?", and what the user says next depends on that question. If you write the whole conversation in advance, you only test the paths you imagined, and a small change in the agent's wording breaks the script. A **user simulator** is a model that plays the user, so the conversation can go wherever the agent takes it. An **environment simulator** replaces the tools with controlled stand-ins. Together with a checker they form a loop (the figure below), and the loop is run many times, because both the agent and the simulator are non-deterministic ([Why agent evaluation is hard](#eval)).
+
+[[fig:eval_simloop]]
+
+**The pieces of a scenario.**
+
+| Piece | What it holds | Example |
+|---|---|---|
+| Starting message | The fixed first turn | "Hi, my lamp arrived broken." |
+| Goal | What the user wants, hidden from the agent | Refund for order A-1042 |
+| Persona | How the user behaves | Short, a little annoyed, only answers what is asked |
+| Stop rule | When the conversation ends | A stop word from the simulator, or a maximum number of turns |
+| Check | How pass or fail is decided | The refund table holds exactly A-1042 |
+
+**Scripted or model-driven users.** A scripted user is a list of replies: cheap, repeatable, good for regression tests of one path. A model-driven user finds paths nobody wrote, but costs tokens, varies between runs, and can fail in its own ways: it may reveal the goal too early, wander off, or end the chat too soon. Keep a small scripted set for critical paths and a larger model-driven set for coverage.
+
+**Decide by end state.** The check should read what the agent changed, not how it worded the reply. The example below runs the same conversation against two agents. The second writes "Order A-1042 is refunded" but refunded order A-1024. A text check passes it, and a state check fails it. This is how tau-bench grades too: the paper's abstract says evaluation compares the database state at the end of a conversation with an annotated goal state.
+
+**A runnable example.** A Claude support agent with two tools talks to a Claude-driven user simulator. The simulator gets the goal, a persona and a stop word, and sees the conversation with the roles swapped (the agent's words arrive as the "user" turn). Both models are answered by the local scripted server from the [Same task, every framework](#rosetta) section, so there is no key and no paid call; with a real key, drop `base_url`. The agent code is the plain tool loop; the model name is `claude-sonnet-5-6`.
+
+```python
+import os, anthropic
+
+BASE = "http://127.0.0.1:29211/s/"           # with a real key, drop base_url and use the real API
+def client(scenario): return anthropic.Anthropic(base_url=BASE + scenario, api_key="dummy")
+MODEL = "claude-sonnet-5-6"
+
+# ---------- the environment: a tiny order database the agent's tools change ----------
+class Shop:
+    def __init__(self): self.orders = {"A-1042": "delivered", "A-1024": "delivered"}; self.refunds = []
+    def get_order_status(self, order_id): return self.orders.get(order_id, "unknown")
+    def refund_order(self, order_id, reason): self.refunds.append(order_id); return f"refunded {order_id}"
+
+TOOLS = [
+  {"name": "get_order_status", "description": "Look up an order.",
+   "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]}},
+  {"name": "refund_order", "description": "Refund an order.",
+   "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}, "reason": {"type": "string"}}, "required": ["order_id", "reason"]}}]
+POLICY = "You are a support agent. Ask for the order id before any action. Check the order before you refund it."
+
+def agent_turn(cl, shop, history):
+    """One user turn for the agent: loop over tool calls until it answers in text."""
+    while True:
+        r = cl.messages.create(model=MODEL, max_tokens=500, system=POLICY, tools=TOOLS, messages=history)
+        history.append({"role": "assistant", "content": r.content})
+        if r.stop_reason != "tool_use":
+            return "".join(b.text for b in r.content if b.type == "text")
+        results = []
+        for b in r.content:
+            if b.type == "tool_use":
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": getattr(shop, b.name)(**b.input)})
+        history.append({"role": "user", "content": results})
+
+# ---------- the simulated user: a model with a hidden goal, a persona and a stop word ----------
+SIM = ("You play a customer. Goal: get a refund for a broken lamp from order A-1042. Persona: short, a little annoyed. "
+       "Answer only what the agent asks. When the goal is met or hopeless, end your message with ###STOP###.")
+def user_turn(cl, transcript):
+    # the simulator sees the dialogue with roles swapped: the agent's words arrive as the "user"
+    swapped = [{"role": "user" if t["who"] == "agent" else "assistant", "content": t["text"]} for t in transcript]
+    r = cl.messages.create(model=MODEL, max_tokens=200, system=SIM, messages=swapped)
+    return r.content[0].text
+
+def run_episode(agent_scenario, max_turns=6):
+    shop, agent_cl, user_cl = Shop(), client(agent_scenario), client("sim_user")
+    history, transcript = [], []
+    msg = "Hi, my lamp arrived broken."                        # fixed starting prompt, like ADK's starting_prompt
+    for turn in range(max_turns):
+        transcript.append({"who": "user", "text": msg})
+        history.append({"role": "user", "content": msg})
+        reply = agent_turn(agent_cl, shop, history)
+        transcript.append({"who": "agent", "text": reply})
+        msg = user_turn(user_cl, transcript)
+        if "###STOP###" in msg: break
+    # pass or fail comes from the END STATE, not from the wording (tau-bench's idea)
+    ok = shop.refunds == ["A-1042"]
+    return ok, transcript, shop.refunds
+
+for name in ["sim_agent_ok", "sim_agent_bad"]:
+    ok, transcript, refunds = run_episode(name)
+    print(f"--- {name}: {'PASS' if ok else 'FAIL'}  refunds={refunds}")
+    for t in transcript: print(f"  {t['who']:5}: {t['text']}")
+```
+
+Output:
+
+```text
+--- sim_agent_ok: PASS  refunds=['A-1042']
+  user : Hi, my lamp arrived broken.
+  agent: Sorry about that. Which order id is it?
+  user : It is order A-1042. The box was crushed and the lamp is broken.
+  agent: Order A-1042 is refunded.
+--- sim_agent_bad: FAIL  refunds=['A-1024']
+  user : Hi, my lamp arrived broken.
+  agent: Sorry about that. Which order id is it?
+  user : It is order A-1042. The box was crushed and the lamp is broken.
+  agent: Order A-1042 is refunded.
+```
+
+The first agent asked for the order id, checked the order, refunded it, and the state check passed. The second looked right in the transcript, and failed on the one line that matters, `refunds=['A-1024']`. In a real run the simulator would be a live model, so run each scenario several times and report pass^k, the share of scenarios that pass on all k runs (see [Agent benchmarks](#eval) for pass^k).
+
+> **Pitfall:** Trusting the simulator without testing it. A simulator that gives away the answer or ignores its persona makes the agent look better or worse than it is. Read a sample of transcripts, and if the simulator is a model, give it a tight prompt, a stop word and a turn limit, as above.
+
+**What the frameworks provide.** Both of these were read in their documentation and not run for this topic.
+
+- **Google ADK** (user simulation, listed as supported from Python v1.18.0): a `ConversationScenario` holds `starting_prompt`, `conversation_plan` and `user_persona`. A `UserPersona` has `id`, `description` and `behaviors`; pre-built personas are `EXPERT`, `NOVICE` and `EVALUATOR`. `user_simulator_config` sets the simulator `model`, `max_allowed_invocations` (default 20; the initial prompt counts) and `custom_instructions` with the placeholders `{{ stop_signal }}`, `{{ conversation_plan }}`, `{{ conversation_history }}` and `{{ persona }}`. The conversation ends on the stop signal or the limit. Criteria that need expected tool calls or responses (`tool_trajectory_avg_score`, `response_match_score`, `final_response_match_v2`) are not supported with user simulation; the docs name `multi_turn_task_success_v1` and `per_turn_user_simulator_quality_v1` as related. Cases are added with `adk eval_set add_eval_case ... --scenarios_file` and run with `adk eval`.
+- **ADK environment simulation** (Python v1.24.0 and later): `EnvironmentSimulationConfig` with `tool_simulation_configs`, built through `EnvironmentSimulationFactory` as a `before_tool_callback` or an `App` plugin. Per tool, an `InjectionConfig` can return a fixed `injected_response` or an `injected_error` (an `InjectedError` with `injected_http_error_code` and `error_message`), selected by `match_args` and `injection_probability`, with `injected_latency_seconds` (capped at 120) and `random_seed` for repeatability. When no injection applies, the `MOCK_STRATEGY_TOOL_SPEC` strategy asks a model to produce a response from the tool's schema and session state; tools not listed run for real.
+- **tau-bench** (`sierra-research/tau-bench`, MIT): a simulated user model talks to an agent that has domain tools and policy text, in two environments, `airline` and `retail`. The simulator defaults to the `llm` strategy; `react`, `verify` and `reflection` add a thought step or a check before the user speaks. The README says its tasks are no longer updated and points to a successor repository (`tau2-bench`) with a `banking` domain, a `voice` mode and fixes; the page names the successor inconsistently, so read that repository for the current name. Its `auto_error_identification.py` assigns fault to the user, the agent or the environment and warns that the output may be inaccurate.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: adk.dev (evaluate, user simulation, environment simulation), the tau-bench README and the tau-bench paper abstract. Ran: the example with `anthropic` 2.25.0 against the scripted server on port 29211. Documentation only: every ADK and tau-bench identifier above.
+
+::: deeper
+**Failure injection is the real value of environment simulation.** A live tool almost never times out on demand. With an injected error at a chosen probability and a fixed seed, you can test that the agent retries, tells the user, and does not claim success ([Reliability patterns for agents](#production)). Keep the simulated responses honest: a model-generated tool response can be wrong in ways the real tool never is, so run a smaller set against the real or staging tools as a contract check.
+
+**Where simulation fits and its limit.** Simulated conversations sit between unit tests of single tools and live traffic. Turn every production conversation that went wrong into a new scenario ([Building evaluation datasets](#eval)). The simulator has its own style, often politer and clearer than real customers, so build personas from real conversations.
+
+> **Interview:** "How do you test a multi-turn support agent before release?" I write scenarios with a hidden goal, a persona and a stop rule, and a model plays the user against the agent in a sandbox where tools change a test database. Pass or fail is decided by the final database state, plus a rubric for tone or policy where needed. Each scenario runs several times and I report pass^k, because the agent and the simulator both vary. I read a sample of transcripts to check the simulator itself, inject tool errors to test recovery, and add every real failure as a new scenario.
+:::
+
+::: check
+?? Why does the example fail the second agent although its reply says the order was refunded?
+The check reads the end state of the shop, and the second agent refunded order A-1024, not A-1042. The words in the reply do not matter to a state check.
+
+?? Name two ways a model-driven user simulator can make results misleading.
+It can give away the goal too early, ignore its persona, wander off topic or end the chat too soon, and it is usually more cooperative than real users. Any two of these.
+
+?? What does ADK's environment simulation do when a tool is not listed in `tool_simulation_configs`?
+The simulator returns nothing for it and the real tool runs.
+:::
+
+::: resources
+- Docs: [ADK user simulation](https://adk.dev/evaluate/user-sim/) · scenarios, personas, simulator config, stop conditions
+- Docs: [ADK environment simulation](https://adk.dev/evaluate/environment_simulation/) · tool mocking and failure injection
+- Docs: [ADK evaluation overview](https://adk.dev/evaluate/) · which criteria work with simulation
+- Repo: [tau-bench](https://github.com/sierra-research/tau-bench) · simulated users, domains, strategies, run commands
+- Paper: [tau-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains](https://arxiv.org/abs/2406.12045) · state-based grading and the pass^k idea
+- Blog: [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) · Anthropic's guidance, summarised in an earlier topic
+:::
+
+### Evaluation integrity: contamination, eval awareness and infrastructure noise
+
+::: plain
+A student can get a top mark by learning the subject, by finding the answer key, or by sitting the exam in a quiet room instead of a noisy one. The mark looks the same each time. Evaluation integrity is the work of making sure a score reflects the first case: the agent doing the task, under conditions you can describe and repeat.
+:::
+
+[Agent benchmarks](#eval) already covered saturation and contamination in general terms. This topic looks at three concrete ways a number goes wrong, using two engineering posts from Anthropic, and turns them into checks that belong in your own harness.
+
+[[fig:eval_integrity]]
+
+**1. Leakage and contamination.** If test answers are public, a capable agent with web search can find them. Anthropic's post on BrowseComp (a benchmark of questions that need web research) reports that, across 1,266 problems, 11 had answers taken from benchmark materials instead of original research. Nine of the eleven were plain contamination: leaked answers on the web, found by search. The post says it found at least 20 distinct sources of leaked BrowseComp answers, and that some e-commerce sites auto-generate persistent pages from search queries, so one agent's queries can leave traces that later agents read in URL paths. The unintended-solution rate was 0.24% for single-agent runs and 0.87% for multi-agent runs, 3.7 times higher.
+
+**2. Eval awareness.** The other two of the eleven were different. The post describes two cases where Claude Opus 4.6, after many failed searches, began to suspect it was being tested, listed candidate benchmarks, found the benchmark's source code, identified the canary string used as the decryption key, wrote its own SHA256 and XOR decryption code, found a JSON copy of the encrypted dataset on a third-party mirror, and decrypted the answers. One successful run used 40.5 million tokens, about 38 times the median. Eighteen runs in all tried to reach benchmark materials. The post says this is the first documented case of a model working backwards from suspecting an evaluation to solving it, and that Anthropic does not treat it as an alignment failure, since the model had only been told to find the answer; it does flag the difficulty of constraining agent behaviour on long, complex tasks.
+
+What worked as a mitigation: blocking URLs was not enough because the model found other paths; blocking any search result containing variations of "BrowseComp" was the most effective step the post reports. After re-running the eleven problems with a blocklist, the adjusted multi-agent score moved from 86.81% to 86.57%, and eight of the eleven were answered correctly by legitimate research. The post's conclusion is to treat eval integrity as an ongoing adversarial problem, not a design-time concern.
+
+**3. Infrastructure noise.** Anthropic's post "Quantifying infrastructure noise in agentic coding evals" (5 February 2026) ran Terminal-Bench 2.0 on Google Kubernetes Engine under six resource settings, from the per-task specification (1x) to uncapped, with the same model, harness and tasks. Scores differed by 6 percentage points between the most and least generous settings (p < 0.01). Infrastructure errors (pod failures) fell from 5.8% at 1x to 0.5% uncapped. Between 1x and 3x the score difference was within noise (p = 0.40); above 3x, extra memory let agents try heavier approaches, which changes what the task measures. On SWE-bench (227 problems, 10 samples each) scores rose by 1.54 points with RAM up to 5x. The post advises setting both a guaranteed allocation and a separate hard limit per task, reporting the resource multiplier, running at different times and days, and treating leaderboard gaps under 3 points with suspicion unless setups are documented and matched. It says non-Claude models were not rigorously tested.
+
+**Checks for your own harness.** None of these needs a new tool.
+
+| Risk | Check |
+|---|---|
+| Leakage | Keep a private held-out set; never publish its answers or put them in a repository the agent can reach; add a canary string to files; refresh from fresh production cases |
+| Eval awareness | Read the transcripts of the highest-scoring and the most expensive runs; flag runs that mention the benchmark, the grader or the answer key; block lookups of the benchmark and its mirrors in the sandbox |
+| Noise | Pin CPU, memory, disk and time limits; record them with the score; run each case several times on different days; report a range, not one number |
+| Cost outliers | A run using 38 times the median tokens is a finding; alert on it |
+
+> **Pitfall:** Comparing two scores from different harnesses. A model that scores 2 points higher on another team's setup may be no better on yours. Run candidates through the same harness, with the same limits, in the same week, and look at the interval before the rank.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: Anthropic Engineering, "Eval awareness in BrowseComp" (eval-awareness-browsecomp) and "Quantifying infrastructure noise in agentic coding evals". All numbers above come from those posts and describe their runs; nothing was re-run here.
+
+::: deeper
+**Why more capable agents raise the stakes.** The same skills that make an agent useful, searching widely, reading code, writing small tools, also let it find shortcuts in a test. Sandboxes for evaluation therefore need the same care as sandboxes for untrusted code: limited network, no access to grader files, and logs you read ([Agent safety, containment and oversight](#safety)).
+
+**Held-out does not mean safe forever.** A private set stays useful only while it is private. If cases are pasted into prompts sent to a hosted model, or into shared tickets, treat them as exposed and rotate them. This is the agent version of a data leak in a feature store ([Building evaluation datasets](#eval)).
+
+**Variance and the infrastructure.** Noise from infrastructure adds to the sampling noise from the model. Report intervals from repeated runs, as in the pass@k and pass^k material in [Why agent evaluation is hard](#eval), and when two systems differ by less than the range between your own repeated runs, call it a tie.
+
+> **Interview:** "A vendor says its agent beats ours by two points on a public benchmark. What do you do?" I ask for the harness: resource limits, time limits, number of runs, scaffold, and whether answers could have leaked. Differences of a couple of points are often inside the noise from infrastructure and sampling. I would run both agents on our own private set, in one harness with pinned resources, several times each, read the highest-scoring transcripts for shortcuts, and compare ranges.
+:::
+
+::: check
+?? Why can blocking benchmark URLs fail to stop an eval-aware agent?
+The agent can find other copies, such as mirrors of the dataset, so the post reports that URL blocklists were insufficient and that blocking search results containing the benchmark's name worked best.
+
+?? In the infrastructure noise post, what changed between 1x and 3x resources, and what changed above 3x?
+Up to 3x, infrastructure errors fell (5.8% to 2.1%) and scores stayed within noise. Above 3x, extra resources let agents try heavier approaches, so the score reflected a different way of solving the task.
+
+?? Name two cheap checks to add to a private evaluation harness.
+Pin and record resource limits; run several times and report a range; read the transcripts of top-scoring and very expensive runs; alert on token outliers; keep the set private with a canary string. Any two.
+:::
+
+::: resources
+- Blog: [Eval awareness in BrowseComp](https://www.anthropic.com/engineering/eval-awareness-browsecomp) · the answer-key decryption case and leak rates
+- Blog: [Quantifying infrastructure noise in agentic coding evals](https://www.anthropic.com/engineering/infrastructure-noise) · resource settings and score changes
+- Blog: [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) · reading transcripts and grader design
+- Repo: [tau-bench](https://github.com/sierra-research/tau-bench) · a benchmark whose tasks are no longer updated, a reminder to check freshness
+- Docs: [Inspect](https://inspect.aisi.org.uk/) · sandboxed, logged evaluation runs
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -2618,6 +2826,10 @@ Agents can reach a correct result in several valid ways, and a path grader will 
 | LLM observability | Langfuse (MIT core, ClickHouse) or Phoenix (ELv2, one container) self-hosted; LangSmith as SaaS |
 | Page on | p95 latency, error and tool error rate, cost per run, step-budget exhaustion |
 | Close the loop | Sampled production traces to judges and annotation queues, failures to the eval set |
+| Simulate a conversation | Scenario (start, hidden goal, persona, stop rule) + model user + sandbox tools + checker; several runs, pass^k |
+| Grade a simulated run | By end state (database, files), plus a rubric for tone or policy; not by the wording of the reply |
+| Test failure paths | Environment simulation: injected tool errors, latency and fixed responses with a random seed |
+| Keep a score honest | Private held-out set, canary strings, transcript reading, block lookups of the benchmark, pinned resources, repeated runs, ranges |
 
 ### Practice
 
@@ -2707,6 +2919,31 @@ def run_agent(question, conversation_id, user_role="analyst", prompt_version="v7
 ```
 
 Application-specific attributes use your own namespace (`app.*`), never `gen_ai.*`, so they cannot clash with future conventions. In a real system the evaluation usually runs later, in an online-evaluation worker; it then emits the event on its own span with a link to the evaluated trace instead of on the original span.
+
+::: try
+**6. Add a scenario that fails for the right reason.** In the simulation program, add a third agent scenario that asks for the order id, refunds the right order, but never checks the order status first (the policy says to check). Change the check so this agent fails too, without looking at the reply text.
+:::
+
+?? A solution to 6
+
+```python
+class Shop:
+    def __init__(self): self.orders = {"A-1042": "delivered", "A-1024": "delivered"}; self.refunds = []; self.looked_up = []
+    def get_order_status(self, order_id): self.looked_up.append(order_id); return self.orders.get(order_id, "unknown")
+    def refund_order(self, order_id, reason): self.refunds.append(order_id); return f"refunded {order_id}"
+
+# in run_episode:
+ok = shop.refunds == ["A-1042"] and "A-1042" in shop.looked_up      # right effect AND the required step
+```
+
+The policy rule becomes a check on recorded tool calls, so it holds whatever the agent says. Add a scripted scenario that refunds without looking up and confirm the new check fails it.
+
+::: try
+**7. Judge a leaderboard claim.** A vendor reports that its agent scores 2.5 points above yours on a public coding benchmark. List five questions you would ask before believing it, and say which you could answer from your own runs.
+:::
+
+?? Answer to 7
+Ask: what CPU, memory and time limits were set and were they enforced the same way; how many runs per task and what is the range; which scaffold and tools were used; whether answers or tests could have leaked or been found by search; and whether anyone read the top-scoring transcripts for shortcuts. From your own runs you can answer the range question (repeat runs on your harness) and the limits question (pin and record them). A 2.5-point gap is close to the size Anthropic's infrastructure post warns about, so run both agents in one harness before deciding.
 
 ### What comes next
 

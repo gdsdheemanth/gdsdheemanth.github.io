@@ -175,6 +175,19 @@
       "sub": "prompt templates served by a server, server-initiated model requests, human in the loop, a working example"
      }
     ]
+   },
+   {
+    "t": "Commerce and discovery",
+    "topics": [
+     {
+      "t": "Agentic commerce protocols beyond AP2",
+      "sub": "OpenAI and Stripe commerce protocol, Google UCP, card-network agent programs, x402, what is live"
+     },
+     {
+      "t": "Registries, catalogs and discovery for agents and tools",
+      "sub": "the MCP Registry, agent cards, connector registries, governed catalogs, who approves which tool"
+     }
+    ]
    }
   ]
  },
@@ -231,6 +244,23 @@
      {
       "t": "Human-in-the-loop",
       "sub": "approvals, interrupts, escalation, review queues"
+     }
+    ]
+   },
+   {
+    "t": "Search, research and self-improvement",
+    "topics": [
+     {
+      "t": "Deep research agent architecture",
+      "sub": "lead agent with parallel subagents, dynamic search, external plan memory, citation and verification"
+     },
+     {
+      "t": "Tree search and deliberate reasoning",
+      "sub": "Tree of Thoughts, LATS and Monte Carlo tree search, self-consistency, best-of-n, when extra compute pays"
+     },
+     {
+      "t": "Self-improving agents and skill libraries",
+      "sub": "Voyager-style skill libraries, reflection stores, learned procedures, safe self-improvement"
      }
     ]
    }
@@ -311,6 +341,19 @@
      {
       "t": "Embedding and reranker models: Voyage, Cohere and BGE",
       "sub": "choosing a model, dimensions, cost, multilingual, evaluating retrieval on your own data"
+     }
+    ]
+   },
+   {
+    "t": "Advanced and multimodal retrieval",
+    "topics": [
+     {
+      "t": "Advanced RAG techniques in practice",
+      "sub": "query rewriting, HyDE, late interaction, contextual retrieval, self-RAG and corrective RAG, cache-augmented generation"
+     },
+     {
+      "t": "Multimodal and visual-document RAG",
+      "sub": "page-image retrieval, ColPali, scanned PDFs and slides, when OCR is enough"
      }
     ]
    }
@@ -536,6 +579,48 @@
  },
  {
   "part": [
+   "Agents for data engineering",
+   "kafka",
+   ""
+  ],
+  "id": "dataplatforms",
+  "t": "Data-platform agent products",
+  "d": "The agent products from the main data platforms, plus data-science agents and agents on streaming data.",
+  "groups": [
+   {
+    "t": "Platform agent products",
+    "topics": [
+     {
+      "t": "Snowflake Cortex Agents",
+      "sub": "tools, threads and runs, roles and budgets, Slack and Teams, MCP connectors, evaluations"
+     },
+     {
+      "t": "Databricks Agent Bricks, Genie and Unity governance",
+      "sub": "Agent Bricks, Genie, Unity governance, tracing with MLflow, what is production-ready"
+     },
+     {
+      "t": "Microsoft Fabric data agents and Purview",
+      "sub": "natural-language to SQL, DAX and KQL, instructions and example queries, lifecycle, Purview controls"
+     }
+    ]
+   },
+   {
+    "t": "Data science and streaming agents",
+    "topics": [
+     {
+      "t": "Data-science and notebook agents",
+      "sub": "stateful analysis in a sandbox, exploratory analysis, modelling experiments, checking results"
+     },
+     {
+      "t": "Agents on streaming data: Flink Agents, Kafka and Structured Streaming",
+      "sub": "event-driven agents inside the stream, triggers, state, latency and cost, what is released"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
    "Quality, production and security",
    "spark",
    "Evaluating agents, observing them, securing them and running them economically in production."
@@ -611,6 +696,19 @@
       "new": true
      }
     ]
+   },
+   {
+    "t": "Testing beyond static cases",
+    "topics": [
+     {
+      "t": "Simulation testing: user and environment simulators for multi-turn agents",
+      "sub": "scripted and model-driven simulated users, environment simulators, multi-turn regression tests, what ADK and tau-bench provide"
+     },
+     {
+      "t": "Evaluation integrity: contamination, eval awareness and infrastructure noise",
+      "sub": "benchmark leakage, agents that recognise a test, noisy infrastructure, how to trust a score"
+     }
+    ]
    }
   ]
  },
@@ -683,6 +781,61 @@
       "sub": "timeline and what applies to agent builders, approval gates for spending, audit trails"
      }
     ]
+   },
+   {
+    "t": "Operating agents in the real world",
+    "topics": [
+     {
+      "t": "Release management for agents: versioning, canaries and rollback",
+      "sub": "prompt and config versions, aliases, registries, canary and shadow rollout, rollback, promotion between environments"
+     },
+     {
+      "t": "Event-driven, scheduled and ambient agents",
+      "sub": "triggers, cron, queues, webhooks, agent inbox, background runs that notify a human"
+     },
+     {
+      "t": "Harness engineering for long-running agents",
+      "sub": "planning and todo tracking, compaction, progress files, subagents, harness portability"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Quality, production and security",
+   "spark",
+   ""
+  ],
+  "id": "safety",
+  "t": "Agent safety, containment and oversight",
+  "d": "How to contain agents that can act, how much autonomy to give them, what the safety research says, and the privacy and compliance evidence enterprises ask for.",
+  "groups": [
+   {
+    "t": "Containing and overseeing agents",
+    "topics": [
+     {
+      "t": "Containing agents: sandbox layers, network egress and permission modes",
+      "sub": "sandbox layers, egress allowlists and their abuse, permission modes, classifier-based auto-approval, approval fatigue"
+     },
+     {
+      "t": "Autonomy levels and human-oversight models",
+      "sub": "progressive autonomy, agent-initiated stops, escalation, monitoring after deployment, measuring autonomy"
+     },
+     {
+      "t": "Agent safety research for builders",
+      "sub": "reward hacking, agentic misalignment, sabotage evaluations, evaluation awareness, what to design for"
+     }
+    ]
+   },
+   {
+    "t": "Privacy and enterprise evidence",
+    "topics": [
+     {
+      "t": "Privacy, PII, data residency and compliance evidence",
+      "sub": "PII handling, data residency, confidential inference, audit trails, SOC 2 and ISO 42001 evidence, platform controls"
+     }
+    ]
    }
   ]
  },
@@ -723,6 +876,10 @@
      {
       "t": "Reinforcement learning from outcomes",
       "sub": "verifiable rewards, trajectory data, what is practical for a small team, risks"
+     },
+     {
+      "t": "RL environments, verifiable rewards and process rewards for agents",
+      "sub": "environments as tests, verifiers, outcome versus process rewards, reward hacking, training agentic models"
      }
     ]
    }
@@ -938,6 +1095,15 @@
       "sub": "scheduling agent runs, retries, assets, human approval, choosing among four orchestrators"
      }
     ]
+   },
+   {
+    "t": "Enterprise SaaS agent platforms",
+    "topics": [
+     {
+      "t": "Salesforce Agentforce and other enterprise SaaS agent platforms",
+      "sub": "what a configurable agent platform provides, testing, trust layers, when to build instead"
+     }
+    ]
    }
   ]
  },
@@ -1049,6 +1215,48 @@
      {
       "t": "Tracing and evaluation hooks in every framework",
       "sub": "spans, callbacks, exporting traces, scoring one run"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Frameworks and platforms",
+   "prep",
+   ""
+  ],
+  "id": "interfaces",
+  "t": "Agent interfaces, channels and devices",
+  "d": "Where users meet agents: generative UI, chat and telephony channels, no-code assistants, and on-device and physical-world agents.",
+  "groups": [
+   {
+    "t": "Interfaces and channels",
+    "topics": [
+     {
+      "t": "Generative UI and agent front-ends",
+      "sub": "CopilotKit, assistant-ui, AI SDK UI, ChatKit and MCP Apps, shared state, streaming and approvals in the UI"
+     },
+     {
+      "t": "Chat platform and telephony agents: Slack, Teams, WhatsApp, SMS, email and phone",
+      "sub": "identity, threading, rate limits, approvals in chat, handing over to a human"
+     },
+     {
+      "t": "No-code assistants: Claude Projects, custom GPTs and Gemini Gems",
+      "sub": "what they are, where they stop and an agent starts, sharing and knowledge"
+     }
+    ]
+   },
+   {
+    "t": "Devices and the physical world",
+    "topics": [
+     {
+      "t": "On-device and edge agents",
+      "sub": "small tool-calling models on the device, privacy and latency, platform agent APIs, edge runtimes"
+     },
+     {
+      "t": "Agents for IoT and physical systems",
+      "sub": "sensor and actuator tools, safety interlocks, simulation first, human override, failure modes"
      }
     ]
    }
@@ -1306,6 +1514,10 @@
      {
       "t": "Discovery and scoping an agent project",
       "sub": "finding the right problem, success metrics, data and access, risks"
+     },
+     {
+      "t": "Business case, ROI and change management for agent rollouts",
+      "sub": "choosing the first use case, unit economics, measuring value, adoption and change management, phased rollout"
      },
      {
       "t": "From prototype to production at a customer",

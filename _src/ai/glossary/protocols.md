@@ -40,6 +40,12 @@ Rule of thumb: use an MCP tool for an exact operation you control, A2A for an ou
 
 Learn more: [Agent2Agent protocol (A2A)](agentic-ai-guide.html#mcp:1.0)
 
+### Agentic Commerce Protocol (ACP)
+
+An open standard from OpenAI and Stripe for how shoppers, their agents and businesses complete purchases together. It shares its letters with the Agent Communication Protocol and nothing else.
+
+Learn more: [Agentic commerce protocols beyond AP2](agentic-ai-guide.html#mcp:3.0)
+
 ### AGENTS.md
 
 A plain Markdown file at the root of a repository with instructions for coding agents: how to build, test, lint and follow house conventions. Many coding agents read it automatically.
@@ -93,6 +99,12 @@ Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.ht
 An MCP feature that lets a server ask the user for input in the middle of a request. Form mode collects non-sensitive fields; URL mode sends the user to a web page for sign-ins and secrets. The answer is accept, decline or cancel.
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
+
+### Enterprise tool catalog
+
+An organisation's own list of approved servers and tools, where admins decide which groups may use which. A listing says what exists, admin approval says what is allowed and a gateway enforces it at call time.
+
+Learn more: [Registries, catalogs and discovery for agents and tools](agentic-ai-guide.html#mcp:3.1)
 
 ### Human present and not present flows
 
@@ -190,6 +202,12 @@ The 2026-07-28 way for a server to need more input mid-call: it returns `resultT
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
 
+### Namespace verification
+
+Proving you own a server's name before publishing it to the MCP Registry. Names are reverse DNS, such as io.github.alice/weather-server, verified through GitHub or a domain.
+
+Learn more: [Registries, catalogs and discovery for agents and tools](agentic-ai-guide.html#mcp:3.1)
+
 ### OAuth 2.1
 
 The authorization standard MCP uses over HTTP. The MCP server acts as an OAuth resource server; clients get tokens from an authorization server with PKCE and a `resource` parameter that binds the token to that server.
@@ -244,6 +262,12 @@ The metadata file for a server in the MCP Registry. It holds a reverse-DNS name,
 
 Learn more: [ACP, llms.txt and OpenAPI as discovery formats](agentic-ai-guide.html#mcp:2.2)
 
+### Shared Payment Token (SPT)
+
+A Stripe scoped grant from the agent to a seller's Stripe profile, with usage limits for currency, maximum amount and expiry, and optionally a recurring interval. The seller uses it to create a PaymentIntent.
+
+Learn more: [Agentic commerce protocols beyond AP2](agentic-ai-guide.html#mcp:3.0)
+
 ### State snapshot and delta (AG-UI)
 
 In AG-UI, a snapshot sends the whole shared state and a delta sends a JSON Patch with only the changes. It works like a full load followed by change data capture.
@@ -262,6 +286,12 @@ The MCP transport for remote servers: each message is an HTTP POST, with `Mcp-Me
 
 Learn more: [MCP transports, authorization and security](agentic-ai-guide.html#mcp:0.2)
 
+### Subregistry
+
+A downstream registry that pulls data from the official MCP Registry and adds ratings, scan results or curation. The documentation says hosts should consume subregistries and not the official registry.
+
+Learn more: [Registries, catalogs and discovery for agents and tools](agentic-ai-guide.html#mcp:3.1)
+
 ### Token passthrough
 
 An MCP server accepting a token issued for someone else, or forwarding the client's token to downstream APIs. The spec forbids it because it breaks audience checks and enables confused deputy attacks.
@@ -274,14 +304,38 @@ Hints on an MCP tool such as `readOnlyHint`, `destructiveHint`, `idempotentHint`
 
 Learn more: [MCP primitives: tools, resources, prompts, sampling and elicitation](agentic-ai-guide.html#mcp:0.1)
 
+### Trusted Agent Protocol
+
+Visa's scheme about identity, not payment: an approved agent signs each request with HTTP message signatures (RFC 9421), and the merchant checks the signature against the agent's public key.
+
+Learn more: [Agentic commerce protocols beyond AP2](agentic-ai-guide.html#mcp:3.0)
+
 ### Trusted surface
 
 In AP2, the place that shows the content of a mandate and collects the person's authentication and consent. It sits outside the model, so an injected prompt cannot approve a payment.
 
 Learn more: [AP2 and agent payments](agentic-ai-guide.html#mcp:2.1)
 
+### Universal Commerce Protocol (UCP)
+
+An open Apache 2.0 standard with building blocks for catalog, cart, checkout, identity linking and order management. A business publishes a profile at /.well-known/ucp.
+
+Learn more: [Agentic commerce protocols beyond AP2](agentic-ai-guide.html#mcp:3.0)
+
 ### User-controlled prompt
 
 How MCP describes server prompts: a server offers them so a person picks one explicitly, usually as a slash command, rather than the model choosing.
 
 Learn more: [MCP prompts and sampling in practice](agentic-ai-guide.html#mcp:2.3)
+
+### Version pinning for tools
+
+Naming a version or digest in an allowlist entry and alerting when a server's tool list changes. A namespace owner can publish a new version at any time.
+
+Learn more: [Registries, catalogs and discovery for agents and tools](agentic-ai-guide.html#mcp:3.1)
+
+### x402
+
+An open standard for internet-native payments over HTTP: a server answers an unpaid request with 402 Payment Required, the client pays and retries.
+
+Learn more: [Agentic commerce protocols beyond AP2](agentic-ai-guide.html#mcp:3.0)

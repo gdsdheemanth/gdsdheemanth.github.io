@@ -20,6 +20,18 @@ Hiding or transforming sensitive column values, such as showing only the last fo
 
 Learn more: [Governance and access control for agents on data](agentic-ai-guide.html#dataagents:2.2)
 
+### Cortex Analyst
+
+The Snowflake Cortex Agents tool that generates SQL over structured data from a natural-language question, using a semantic view. It plays the role of the semantic layer in a text-to-SQL agent.
+
+Learn more: [Snowflake Cortex Agents](agentic-ai-guide.html#dataplatforms:0.0)
+
+### Cortex Search
+
+The Snowflake Cortex Agents tool that retrieves from unstructured data through a search service. Its resources set options such as the maximum results and filters.
+
+Learn more: [Snowflake Cortex Agents](agentic-ai-guide.html#dataplatforms:0.0)
+
 ### Data agent
 
 An agent that answers questions or does work over data: writes and runs SQL, reads catalogs, checks quality or triages pipelines, under read-only access and with guards in the database.
@@ -74,6 +86,30 @@ Running the database's `EXPLAIN` on generated SQL before executing it, to catch 
 
 Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
 
+### Flink Agents
+
+An Apache Flink sub-project where an agent is an operator in a real-time stream. Agents are classes whose @action methods react to events, connected only by the events they send, with state kept per key; the docs describe the 0.x releases as a preview with experimental APIs.
+
+Learn more: [Agents on streaming data: Flink Agents, Kafka and Structured Streaming](agentic-ai-guide.html#dataplatforms:1.1)
+
+### foreachBatch
+
+The Spark Structured Streaming hook that runs a function on every micro-batch, taking the batch DataFrame and a batch id. It is delivered at least once by default, so deduplicate on the batch id before calling an agent.
+
+Learn more: [Agents on streaming data: Flink Agents, Kafka and Structured Streaming](agentic-ai-guide.html#dataplatforms:1.1)
+
+### Genie Agent
+
+A Databricks agent for questions over governed data, configured with trusted data, instructions, example SQL, metric views and verified answers. It uses only the sources attached to it and checks data access against each end user's Unity Catalog permissions.
+
+Learn more: [Databricks Agent Bricks, Genie and Unity governance](agentic-ai-guide.html#dataplatforms:0.1)
+
+### Independent check
+
+A separate calculation that confirms a number an agent reports, such as recomputing a total directly from the data. It confirms the arithmetic but not the question, so the metric definition must still come from the semantic layer.
+
+Learn more: [Data-science and notebook agents](agentic-ai-guide.html#dataplatforms:1.0)
+
 ### MCP Toolbox for Databases
 
 Google's open-source MCP server for databases, configured in YAML with sources (PostgreSQL, Trino and many more) and fixed, parameterised SQL tools grouped into toolsets.
@@ -85,6 +121,12 @@ Learn more: [MCP for data platforms](agentic-ai-guide.html#mcp:0.4)
 The open-source (Apache 2.0) metrics engine behind the dbt semantic layer. Agents ask it for a named metric by dimensions and it generates the correct SQL.
 
 Learn more: [Semantic layers and metadata for agents](agentic-ai-guide.html#dataagents:0.1)
+
+### NL2SQL, NL2DAX and NL2KQL
+
+The query tools a Fabric data agent picks between: NL2SQL for lakehouses and warehouses, NL2DAX for Power BI semantic models and NL2KQL for KQL databases. The agent chooses the tool from the schema it may see and the instructions you wrote.
+
+Learn more: [Microsoft Fabric data agents and Purview](agentic-ai-guide.html#dataplatforms:0.2)
 
 ### OpenLineage
 
@@ -116,6 +158,12 @@ A database feature that filters rows by who is querying, so an agent acting for 
 
 Learn more: [Governance and access control for agents on data](agentic-ai-guide.html#dataagents:2.2)
 
+### Rules before the model
+
+A stream design rule: put a cheap filter in front of the agent so rules handle most events and only the few that need judgement reach a model call. In the course example only three of nine events did.
+
+Learn more: [Agents on streaming data: Flink Agents, Kafka and Structured Streaming](agentic-ai-guide.html#dataplatforms:1.1)
+
 ### Schema linking
 
 Finding the tables and columns relevant to a question before writing SQL, by searching descriptions, synonyms and sample values. It keeps the prompt small and the SQL accurate.
@@ -127,6 +175,12 @@ Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
 A layer that defines business metrics and dimensions once, such as "net revenue", so every tool computes them the same way. An agent that calls the semantic layer cannot invent its own formula.
 
 Learn more: [Semantic layers and metadata for agents](agentic-ai-guide.html#dataagents:0.1)
+
+### Semantic view
+
+The Snowflake object that describes tables, metrics and meanings for Cortex Analyst, so the generated SQL follows agreed definitions. It is Snowflake's form of a semantic layer.
+
+Learn more: [Snowflake Cortex Agents](agentic-ai-guide.html#dataplatforms:0.0)
 
 ### SQL validation
 
@@ -151,6 +205,12 @@ Learn more: [Data agents on open-source and cloud warehouses](agentic-ai-guide.h
 Turning a natural-language question into a SQL query. The hard parts are picking the right tables, house conventions and ambiguous questions, not the syntax.
 
 Learn more: [Text-to-SQL agents](agentic-ai-guide.html#dataagents:0.0)
+
+### Unity Catalog
+
+The Databricks governance layer that decides what a user may read. Genie data must live in it, and access is checked against each end user's permissions.
+
+Learn more: [Databricks Agent Bricks, Genie and Unity governance](agentic-ai-guide.html#dataplatforms:0.1)
 
 ### Verified queries
 

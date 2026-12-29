@@ -111,6 +111,44 @@ memory_embedflow:{ t:"Embedding and reranking in a retrieval pipeline", cap:"Doc
   A("mem7", "M495 86 L390 126", "ln dash") +
   B(610, 36, 130, 50, "sp", ["Labelled set", "recall@k, MRR"]) +
   A("mem7", "M675 86 L675 126", "ln dash") +
-  T(380, 232, "change one thing at a time and re-measure on the same questions", "sm", "middle")) }
+  T(380, 232, "change one thing at a time and re-measure on the same questions", "sm", "middle")) },
+
+memory_advrag:{ t:"Advanced RAG: context at index time, rewriting at query time", cap:"Contextual retrieval changes what is indexed: each chunk gets one sentence saying where it comes from. Rewriting and HyDE change what is searched with. A low top score can trigger a retry before the model answers, which is the idea behind corrective RAG.",
+  svg:S("mem8", 330, "Index time: a chunk gets a context sentence from Claude and is indexed with BM25 and vectors. Query time: the query is rewritten or expanded, retrieved against the index, checked by a score gate, then reranked and answered, with a retry path on a low score",
+  T(20, 28, "Index time, once per document", "b") +
+  B(20, 40, 120, 52, "box", ["Chunk", "as extracted"]) +
+  B(190, 40, 170, 52, "ka", ["Claude adds context", "one sentence, cached doc"]) +
+  B(410, 40, 140, 52, "sp", ["Prefixed chunk", "context + text"]) +
+  B(600, 40, 140, 52, "pr", ["Index", "BM25 and vectors"]) +
+  A("mem8", "M140 66 L188 66") + A("mem8", "M360 66 L408 66") + A("mem8", "M550 66 L598 66") +
+  T(20, 150, "Query time, every request", "b") +
+  B(20, 162, 90, 52, "box", ["Query"]) +
+  B(150, 162, 150, 52, "ka", ["Rewrite or HyDE", "keywords, fake answer"]) +
+  B(340, 162, 120, 52, "sp", ["Retrieve", "top k from both"]) +
+  B(500, 162, 110, 52, "fill", ["Score gate", "high enough?"]) +
+  B(650, 162, 90, 52, "okf", ["Rerank,", "answer"]) +
+  B(500, 262, 110, 46, "box", ["Retry", "wider or rewritten"]) +
+  A("mem8", "M110 188 L148 188") + A("mem8", "M300 188 L338 188") + A("mem8", "M460 188 L498 188") + A("mem8", "M610 188 L648 188", "kac") +
+  A("mem8", "M670 92 L670 130 L400 130 L400 160", "ln dash") +
+  A("mem8", "M555 214 L555 260") + A("mem8", "M500 285 L225 285 L225 216", "ln dash") +
+  T(630, 180, "yes", "sm", "middle") + T(565, 240, "no", "sm", "start")) },
+
+memory_visualrag:{ t:"Two ways to index a scanned page", cap:"The text route turns the page into words first, so anything OCR misses never reaches the index. The visual route embeds the page image as many small vectors and scores a query against them. It skips parsing but stores far more vectors per page.",
+  svg:S("mem9", 280, "A text route: page image, layout and OCR, text chunks, one text vector per chunk, search. A visual route: page image, vision-language model, many patch vectors per page, late interaction scoring",
+  T(20, 36, "Text route", "b") +
+  B(20, 46, 100, 52, "box", ["Page image", "scan, slide"]) +
+  B(160, 46, 130, 52, "fill", ["Layout and OCR", "parse to words"]) +
+  B(330, 46, 110, 52, "fill", ["Text chunks"]) +
+  B(480, 46, 130, 52, "sp", ["Text embedding", "one per chunk"]) +
+  B(650, 46, 90, 52, "okf", ["Search"]) +
+  A("mem9", "M120 72 L158 72") + A("mem9", "M290 72 L328 72") + A("mem9", "M440 72 L478 72") + A("mem9", "M610 72 L648 72") +
+  T(385, 124, "a chart, stamp or bad scan that OCR misses never reaches the index", "sm", "middle") +
+  T(20, 168, "Visual route", "b") +
+  B(20, 178, 100, 52, "box", ["Page image", "same page"]) +
+  B(160, 178, 150, 52, "ka", ["Vision-language", "model reads pixels"]) +
+  B(350, 178, 150, 52, "sp", ["Patch vectors", "many per page"]) +
+  B(540, 178, 200, 52, "okf", ["Late interaction", "each query word vs patches"]) +
+  A("mem9", "M120 204 L158 204") + A("mem9", "M310 204 L348 204") + A("mem9", "M500 204 L538 204") +
+  T(385, 256, "no parsing step, but a vector per patch to store and search", "sm", "middle")) },
 
 });

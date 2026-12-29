@@ -100,6 +100,43 @@ production_paygate:{ t:"An approval gate for agent spending", cap:"The agent can
   B(600, 214, 125, 50, "fill", ["entry 5", "prev hash + data"]) +
   A("pr7", "M145 239 L159 239") + A("pr7", "M290 239 L304 239") + A("pr7", "M435 239 L449 239") + A("pr7", "M580 239 L594 239") +
   A("pr7", "M660 86 L660 208", "ln dash") +
-  T(380, 292, "Edit any old entry and every hash after it stops matching", "sm", "middle")) }
+  T(380, 292, "Edit any old entry and every hash after it stops matching", "sm", "middle")) },
+
+production_release:{ t:"Releasing a prompt change: gate, canary, promote or roll back", cap:"A new version is immutable. It must pass the eval gate before any user sees it, then serves a small share of users while live metrics are watched. Promote and rollback both only move an alias, a named pointer to a version, so nothing is edited or deleted.", svg:S("pr20", 275, "Flow from a new version to an eval gate, a canary at five percent of users, watching live metrics, then promote. The gate can lead to blocked, and watching can lead to rollback by moving the alias back.",
+  B(15, 30, 130, 60, "pr", ["New version", "v2, immutable"]) +
+  B(180, 30, 125, 60, "ka", ["Eval gate", "floor, no drop"]) +
+  B(340, 30, 130, 60, "sp", ["Canary", "5% of users"]) +
+  B(505, 30, 120, 60, "box", ["Watch", "live metrics"]) +
+  B(655, 30, 90, 60, "okf", ["Promote"]) +
+  A("pr20", "M145 60 L174 60") + A("pr20", "M305 60 L334 60") + A("pr20", "M470 60 L499 60") + A("pr20", "M625 60 L649 60") +
+  B(180, 140, 125, 56, "st", ["Blocked", "stays a draft"]) + A("pr20", "M242 90 L242 134", "stc") +
+  B(505, 140, 120, 56, "st", ["Rollback", "alias back to v1"]) + A("pr20", "M565 90 L565 134", "stc") +
+  B(655, 140, 90, 56, "okf", ["production", "-> v2"]) + A("pr20", "M700 90 L700 134") +
+  T(20, 238, "Aliases are pointers: production -> v1, canary -> v2.", "sm") +
+  T(20, 258, "Moving a pointer is the release; the old version is still there to point back to.", "sm")) },
+
+production_ambient:{ t:"An ambient agent: triggers in, human-sized messages out", cap:"Events and schedules put work on a queue. The agent run is the same loop as in chat, with a step limit. Results go to an inbox as one of three kinds: notify (information), question (missing input) or review (a proposed action to approve, edit or reject).", svg:S("pr21", 260, "Three triggers, webhook, schedule and queue message, feed a queue that removes duplicates. The queue feeds an agent run. The agent run produces three kinds of inbox items: notify, question and review.",
+  B(15, 20, 140, 50, "pr", ["Webhook", "file arrived late"]) +
+  B(15, 85, 140, 50, "pr", ["Schedule", "cron, every 15 min"]) +
+  B(15, 150, 140, 50, "pr", ["Message", "from another system"]) +
+  B(205, 85, 120, 60, "box", ["Queue", "dedupe by id"]) +
+  A("pr21", "M155 45 L200 105") + A("pr21", "M155 110 L199 112") + A("pr21", "M155 175 L200 128") +
+  B(370, 85, 120, 60, "ka", ["Agent run", "tools, step limit"]) + A("pr21", "M325 115 L364 115") +
+  B(560, 20, 185, 50, "sp", ["Notify", "information, no action"]) +
+  B(560, 85, 185, 60, "sp", ["Question", "needs missing input"]) +
+  B(560, 160, 185, 50, "st", ["Review", "approve, edit, reject"]) +
+  A("pr21", "M490 100 L554 50") + A("pr21", "M490 115 L554 115") + A("pr21", "M490 130 L554 180") +
+  T(380, 245, "Inbox, not chat: a person looks when it suits them, and each item says what is wanted", "sm", "middle")) },
+
+production_harness:{ t:"A long task across sessions: the progress file is the memory", cap:"Each session starts with a fresh context and reads the progress file. During a session the transcript is compacted when it grows, and the file is written after every finished step, so a crash or a budget limit loses at most one step.", svg:S("pr22", 255, "Session one works and compacts its transcript, writing a progress file after each step. When a limit or crash ends it, session two starts with a fresh context, reads the progress file and continues.",
+  B(15, 25, 150, 60, "box", ["Session 1", "fresh context"]) +
+  B(215, 25, 170, 60, "ka", ["Work and compact", "summary replaces log"]) +
+  B(560, 25, 185, 60, "box", ["Session 2", "fresh context"]) +
+  A("pr22", "M165 55 L209 55") + A("pr22", "M385 55 L554 55", "ln dash") +
+  T(470, 46, "limit or crash", "sm", "middle") +
+  B(215, 150, 290, 60, "pr", ["Progress file and git", "done, notes, todo; one write per step"]) +
+  A("pr22", "M300 85 L300 144") + T(310, 120, "write after each step", "sm") +
+  A("pr22", "M505 180 L652 180 L652 91") + T(578, 172, "read first", "sm", "middle") +
+  T(380, 240, "Keep the file small, structured and checked: an agent edits JSON less casually than prose", "sm", "middle")) }
 
 });

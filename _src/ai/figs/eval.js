@@ -114,6 +114,31 @@ eval_trial_triage:{ t:"From trials to suites", cap:"Each case runs several times
   B(280, 170, 240, 50, "ka", ["1 to 4 of 5", "capability suite"]) +
   B(590, 82, 150, 56, "box", ["Report", "pass@5 and pass^5"]) +
   A("ev15", "M170 110 L225 110 L225 39 L274 39") + A("ev15", "M225 110 L225 117 L274 117") + A("ev15", "M225 110 L225 195 L274 195") +
-  A("ev15", "M520 39 L555 39 L555 100 L584 100") + A("ev15", "M520 117 L584 117") + A("ev15", "M520 195 L555 195 L555 130 L584 130")) }
+  A("ev15", "M520 39 L555 39 L555 100 L584 100") + A("ev15", "M520 117 L584 117") + A("ev15", "M520 195 L555 195 L555 130 L584 130")) },
+
+eval_simloop:{ t:"A simulated user drives the agent, and the end state decides", cap:"A scenario gives the simulator a goal, a persona and a first message. The simulator and the agent talk until the simulator says the stop word or the turn limit is reached. The checker reads what the agent changed in the environment and, if wanted, a rubric over the transcript. Several runs of the same scenario give pass^k.", svg:S("ev20", 250, "A scenario feeds a user simulator that talks back and forth with the agent under test. The agent acts on an environment. A checker reads the environment's end state and gives pass or fail.",
+  B(20, 30, 175, 60, "pr", ["Scenario", "goal, persona, start"]) +
+  B(250, 30, 175, 60, "ka", ["User simulator", "model, hidden goal"]) +
+  B(500, 30, 130, 60, "box", ["Agent", "under test"]) +
+  A("ev20", "M195 60 L244 60") +
+  A("ev20", "M425 48 L494 48") + A("ev20", "M494 74 L425 74") +
+  T(335, 112, "stops on the stop word or max turns", "sm", "middle") +
+  B(500, 150, 130, 60, "sp", ["Environment", "real or simulated"]) +
+  A("ev20", "M565 90 L565 144") +
+  B(250, 150, 175, 60, "st", ["Checker", "end state, rubric"]) +
+  A("ev20", "M500 180 L431 180") +
+  B(20, 150, 175, 60, "okf", ["Pass or fail", "pass^k over runs"]) +
+  A("ev20", "M250 180 L201 180") +
+  T(575, 124, "tool calls", "sm") ) },
+
+eval_integrity:{ t:"Three ways a score misleads, and what to do about each", cap:"Leakage and eval awareness let the agent reach the answer without doing the task. Infrastructure noise changes the score without any change to the agent. Each has a cheap counter that belongs in the eval harness.", svg:S("ev21", 260, "Three causes at the top: leakage, eval awareness and infrastructure noise. An arrow from each leads to its counter below: private held-out set, transcript reading and blocking lookups, pinned resources with repeated runs.",
+  B(15, 25, 235, 80, "st", ["Leakage", "answers are public, copied", "or mirrored on the web"]) +
+  B(262, 25, 235, 80, "st", ["Eval awareness", "agent guesses it is a test", "and looks up the key"]) +
+  B(509, 25, 236, 80, "st", ["Infrastructure noise", "memory and time limits", "change the score"]) +
+  A("ev21", "M132 105 L132 150") + A("ev21", "M380 105 L380 150") + A("ev21", "M627 105 L627 150") +
+  B(15, 150, 235, 70, "okf", ["Private held-out set", "canary strings, fresh tasks"]) +
+  B(262, 150, 235, 70, "okf", ["Read transcripts", "block benchmark lookups"]) +
+  B(509, 150, 236, 70, "okf", ["Pin resources", "repeat runs, report ranges"]) +
+  T(380, 248, "A score without these controls is a measurement of the harness as much as the agent", "sm", "middle")) }
 
 });

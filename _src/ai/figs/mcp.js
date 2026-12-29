@@ -93,6 +93,39 @@ mcp_sampling:{ t:"A server asks for a model completion, with a human in the loop
   B(40, 190, 260, 40, "box", ["4. host calls its own model"], false) +
   B(40, 240, 260, 40, "ka", ["5. person reviews the reply"], false) +
   A("mcp8", "M176 306 L624 306") + T(400, 300, "6. tools/call again + inputResponses", "sm", "middle") +
-  A("mcp8", "M624 346 L176 346", "acc") + T(400, 340, "7. final result", "sm", "middle")) }
+  A("mcp8", "M624 346 L176 346", "acc") + T(400, 340, "7. final result", "sm", "middle")) },
+
+mcp_commerce_map:{ t:"Who answers which question in agentic commerce", cap:"Each layer answers a different question, and the pieces named here come from different groups. A shop may support several. Status follows each project's own pages: ACP is a beta, AP2 an early specification, and Mastercard Agent Pay was not verified.", svg:S("mcp9", 320, "Layers of agentic commerce and the protocols that cover them",
+  T(14, 24, "Question", "b") + T(194, 24, "Pieces named in this topic", "b") +
+  B(10, 36, 170, 44, "sp", ["What is for sale?"], false) + B(190, 36, 180, 44, "fill", ["OpenAI product feeds", "UCP catalog"]) +
+  B(10, 90, 170, 44, "sp", ["What does it cost?"], false) + B(190, 90, 180, 44, "fill", ["ACP checkout_sessions", "UCP checkout"]) +
+  B(10, 144, 170, 44, "sp", ["May this agent pay?"], false) + B(190, 144, 180, 44, "ka", ["AP2 mandates", "ACP allowance"]) +
+  B(380, 144, 180, 44, "ka", ["Stripe Shared", "Payment Token"]) + B(570, 144, 180, 44, "ka", ["Card network tokens", "Mastercard: not verified"]) +
+  B(10, 198, 170, 44, "sp", ["Is the agent known?"], false) + B(190, 198, 180, 44, "st", ["Visa Trusted Agent", "RFC 9421 signature"]) + B(380, 198, 180, 44, "st", ["UCP-Agent profile", "public keys"]) +
+  B(10, 252, 170, 44, "sp", ["Pay per request?"], false) + B(190, 252, 180, 44, "pr", ["x402", "HTTP 402 and headers"]) +
+  T(570, 66, "carried over REST,", "sm", "middle") + T(570, 82, "MCP or A2A", "sm", "middle")) },
+
+mcp_commerce_flow:{ t:"The teaching checkout: approve, sign, verify", cap:"The agent opens a checkout and asks to complete it. Only the person can approve, and approval produces a signed mandate for that checkout and total. The merchant checks the signature, checkout id, merchant, currency, expiry and limit before it creates an order.", svg:S("mcp10", 340, "Sequence of a checkout with human approval and a signed mandate",
+  B(20, 12, 140, 40, "sp", ["Agent"], true) + B(310, 12, 140, 40, "ka", ["Person"], true) + B(600, 12, 140, 40, "fill", ["Merchant API"], true) +
+  '<path class="ln dash" d="M90 52 L90 326 M380 52 L380 326 M670 52 L670 326"/>' +
+  A("mcp10", "M96 84 L664 84") + T(380, 78, "1. POST /checkout_sessions", "sm", "middle") +
+  A("mcp10", "M664 118 L96 118", "kac") + T(380, 112, "2. session cs_001, total 3190", "sm", "middle") +
+  A("mcp10", "M96 152 L374 152") + T(235, 146, "3. complete_checkout", "sm", "middle") +
+  A("mcp10", "M374 186 L96 186", "acc") + T(235, 180, "4. approve and sign mandate", "sm", "middle") +
+  A("mcp10", "M96 222 L664 222") + T(380, 216, "5. /complete + mandate + Idempotency-Key", "sm", "middle") +
+  B(470, 238, 270, 40, "st", ["6. verify signature, checkout,", "merchant, expiry, limit"], false) +
+  A("mcp10", "M664 306 L96 306", "kac") + T(380, 300, "7. order, or 402 with the reason", "sm", "middle")) },
+
+mcp_registry_layers:{ t:"Discovery in layers: who proves, who lists, who approves", cap:"A name is proven by its owner, listed by a registry, curated by an aggregator, approved by the organisation and enforced by a gateway at call time. Each layer answers a different question, so passing one says nothing about the next.", svg:S("mcp11", 330, "Layers of discovery and approval for MCP servers and agents",
+  B(20, 12, 330, 46, "fill", ["1. Namespace owner", "proves a domain or GitHub account"]) +
+  B(20, 72, 330, 46, "fill", ["2. Official MCP Registry", "server.json, status, preview"]) +
+  B(20, 132, 330, 46, "sp", ["3. Subregistry or marketplace", "ratings, scans, curation in _meta"]) +
+  B(20, 192, 330, 46, "ka", ["4. Organisation catalog", "allowlist: server, version, groups"]) +
+  B(20, 252, 330, 46, "st", ["5. Gateway or policy layer", "tool filter, limits, approval, logs"]) +
+  A("mcp11", "M185 58 L185 70") + A("mcp11", "M185 118 L185 130") + A("mcp11", "M185 178 L185 190") + A("mcp11", "M185 238 L185 250") +
+  T(380, 40, "Is this name really theirs?", "sm") + T(380, 100, "What public servers exist?", "sm") +
+  T(380, 160, "Is it good, scanned, rated?", "sm") + T(380, 220, "May our agents use it?", "sm") +
+  T(380, 280, "May this call run now?", "sm") +
+  B(580, 100, 170, 46, "box", ["Agent Cards", "/.well-known/"]) + T(665, 170, "agents are listed", "sm", "middle") + T(665, 186, "the same way", "sm", "middle")) }
 
 });

@@ -8,11 +8,23 @@ A server-side tool in which a cheaper executor model asks a stronger advisor mod
 
 Learn more: [Anthropic-schema client tools](agentic-ai-guide.html#claudeplatform:1.3)
 
+### Agent Bricks
+
+The Databricks agent developer platform for building and deploying agents. Its pieces include a CLI, a runtime that hosts agents from any framework, durable execution, a sandbox for code the agent writes, memory and sessions, MCP tools and tracing.
+
+Learn more: [Databricks Agent Bricks, Genie and Unity governance](agentic-ai-guide.html#dataplatforms:0.1)
+
 ### Agent framework
 
 A library that provides the agent loop, tool handling, state, multi-agent wiring and tracing so you do not write them yourself. Choose one whose main abstraction (graph, tree, harness, crew, typed agent) matches your design.
 
 Learn more: [Choosing an agent framework](agentic-ai-guide.html#frameworks:0.0)
+
+### Agent Graph
+
+What Salesforce says Agent Script is compiled into. Each turn walks the graph from session state, with deterministic nodes running as code.
+
+Learn more: [Salesforce Agentforce and other enterprise SaaS agent platforms](agentic-ai-guide.html#agentbuilders:3.0)
 
 ### Agent harness
 
@@ -38,11 +50,23 @@ The managed runtime for deploying and scaling agents on Gemini Enterprise Agent 
 
 Learn more: [Running agents on Google Cloud](agentic-ai-guide.html#platforms:1.1)
 
+### Agent Script
+
+The file format behind an Agentforce agent, kept in a local .agent file under version control. Instructions are either deterministic logic with -> or prompt text with |, so code decides which message applies.
+
+Learn more: [Salesforce Agentforce and other enterprise SaaS agent platforms](agentic-ai-guide.html#agentbuilders:3.0)
+
 ### Agent Search
 
 Google Cloud's managed search and retrieval service, formerly Vertex AI Search, which can run a whole RAG pipeline with grounding.
 
 Learn more: [RAG fundamentals for agents](agentic-ai-guide.html#memory:2.0)
+
+### Agent test spec
+
+A YAML file for the Salesforce CLI naming an agent and its test cases, each with an utterance and an expected topic. It reruns after every change, unlike a person trying the agent in preview.
+
+Learn more: [Salesforce Agentforce and other enterprise SaaS agent platforms](agentic-ai-guide.html#agentbuilders:3.0)
 
 ### AgentCore Gateway
 
@@ -68,6 +92,12 @@ A small open-source Python agent framework where tools are plain functions and t
 
 Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
 
+### AI SDK UI
+
+The front-end half of the Vercel AI SDK: framework-agnostic hooks useChat, useCompletion and useObject, shipped as packages such as @ai-sdk/react. AI SDK Core is the server side.
+
+Learn more: [Generative UI and agent front-ends](agentic-ai-guide.html#interfaces:0.0)
+
 ### Aider
 
 An open-source terminal coding agent that works with almost any model, including local ones. It documents repository maps and a choice of edit formats.
@@ -86,6 +116,18 @@ A widely used scheduler where pipelines are written as DAGs of tasks, for exampl
 
 Learn more: [Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow](agentic-ai-guide.html#agentbuilders:2.1)
 
+### assistant-ui
+
+A library of editable chat thread and composer components with a runtime for streaming, tool calls, attachments and thread history, across React, React Native, Vue, Solid and Svelte.
+
+Learn more: [Generative UI and agent front-ends](agentic-ai-guide.html#interfaces:0.0)
+
+### Atlas Reasoning Engine
+
+The reasoning engine in Salesforce Agentforce, which breaks a request into smaller tasks, evaluates each step and plans until the job is done.
+
+Learn more: [Salesforce Agentforce and other enterprise SaaS agent platforms](agentic-ai-guide.html#agentbuilders:3.0)
+
 ### AutoGen
 
 Microsoft's research framework for multi-agent conversations. It has been succeeded, together with Semantic Kernel, by Microsoft Agent Framework.
@@ -97,6 +139,12 @@ Learn more: [Microsoft Agent Framework (AutoGen and Semantic Kernel)](agentic-ai
 The older Amazon Bedrock Agents service. Existing agents keep working, but its model catalogue is frozen and new models arrive only through AgentCore.
 
 Learn more: [AWS: Strands Agents, Bedrock AgentCore and Bedrock Agents](agentic-ai-guide.html#agentbuilders:1.0)
+
+### ChatKit
+
+OpenAI's embeddable chat UI with file attachments, interactive widgets and tool calls, backed by your own server using the ChatKit Python SDK. The docs say to keep the OpenAI key on the server and authenticate every user.
+
+Learn more: [Generative UI and agent front-ends](agentic-ai-guide.html#interfaces:0.0)
 
 ### Checkpointer
 
@@ -134,6 +182,12 @@ A way to use Claude on AWS with near parity with the Claude API, taking beta fea
 
 Learn more: [Claude on Bedrock, Google Cloud, Microsoft Foundry and AWS](agentic-ai-guide.html#claudeplatform:2.3)
 
+### Claude Projects
+
+Claude workspaces with their own chat histories, project instructions and a knowledge base of files. On paid plans retrieval is used when knowledge nears the context limit, and sharing is limited to Team and Enterprise plans.
+
+Learn more: [No-code assistants: Claude Projects, custom GPTs and Gemini Gems](agentic-ai-guide.html#interfaces:0.2)
+
 ### CLAUDE.md
 
 The file that holds standing instructions for Claude Code, at the project root or in the user's home folder. Files can import other files.
@@ -152,11 +206,23 @@ An agent whose action is a short piece of Python that calls its tools like funct
 
 Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
 
+### CodeAgent
+
+The smolagents agent type that writes its actions as Python code instead of JSON tool calls. Code composes functions, keeps objects between steps and can run in an executor such as blaxel, E2B, Modal or Docker.
+
+Learn more: [Data-science and notebook agents](agentic-ai-guide.html#dataplatforms:1.0)
+
 ### Codex
 
 OpenAI's coding agent, offered as a CLI, IDE extension, desktop app and cloud service. It reads `AGENTS.md` files and its CLI is Apache-2.0.
 
 Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
+
+### CopilotKit
+
+A front-end library for chat, generative UI and human approvals, with shared state and threads, across React, Vue, Angular and React Native. It connects to many agent frameworks.
+
+Learn more: [Generative UI and agent front-ends](agentic-ai-guide.html#interfaces:0.0)
 
 ### CrewAI
 
@@ -170,11 +236,23 @@ A coding product with a desktop Agents Window, a terminal CLI and cloud agents, 
 
 Learn more: [The products: Claude Code, Codex, Cursor, Copilot, Aider, Cline, OpenHands, SWE-agent](agentic-ai-guide.html#codingagents:0.1)
 
+### Custom GPT
+
+A customised ChatGPT with instructions, up to 20 knowledge files and optional actions that call APIs you define. The OpenAI page read says custom GPTs are retiring and gives a standard retirement date of December 11, 2026.
+
+Learn more: [No-code assistants: Claude Projects, custom GPTs and Gemini Gems](agentic-ai-guide.html#interfaces:0.2)
+
 ### Dagster
 
 An orchestrator that models the data a job produces: an `@asset` is a named result, with retry policies, asset checks and schedules. It fits work where the question is which table is stale.
 
 Learn more: [Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow](agentic-ai-guide.html#agentbuilders:2.1)
+
+### Deep Agents
+
+LangChain's agent harness built on LangChain and LangGraph, created with create_deep_agent. It adds a write_todos planning tool, a virtual file system, summarisation and a task tool for subagents.
+
+Learn more: [Harness engineering for long-running agents](agentic-ai-guide.html#production:4.2)
 
 ### Dify
 
@@ -187,6 +265,12 @@ Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agen
 A framework that treats prompts as programs: you declare signatures (inputs and outputs) and modules, and optimisers such as MIPROv2 and GEPA tune the prompts and examples against a metric.
 
 Learn more: [PydanticAI, DSPy and LlamaIndex](agentic-ai-guide.html#frameworks:2.2)
+
+### Fabric data agent
+
+A Microsoft Fabric feature for conversational question answering over data in OneLake, generally available according to the docs. It works from up to five sources, answers with read queries only and runs with the asking user's own permissions.
+
+Learn more: [Microsoft Fabric data agents and Purview](agentic-ai-guide.html#dataplatforms:0.2)
 
 ### Fireworks AI
 
@@ -211,6 +295,12 @@ Learn more: [Microsoft: Copilot Studio and Microsoft Foundry](agentic-ai-guide.h
 Google Cloud's AI platform, formerly Vertex AI, for models, agent building, the managed Agent Runtime, sessions, memory and search. In this course it is the optional managed path.
 
 Learn more: [Running agents on Google Cloud](agentic-ai-guide.html#platforms:1.1)
+
+### Gemini Gems
+
+Saved custom versions of Gemini with a name, instructions and optional knowledge files. The docs read describe a transition to skills on personal accounts.
+
+Learn more: [No-code assistants: Claude Projects, custom GPTs and Gemini Gems](agentic-ai-guide.html#interfaces:0.2)
 
 ### Gemini Interactions API
 
@@ -398,11 +488,23 @@ Code that wraps each model or tool call in a framework to add behaviour such as 
 
 Learn more: [LangChain core concepts for agents](agentic-ai-guide.html#frameworks:1.1)
 
+### Mutable and linked variables
+
+The two kinds of Agent Script variable: a mutable variable can be changed by the agent, and a linked variable is read only and bound to session data, so the agent knows who it is talking to.
+
+Learn more: [Salesforce Agentforce and other enterprise SaaS agent platforms](agentic-ai-guide.html#agentbuilders:3.0)
+
 ### n8n
 
 A workflow automation tool with AI agent nodes and more than 1,500 integrations. A workflow is stored as JSON, and credentials are separate records that anyone who can edit the project's workflows can usually use.
 
 Learn more: [n8n, Dify, Flowise, Langflow and Zapier](agentic-ai-guide.html#agentbuilders:2.0)
+
+### No-code assistant
+
+A chat assistant built from standing instructions and reference files in a vendor's app, with no code. It suits answering from documents in a given tone, and an agent is needed for your own tools, channel, schedule, logs or stability.
+
+Learn more: [No-code assistants: Claude Projects, custom GPTs and Gemini Gems](agentic-ai-guide.html#interfaces:0.2)
 
 ### NVIDIA NIM
 
@@ -488,6 +590,12 @@ The object in ADK and the OpenAI Agents SDK that executes an agent: it runs the 
 
 Learn more: [Google Agent Development Kit (ADK)](agentic-ai-guide.html#frameworks:1.2)
 
+### Salesforce Agentforce
+
+Salesforce's agent platform, with an Agent Builder where you configure an agent, its subagents and actions. It suits cases where the data and automations already live in Salesforce and administrators own the agent.
+
+Learn more: [Salesforce Agentforce and other enterprise SaaS agent platforms](agentic-ai-guide.html#agentbuilders:3.0)
+
 ### Semantic Kernel
 
 Microsoft's earlier SDK for adding AI to applications with plugins and planners, now folded into Microsoft Agent Framework.
@@ -505,6 +613,12 @@ Learn more: [Orchestrator-workers](agentic-ai-guide.html#patterns:0.3)
 A small Hugging Face library with two agent classes: `ToolCallingAgent`, which makes one JSON tool call per step, and `CodeAgent`, which writes its action as Python code. It has the least ceremony of the frameworks covered, but code actions need an execution sandbox.
 
 Learn more: [smolagents, Haystack and Agno](agentic-ai-guide.html#agentbuilders:0.1)
+
+### Snowflake Cortex Agents
+
+Snowflake's fully managed agent platform that runs inside its governed environment, looping through plan, use tools, reflect and respond. An agent is a schema-level object bundling the model, tools, orchestration settings and instructions, and the model value auto lets Snowflake pick the best available model.
+
+Learn more: [Snowflake Cortex Agents](agentic-ai-guide.html#dataplatforms:0.0)
 
 ### StateGraph
 

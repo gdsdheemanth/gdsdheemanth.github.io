@@ -5750,6 +5750,450 @@ A checkpointer on the compiled graph and a `thread_id` in the config; the run is
 - Blog: [Building effective agents](https://www.anthropic.com/research/building-effective-agents) · checkpoints for human feedback and stopping conditions
 :::
 
+## Search, research and self-improvement
+
+The patterns so far fix the shape of a run or let a model choose its next step. This group adds three ways to spend more effort on a problem. A research agent spreads a question over several searching workers. Tree search tries several lines of reasoning and keeps the promising ones. A skill library lets an agent keep what it learned from one task for the next. All three cost more model calls than a single loop, so each topic says what check makes the extra spending worthwhile and where it is wasted.
+
+The examples run the real `anthropic` SDK against the scripted local server from [Same task, every framework](#rosetta), so no key is needed. The scripted replies are not shown. With a real key, remove the base-URL variable and the same code calls the real model.
+
+### Deep research agent architecture
+
+::: plain
+A newsroom editor gets a big question and does not read everything personally. The editor writes down a plan, sends three reporters to dig into different parts, and gets back one short note from each. A fact-checker then walks through the draft and checks every claim against its source. A deep research agent is that newsroom: one lead model plans and writes, several workers search in parallel, and a separate pass checks citations.
+:::
+
+Deep research is the pattern behind "research this topic and give me a cited report" products. It is the [orchestrator-workers](#patterns) pattern with three additions: workers that search in loops, a plan kept outside the model's context window, and a citation check at the end. Anthropic's engineering post on its multi-agent research system (read 2026-12-29) is the reference design, and this topic follows it.
+
+[[fig:patterns_deepresearch]]
+
+**The parts, as the post describes them.**
+
+- **Lead agent.** It reads the question, makes a plan and starts subagents. The post used Claude Opus 4 as the lead and Claude Sonnet 4 for the subagents, which were the current models when it was written. Choose the models your own account offers.
+- **Plan in external memory.** The lead saves its plan, because the post says context beyond 200,000 tokens gets truncated and the plan must survive. This is the same idea as the scratch files in [Context engineering](#memory): anything the run must not lose goes to storage, not only into the window.
+- **Subagents.** Each one gets a fresh context, a narrow task and search tools. It loops: search, read, judge what it found, search again. It returns a short summary, not its transcript, so the lead's context stays small.
+- **Parallel calls.** The post says the lead starts 3 to 5 subagents at once and each subagent uses 3 or more tools at once, and credits this with cutting research time by up to 90% on complex queries.
+- **Citation agent.** After research, a separate agent reads the draft and the sources and places each citation. The runnable example below does a stricter version: it checks claims one by one.
+
+**Effort scaling.** The post says the lead's prompt carried explicit rules: a simple fact needs 1 agent and 3 to 10 tool calls, a direct comparison 2 to 4 subagents with 10 to 15 calls each, and complex research more than 10 subagents with divided responsibilities. Without such rules the post reports early versions spawning 50 subagents for a simple question, searching endlessly for sources that do not exist, and duplicating work (several subagents researching the same period).
+
+**Cost.** The post reports that agents use about 4 times the tokens of a chat, and multi-agent systems about 15 times. It also reports that token use alone explained 80% of the variance in a browsing benchmark (BrowseComp), with tool calls and model choice making up the rest of a 95% total. The practical reading: research quality here is bought with tokens, so use the pattern when the question is worth that spending.
+
+**LangGraph's Deep Agents.** The LangChain docs (read 2026-12-29) describe Deep Agents as an agent harness built on LangChain and LangGraph. It adds a planning tool (`write_todos`, opt-in through `TodoListMiddleware`), a virtual file system (`ls`, `read_file`, `write_file`, `edit_file` and others) and a `task` tool for subagents, created with `create_deep_agent`. Subagents are synchronous by default (the supervisor waits for one report), an async kind runs in parallel, and by default each call creates a new agent with its own context (`mode: "isolated"`; `"fork"` inherits the parent's history). This is the same design as a framework feature. The code below builds it by hand to show the moving parts.
+
+**A runnable version.** The document set is invented and tiny: six notes, one about an office move. `search_docs` is keyword search; in production it is your hybrid retriever from [Hybrid search and reranking](#memory). The lead calls `save_plan` and two `spawn_subagent` tools in one turn; the harness runs the two subagents in threads, each with its own message list.
+
+```python
+import json, re, os, urllib.request, concurrent.futures as cf
+import anthropic
+
+client = anthropic.Anthropic()            # base URL and key come from the environment
+LEAD, SUB = "claude-opus-5-6", "claude-sonnet-5-6"
+
+DOCS = {   # an invented document set standing in for your wiki, tickets and runbooks
+ "d1": "The nightly orders load runs on Spark and finishes around 04:10. The reporting SLA is 06:00. Late PSP files delayed it twice this quarter.",
+ "d2": "A Kafka topic for orders already exists. Streaming ingestion would give freshness under 5 minutes. A Flink job needs two engineers for one quarter.",
+ "d3": "The nightly Spark cluster costs 1,800 EUR per month. A 24/7 streaming cluster is estimated at 6,500 EUR per month.",
+ "d4": "Late and duplicate events are common in the PSP feed. Streaming needs deduplication by event_id and a watermark of 10 minutes.",
+ "d5": "Only the finance dashboard needs data before 06:00. Marketing uses the daily numbers and reads them after 09:00.",
+ "d6": "The office move is planned for March. Parking passes are handed out by facilities.",
+}
+STOP = {"the","a","of","and","for","to","in","is","are","before","by"}
+def words(t): return {w for w in re.findall(r"[a-z0-9_]+", t.lower()) if w not in STOP}
+
+def search_docs(query, k=3):
+    q = words(query)
+    hits = sorted(((len(q & words(t)), i) for i, t in DOCS.items()), reverse=True)
+    return [f"[{i}] {DOCS[i]}" for s, i in hits[:k] if s > 0]
+
+SEARCH_TOOL = {"name": "search_docs", "description": "Keyword search over the internal documents. Returns up to 3 passages, each starting with its [id].",
+               "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}
+
+def run_subagent(task):
+    """A fresh context per subagent: its own system prompt, its own loop, one short findings message back."""
+    msgs = [{"role": "user", "content": task}]
+    for _ in range(5):                                           # step cap
+        r = client.messages.create(model=SUB, max_tokens=1024, system="ROLE=SUBAGENT. Research one task with search_docs. Report findings with [id] on each.",
+                                   tools=[SEARCH_TOOL], messages=msgs)
+        if r.stop_reason != "tool_use":
+            return "".join(b.text for b in r.content if b.type == "text")
+        msgs.append({"role": "assistant", "content": r.content})
+        out = [{"type": "tool_result", "tool_use_id": b.id, "content": "\n".join(search_docs(**b.input)) or "no hits"}
+               for b in r.content if b.type == "tool_use"]
+        msgs.append({"role": "user", "content": out})
+    return "step cap reached"
+
+LEAD_TOOLS = [
+  {"name": "save_plan", "description": "Write the research plan to external memory.", "input_schema": {"type": "object", "properties": {"plan": {"type": "array", "items": {"type": "string"}}}, "required": ["plan"]}},
+  {"name": "spawn_subagent", "description": "Run a research subagent on one self-contained task. Several calls in one turn run in parallel.", "input_schema": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]}}]
+
+def lead(question):
+    msgs = [{"role": "user", "content": question}]
+    while True:
+        r = client.messages.create(model=LEAD, max_tokens=2048, system="ROLE=LEAD. Plan, save the plan, delegate, then write a report with [id] after every claim.",
+                                   tools=LEAD_TOOLS, messages=msgs)
+        if r.stop_reason != "tool_use":
+            return "".join(b.text for b in r.content if b.type == "text")
+        msgs.append({"role": "assistant", "content": r.content})
+        calls = [b for b in r.content if b.type == "tool_use"]
+        def run(b):
+            if b.name == "save_plan":
+                json.dump(b.input["plan"], open("plan.json", "w")); return "plan saved"
+            print("  subagent starts:", b.input["task"])
+            return run_subagent(b.input["task"])
+        with cf.ThreadPoolExecutor(max_workers=4) as pool:     # parallel tool calls
+            results = list(pool.map(run, calls))
+        msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": b.id, "content": res} for b, res in zip(calls, results)]})
+
+def check_citations(report):
+    verdicts = []
+    for line in report.splitlines():
+        ids = re.findall(r"\[(d\d)\]", line)
+        if not ids: continue
+        claim = re.sub(r"\[d\d\]", "", line).strip("- .")
+        src = " ".join(DOCS.get(i, "") for i in ids) or "(missing)"
+        if any(i not in DOCS for i in ids):                      # code check first: does the id exist?
+            verdicts.append((claim, False, "cited id does not exist")); continue
+        r = client.messages.create(model=SUB, max_tokens=200, system="ROLE=CHECKER. Say whether the source supports the claim.",
+                                   messages=[{"role": "user", "content": f"CLAIM: {claim}\nSOURCE: {src}"}])
+        v = json.loads(r.content[0].text); verdicts.append((claim, v["supported"], v["why"]))
+    return verdicts
+
+if __name__ == "__main__":
+    q = "Should we replace the nightly orders batch load with streaming ingestion? Cover cost and data quality."
+    report = lead(q)
+    print("plan on disk:", json.load(open("plan.json")))
+    print("\nREPORT\n" + report + "\n\nCITATION CHECK")
+    for claim, ok, why in check_citations(report):
+        print(("ok   " if ok else "DROP ") + claim[:60].ljust(60), "|", why)
+    log = json.load(urllib.request.urlopen(os.environ["ANTHROPIC_BASE_URL"].rsplit("/s/", 1)[0] + "/_log"))   # the scripted server's request log
+    print("\nmodel calls:", len([r for r in log if r["index"] is not None]))
+```
+
+```text
+  subagent starts: Find the cost and engineering effort of the nightly batch load and of streaming ingestion.
+  subagent starts: Find data quality risks of streaming the PSP feed and which consumers need data before 06:00.
+plan on disk: ['1. cost and effort of batch versus streaming', '2. data quality risks and who needs fresh data', '3. write the report with a source id on every claim']
+
+REPORT
+Recommendation: keep the nightly batch for now and stream only what finance needs.
+- The nightly batch costs 1,800 EUR per month and finishes around 04:10, ahead of the 06:00 SLA [d3][d1].
+- A 24/7 streaming cluster is estimated at 6,500 EUR per month [d3].
+- Streaming would cut costs by 40% [d3].
+- Only the finance dashboard needs data before 06:00 [d5].
+- Late and duplicate PSP events need deduplication and a 10 minute watermark [d4].
+- A vendor benchmark shows 99.99% uptime for Kafka [d9].
+
+CITATION CHECK
+ok   The nightly batch costs 1,800 EUR per month and finishes aro | numbers match the source
+ok   A 24/7 streaming cluster is estimated at 6,500 EUR per month | numbers match the source
+DROP Streaming would cut costs by 40%                             | claim not found in the cited text
+ok   Only the finance dashboard needs data before 06:00           | numbers match the source
+ok   Late and duplicate PSP events need deduplication and a 10 mi | numbers match the source
+DROP A vendor benchmark shows 99.99% uptime for Kafka             | cited id does not exist
+
+model calls: 11
+```
+
+Reading the output: the plan is on disk, two subagents started in parallel and each ran its own search loop, and the lead received two short texts. The lead's replies are scripted, so the report does not use what the subagents found, and the model-call count (11: two lead calls, four subagent calls, five checker calls) shows the plumbing only. The part that does real work is the last step. Two claims are dropped: the invented `[d9]` fails a plain code check (the id is not in the document set), and the "40%" claim fails the checker because its number is not in the cited text. The checker's verdicts are also scripted (it compares numbers), but the structure is what a real checker call fills: claim and source in, a supported or not verdict out. Doing the existence check in code first saves a model call and cannot be argued with.
+
+> **Pitfall:** Letting subagents return long transcripts. The lead then fills its own window with the workers' reading, and the isolation that made the design useful is gone. Cap what a subagent returns, and ask for findings with source ids.
+
+> **Tip:** Checked against the official documentation on 2026-12-29: Anthropic's engineering post on its multi-agent research system and the LangChain Deep Agents overview. The example ran with Python 3.12 and `anthropic` 2.25.0 against the scripted server. The post's numbers are Anthropic's own results on its own system; they are not a benchmark you can reproduce.
+
+::: deeper
+**What the post says about evaluation.** The team started with about 20 real queries instead of a large suite, and graded with an LLM judge that scored factual accuracy, citation accuracy, completeness, source quality and tool efficiency in a single call. It reports that human testers still caught problems the judge missed, such as agents preferring search-optimised content farms over authoritative sources. It reports the multi-agent system beating a single Opus 4 agent by 90.2% on its internal research eval. See [Evaluation and observability](#eval) for building the same loop.
+
+**Production problems it lists.** Errors compound in long runs, so runs need resumable checkpoints instead of restarts. Non-deterministic runs need full tracing to debug. Agents in the middle of a run cannot all be upgraded at once, so the post describes rainbow deployments that shift traffic gradually. The lead waits for each batch of subagents, which the post names as a bottleneck; asynchronous subagents would remove it at the cost of harder coordination.
+
+**When not to use it.** This is the course's own reasoning, not a claim from the post. If the work is one tight chain of dependent steps, subagents add cost without any parallel gain, and a single agent with good tools is cheaper and easier to debug. See [Multi-agent systems](#multiagent) for the comparison.
+
+> **Interview:** "Design a research agent that answers a hard question with citations." A lead model plans and saves the plan to a file. It starts a few subagents in parallel, each with a narrow task, a clean context and search tools, and each returns a short summary with source ids. The lead writes a draft, then a separate pass checks every claim against its cited text and drops what is unsupported. I scale effort by question difficulty in the prompt, cap steps and tokens per subagent, trace every call, and judge with a small rubric on real queries. The cost is a multiple of one chat, so I would use it only where the answer is worth that.
+:::
+
+::: check
+?? Why does a subagent return a short summary instead of everything it read?
+The lead agent has one context window. Long transcripts from several workers would fill it and bring back the problems the split was meant to avoid. A short, sourced summary keeps the lead's context for planning and writing.
+
+?? In the example, why is the invented citation `[d9]` removed by code and not by the checker model?
+Whether an id exists is a fact the harness can test exactly. It is cheaper and more reliable than a model call, so deterministic checks go first and the model only judges what code cannot.
+
+?? What does the plan file protect against?
+Loss of the plan when the lead's context grows past its limit or the run restarts. The lead can reload the plan and continue.
+:::
+
+::: resources
+- Blog: [Anthropic: the multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) · the reference design, effort rules, costs and failure modes
+- Docs: [Deep Agents overview (LangChain)](https://docs.langchain.com/oss/python/deepagents/overview) · planning tool, file system, subagents and context isolation
+- Docs: [Building effective agents (Anthropic)](https://www.anthropic.com/engineering/building-effective-agents) · the orchestrator-workers pattern this builds on
+- Docs: [Tool use with Claude](https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview) · parallel tool calls and tool results
+:::
+
+### Tree search and deliberate reasoning
+
+::: plain
+Solving a maze by walking forward and never looking back works only if you are lucky. A better walker tries a few paths, notices dead ends early and returns to the last good junction. Tree search does this for a model's reasoning: it tries several next steps, scores them and keeps only the promising ones. The simpler cousin, best-of-n, lets the model make several complete attempts and keeps the one a checker accepts.
+:::
+
+A single [ReAct](#patterns) loop commits to one line of reasoning. If an early step is wrong, everything after it is wasted. Two families of methods spend extra calls to avoid that, and the choice between them is the main design decision in this topic.
+
+[[fig:patterns_treesearch]]
+
+**Best-of-n and self-consistency.** Sample n complete answers and pick one. Two ways to pick. With a verifier (a test run, an exact check, a unit test) keep the first answer that passes. Without one, take the most common final answer, which is **self-consistency**. The self-consistency paper (arXiv 2203.11171, abstract read 2026-12-29) replaces greedy decoding in chain-of-thought prompting by sampling several reasoning paths and keeping the answer they agree on most; it reports gains over chain-of-thought of 17.9% on GSM8K, 11.0% on SVAMP, 12.2% on AQuA, 6.4% on StrategyQA and 3.9% on ARC-challenge. The abstract does not say whether these are absolute points or relative. Voting is covered in [Parallelization: sectioning and voting](#patterns); the new element here is the verifier, which is stronger than a vote whenever one exists.
+
+**Tree of Thoughts (ToT).** The Tree of Thoughts paper (arXiv 2305.10601, full text read 2026-12-29) split a problem into thought steps, for example one intermediate equation in the Game of 24 (use four numbers and basic arithmetic to reach 24). At each node the model proposes next steps. It then judges each candidate: in the paper's setup the model labels a partial state "sure", "maybe" or "impossible" with respect to reaching 24, sampling the judgement 3 times. A breadth-first search keeps the best `b` candidates per step (`b = 5` in the paper), and a depth-first variant prunes states whose value falls below a threshold. The paper's Game of 24 results with GPT-4:
+
+| Method | Success |
+|---|---|
+| IO prompt | 7.3% |
+| Chain of thought | 4.0% |
+| Chain of thought, self-consistency (k=100) | 9.0% |
+| ToT, b=1 | 45% |
+| ToT, b=5 | 74% |
+| IO, best of 100 (oracle check) | 33% |
+| Chain of thought, best of 100 (oracle check) | 49% |
+
+The paper's cost appendix is the honest part. Solving one problem with ToT took 5.5k completion tokens, close to 100 chain-of-thought trials (6.7k tokens), and cost $0.74 against $0.47 for best of 100 chain-of-thought runs, with 74% success against 49%. The authors also found generation was the bottleneck: GPT-4 generating with GPT-3.5 judging reached 64%, the reverse 31%. That is one task and one 2023 model, so read it as a pattern, not a forecast.
+
+**LATS.** Language Agent Tree Search (arXiv 2310.04406, abstract read 2026-12-29) applies Monte Carlo tree search (MCTS) to agents. MCTS is a standard search method (this description is general, not from the abstract). It grows a tree by repeating four moves: pick a promising node, expand it with new actions, evaluate the result, and push that score back up the path so later picks improve. LATS combines it with a language-model value function, self-reflections on failed branches and feedback from the environment. The abstract reports 92.7% pass@1 on HumanEval with GPT-4 and an average score of 75.9 on WebShop with GPT-3.5, without weight updates. It needs an environment that can be reset or branched, which tool-using agents with side effects usually are not (see the pitfall below).
+
+**Test-time compute in general.** Snell et al. (arXiv 2408.03314, abstract read 2026-12-29) study searching over candidates with process-based verifier reward models, and revising answers. They report that the best choice depends on how hard the prompt is, and that allocating compute per prompt this way gave over 4 times better efficiency than a best-of-N baseline; in a compute-matched comparison on problems where a smaller model has a modest success rate, extra test-time compute beat a model 14 times larger. A 2025 survey (arXiv 2510.09988, abstract read) splits tree search into a search mechanism, a reward formulation and a transition function, and separates rewards that only guide search at run time from learned rewards used for training, the bridge to [RL environments and process rewards](#tuning).
+
+**A toy comparison you can run.** The task is Game of 24 on 40 random puzzles, and 33 of them have a solution at all. The verifier is plain code: it parses the expression with `ast`, checks each number is used once and that the exact value is 24. The scripted server plays a noisy model: a whole answer is right 25% of the time, a proposed next step keeps a solution reachable 40% of the time, and the judge is wrong on 20% of states. The numbers therefore show the mechanism, not how Claude would score. Current Claude models take no `temperature` parameter, so with a real model ask for different approaches in the prompt.
+
+```python
+import ast, json, random, itertools
+from fractions import Fraction
+from concurrent.futures import ThreadPoolExecutor
+import anthropic
+client = anthropic.Anthropic(max_retries=3)
+MODEL = "claude-sonnet-5-6"
+calls = 0
+def ask(prompt):
+    global calls; calls += 1
+    return client.messages.create(model=MODEL, max_tokens=60, messages=[{"role": "user", "content": prompt}]).content[0].text
+
+# ---- the verifier is plain code: parse safely, use each number once, equal 24 exactly
+def verify(expr, nums):
+    try:
+        tree = ast.parse(expr, mode="eval"); used = []
+        def ev(n):
+            if isinstance(n, ast.Constant): used.append(n.value); return Fraction(n.value)
+            if isinstance(n, ast.BinOp):
+                a, b = ev(n.left), ev(n.right)
+                if isinstance(n.op, ast.Add): return a + b
+                if isinstance(n.op, ast.Sub): return a - b
+                if isinstance(n.op, ast.Mult): return a * b
+                if isinstance(n.op, ast.Div): return a / b
+            raise ValueError("not allowed")
+        return ev(tree.body) == 24 and sorted(used) == sorted(nums)
+    except Exception:
+        return False
+
+rng = random.Random(7)
+PUZZLES = [sorted(rng.randint(1, 13) for _ in range(4)) for _ in range(40)]
+
+def best_of(nums, n):
+    """n independent whole answers, the verifier keeps one that passes"""
+    for k in range(n):
+        if verify(ask(f"SOLVE nums={nums} sample={k}"), nums): return True
+    return False
+
+def fmt(state): return json.dumps([str(x) for x in state])
+
+def beam(nums, width=3, branch=4):
+    """expand each kept state with `branch` proposed steps, judge every new state, keep the best `width`"""
+    states = [[Fraction(x) for x in nums]]
+    for _ in range(len(nums) - 1):
+        cand = []
+        for s in states:
+            for k in range(branch):
+                st = json.loads(ask(f"STEP nums={fmt(s)} sample={k}"))
+                i, j, op = st["i"], st["j"], st["op"]; a, b = s[i], s[j]
+                v = {"+": a + b, "-": a - b, "*": a * b, "/": a / b if b else None}[op]
+                if v is None: continue
+                nxt = [x for q, x in enumerate(s) if q not in (i, j)] + [v]
+                if nxt not in cand: cand.append(nxt)
+        scored = [(0 if len(c) == 1 and c[0] == 24 else 1 if ask(f"VALUE nums={fmt(c)}") == "sure" else 2, c) for c in cand if len(c) > 1 or c[0] == 24]
+        states = [c for _, c in sorted(scored, key=lambda t: t[0])[:width]]
+        if not states: return False
+    return any(len(s) == 1 and s[0] == 24 for s in states)
+
+def run(label, fn):
+    global calls; calls = 0
+    with ThreadPoolExecutor(3) as pool: solved = sum(pool.map(fn, PUZZLES))
+    print(f"{label:28} solved {solved:2}/{len(PUZZLES)}   model calls {calls:4}   calls per solved puzzle {calls / max(solved, 1):5.1f}")
+
+for n in (1, 4, 16): run(f"best-of-{n}", lambda p, n=n: best_of(p, n))
+run("beam (width 3, 4 per state)", beam)
+```
+
+```text
+best-of-1                    solved  6/40   model calls   40   calls per solved puzzle   6.7
+best-of-4                    solved 25/40   model calls  117   calls per solved puzzle   4.7
+best-of-16                   solved 33/40   model calls  219   calls per solved puzzle   6.6
+beam (width 3, 4 per state)  solved 25/40   model calls 1667   calls per solved puzzle  66.7
+```
+
+Best-of-n with the verifier climbs from 6 to 25 to 33 solved puzzles as n goes 1, 4, 16, and stops early on a pass, so calls grow slowly (40, 117, 219). The beam solved 25 of 40, the same as best-of-4, with 1,667 calls. In this toy the beam loses because the model's whole-answer success rate (25%) is already decent and the final check is free. Search over steps wins when whole attempts almost never succeed, when partial states can be judged cheaply and accurately, or when there is no end verifier and only a step judge. ToT's Game of 24 is such a case because a model rarely finds 24 in one pass.
+
+> **Pitfall:** Branching an agent that changes the world. Trying three refunds to see which works is not a search. Tree search fits read-only exploration, code that runs in a sandbox, and plans scored before execution. For anything with side effects, search over plans and gate execution with [Human-in-the-loop](#patterns).
+
+> **Tip:** Checked against the official documentation on 2026-12-29: the arXiv pages for self-consistency, LATS, the test-time compute paper and the tree-search survey (abstracts), and the full text of Tree of Thoughts (method, Table 2 and the cost appendix). The example ran with Python 3.12 and `anthropic` 2.25.0 against the scripted server with the simulated rates stated above.
+
+::: deeper
+**Choosing between them.** Use best-of-n when you have a cheap end verifier and the model succeeds a fair share of the time. Use a beam or tree when partial progress can be judged, the task is long and an early error ruins the rest, and a judge exists that is better than chance. Use a plain loop with a retry when neither holds. Cap total calls in every case.
+
+**Cost model.** Beam calls grow like (states kept) x (proposals per state) x (depth) plus a judge call per candidate; best-of-n costs n. Track calls per solved task, as the example does, not only success.
+
+> **Interview:** "When does extra test-time compute pay?" When a cheap, reliable check exists and a single pass often fails. With an end verifier I sample several full attempts and keep the first that passes. With only step-level signals, or very long tasks where an early mistake is fatal, I search over steps, keeping the best few states. I measure success per call, not only success, because on easy tasks the extra compute buys nothing, and I never branch agents with side effects.
+:::
+
+::: check
+?? In the toy run, why does the beam use many more calls than best-of-n and still not win?
+Every kept state is expanded with several proposals and each new state gets a judge call, so calls multiply with depth. The simulated model already solves a quarter of whole attempts and the verifier is free, so cheap independent tries beat step-by-step search.
+
+?? What is the difference between self-consistency and best-of-n with a verifier?
+Self-consistency picks the most common answer among samples and needs no checker. Best-of-n with a verifier keeps an answer that passes an actual check, which is stronger and works when the answers are long or open.
+
+?? Why is LATS hard to use on an agent that sends emails?
+It expands and revisits branches, which means taking actions and then trying others from the same state. Real side effects cannot be undone, so it needs a sandbox or simulated environment.
+:::
+
+::: resources
+- Paper: [Tree of Thoughts](https://arxiv.org/abs/2305.10601) · thought steps, evaluation by the model, BFS and DFS, Game of 24 results and cost
+- Paper: [Language Agent Tree Search](https://arxiv.org/abs/2310.04406) · MCTS for agents with value functions and reflection
+- Paper: [Self-consistency improves chain of thought reasoning](https://arxiv.org/abs/2203.11171) · sampling several reasoning paths and voting
+- Paper: [Scaling LLM test-time compute optimally (Snell et al.)](https://arxiv.org/abs/2408.03314) · verifier search, revisions and compute-optimal allocation
+- Paper: [Unifying tree search algorithm and reward design for LLM reasoning: a survey](https://arxiv.org/abs/2510.09988) · search mechanism, reward formulation and transition function
+:::
+
+### Self-improving agents and skill libraries
+
+::: plain
+A new cook keeps a notebook. Each time a dish works, it goes in with the steps that worked. The next time a similar dish comes up, the cook starts from the notebook and does not rediscover everything. A skill library is that notebook for an agent: working programs saved with a description, found again when a similar task appears. The agent gets better over time without any change to the model.
+:::
+
+"Self-improving" covers a wide range of ideas, and most of it is not magic. Three levels are worth separating. A **reflection store** keeps short lessons from failed attempts ([Reflection and self-correction](#patterns) covers Reflexion). A **skill library** keeps verified code. **Training** changes the model itself, which is the subject of [Reinforcement learning from outcomes](#tuning). This topic is about the middle level, the one that needs no GPU.
+
+[[fig:patterns_skilllib]]
+
+**Voyager.** The Voyager paper (arXiv 2305.16291, full text read 2026-12-29) built an agent for Minecraft with three parts: an automatic curriculum that proposes the next task, a skill library of executable code, and an iterative prompting loop that uses environment feedback, execution errors and self-verification. Each skill is a program. The key to retrieve it is the embedding of its description (generated by the model), and the value is the code. For a new task the agent embeds a suggestion for solving it together with environment feedback and retrieves the top 5 skills. The model writes new code with those skills as context; execution errors and a self-verification step (a model acting as a critic) feed the next attempt, and only after self-verification confirms the task does the program enter the library. Complex skills can call simpler ones, so the library compounds. The abstract reports 3.3 times more unique items, 2.3 times longer distances and up to 15.3 times faster tech-tree milestones than earlier methods. In the paper's tech-tree table (three runs each, at most 160 prompting iterations), ReAct and Reflexion unlocked no level, the version without the skill library reached the iron tool but never the diamond tool, and the full agent reached the diamond tool in 1 of 3 runs.
+
+**What transfers to a data team.** Minecraft is a game, but the structure applies to any domain where an agent writes code: a SQL helper that normalises a column, a parser for a vendor's file layout, a function that reconciles two tables. Four design rules come from Voyager and from common sense:
+
+1. **Store code with its tests.** A skill with no proof is a guess. Voyager verified with a model critic because a game has no unit tests. In a data setting you can do better: a test run is a verifier you trust ([RL environments](#tuning) covers why that matters).
+2. **Index by description, not by code.** Retrieval on a clear sentence ("turn phone numbers into +49 format") works better than on source text. Production systems use embeddings; the example uses word overlap to stay runnable.
+3. **Let skills call skills.** A new skill is written with the existing ones in the prompt, so it can reuse them. This is how the library compounds.
+4. **Gate the writes.** Nothing enters the library until it passes its tests in a separate process with a timeout. The library is the agent's long-term memory of procedures, the third kind in [Long-term memory](#memory).
+
+**A runnable library.** The code below has a small store on disk, retrieval by word overlap, a verifier that runs skill plus tests in a separate Python process with a 5-second timeout, and a Claude call that must answer with a `submit_skill` tool call. A failed test sends the error text back for another attempt. The first task teaches `normalise_phone`; the second asks for a function that needs it and gets it in its prompt. The model's replies are scripted (the first attempt forgets the country code on purpose), but the retrieval, the test runs and the library file are real.
+
+```python
+import json, os, re, subprocess, sys, tempfile, textwrap
+import anthropic
+client = anthropic.Anthropic()
+MODEL = "claude-sonnet-5-6"
+LIB = "skills.json"
+
+SUBMIT = {"name": "submit_skill", "description": "Submit one Python function as a reusable skill.",
+          "input_schema": {"type": "object", "required": ["name", "description", "code"],
+                           "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "code": {"type": "string"}}}}
+
+# ---------- the library: description, code, and the tests that proved it
+def load(): return json.load(open(LIB)) if os.path.exists(LIB) else {}
+def save(lib): json.dump(lib, open(LIB, "w"), indent=1)
+
+def tokens(t): return set(re.findall(r"[a-z]+", t.lower()))
+def retrieve(task, lib, k=2):
+    """Rank skills by word overlap between the task and the skill description. Use embeddings in production."""
+    scored = sorted(((len(tokens(task) & tokens(s["description"] + " " + n.replace("_", " "))), n) for n, s in lib.items()), reverse=True)
+    return [(n, sc) for sc, n in scored[:k] if sc > 0]
+
+def verify(skill, tests, lib):
+    """Run the skill and its tests in a separate process with a timeout (a stand-in for a real sandbox)."""
+    prelude = "\n".join(s["code"] for s in lib.values())
+    prog = prelude + "\n" + skill["code"] + "\n" + "\n".join(tests) + "\nprint('ALL TESTS PASSED')"
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f: f.write(prog)
+    try:
+        p = subprocess.run([sys.executable, "-I", f.name], capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        return False, "timeout"
+    finally: os.unlink(f.name)
+    return p.returncode == 0, (p.stderr.strip().splitlines() or [""])[-1]
+
+def solve(task, tests, max_tries=3):
+    lib = load(); shown = retrieve(task, lib)
+    print(f"TASK {task!r}: retrieved {shown}")
+    context = "\n\n".join(f"# skill {n}: {lib[n]['description']}\n{lib[n]['code']}" for n, _ in shown)
+    prompt = f"TASK: {task}\n\nSkills you may call (already verified):\n{context or '(none)'}\n\nSubmit one new function."
+    for attempt in range(1, max_tries + 1):
+        r = client.messages.create(model=MODEL, max_tokens=800, tools=[SUBMIT], messages=[{"role": "user", "content": prompt}])
+        sk = next(b.input for b in r.content if b.type == "tool_use")
+        ok, err = verify(sk, tests, lib)
+        print(f"  attempt {attempt}: {sk['name']} -> {'pass' if ok else 'FAIL ' + err}")
+        if ok:
+            lib[sk["name"]] = {"description": sk["description"], "code": sk["code"], "tests": tests, "uses": [n for n, _ in shown if n in sk["code"]]}
+            save(lib); return sk["name"]
+        prompt += f"\n\nTEST FAILED: {err}\nFix it and submit again."
+    print("  gave up; nothing stored")
+
+if os.path.exists(LIB): os.remove(LIB)
+solve("normalise phone numbers", ["assert normalise_phone('0151 234-567') == '+49151234567'", "assert normalise_phone('+49 151 234567') == '+49151234567'", "assert normalise_phone('0049151234567') == '+49151234567'"])
+solve("clean contact rows: tidy names and normalise phone numbers", ["assert clean_contacts([{'name': ' ana MEYER ', 'phone': '0151 234-567'}]) == [{'name': 'Ana Meyer', 'phone': '+49151234567'}]"])
+lib = load()
+print("\nlibrary:", {n: {"uses": s["uses"], "tests": len(s["tests"])} for n, s in lib.items()})
+print("retrieve('normalise a phone number'):", retrieve("normalise a phone number", lib))
+```
+
+```text
+TASK 'normalise phone numbers': retrieved []
+  attempt 1: normalise_phone -> FAIL AssertionError
+  attempt 2: normalise_phone -> pass
+TASK 'clean contact rows: tidy names and normalise phone numbers': retrieved [('normalise_phone', 2)]
+  attempt 1: clean_contacts -> pass
+
+library: {'normalise_phone': {'uses': [], 'tests': 3}, 'clean_contacts': {'uses': ['normalise_phone'], 'tests': 1}}
+retrieve('normalise a phone number'): [('normalise_phone', 4), ('clean_contacts', 3)]
+```
+
+The first skill failed its tests once and was stored only on the second try. The second task retrieved `normalise_phone` (overlap score 2), the scripted model called it from `clean_contacts`, and the library file records `uses: ['normalise_phone']`. The last line shows that a later request for "normalise a phone number" would now find both skills.
+
+> **Pitfall:** Running model-written code in the agent's own process. The example uses a separate process with a timeout as a stand-in only. A real deployment needs a sandbox with no network, a read-only file system, limits on memory and time, and no credentials; see [Agent safety, containment and oversight](#safety).
+
+> **Tip:** Checked against the official documentation on 2026-12-29: the Voyager paper (arXiv 2305.16291, full text: skill library design, retrieval of 5 skills, self-verification, ablation table). The example ran with Python 3.12 and `anthropic` 2.25.0 against the scripted server. A second source for self-improving agents was not read, so claims about other systems are left out.
+
+::: deeper
+**Risks of self-improvement.**
+- *Skill rot:* an old skill passes its tests but the data format has since changed. Re-run tests on a schedule and keep a `last_verified` date.
+- *Poisoned skills:* if the task text or a tool result can influence what is stored, an attacker can plant code that later runs with real permissions ([Prompt-injection services and the OWASP LLM Top 10](#production)). Store only code from runs with trusted inputs, and review new skills before they reach production tools.
+- *Weak tests:* a skill that passes thin tests is stored and trusted. Voyager's own verifier was a model, which can be wrong; prefer executable checks.
+- *Library bloat:* retrieval quality drops as near-duplicates accumulate. Merge or retire skills that are never used.
+
+**Reflection stores versus skill libraries.** A reflection store holds advice in words and the model decides how to use it. A skill library holds behaviour in code that can be tested and called. Use reflection when the lesson is a judgement; use skills when the lesson is a procedure.
+
+**Where the review fits.** In regulated settings a person approves each new skill once, and the library then acts as an audited set of allowed procedures.
+
+> **Interview:** "How can an agent improve without retraining?" By keeping what worked. I would store verified code skills with a description and their tests, retrieve the best few when a similar task arrives, and let new skills build on old ones, as in Voyager. A skill is admitted only after it passes an executable test in a sandbox, and I re-run the tests on a schedule. I would keep lessons in a separate reflection store for judgement calls, and treat anything the agent writes as untrusted code until it is tested.
+:::
+
+::: check
+?? Why does the library store tests together with each skill?
+The tests are the proof that the skill works and can be re-run later to catch rot. Without them a stored skill is only a claim.
+
+?? In the run, why did the second task retrieve only `normalise_phone`?
+Retrieval ranks skills by overlap between the task words and each skill's description. Only that skill's description shared words ("normalise", "phone", "numbers") with the task; the library held no other skill yet.
+
+?? Name two risks of letting an agent write to its own skill library.
+Poisoning, where untrusted input leads to stored code that later runs with real permissions, and skill rot or weak tests, where a stored skill no longer works or never was checked well.
+:::
+
+::: resources
+- Paper: [Voyager: an open-ended embodied agent with large language models](https://arxiv.org/abs/2305.16291) · curriculum, skill library, iterative prompting
+- Docs: [Tool use with Claude](https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview) · the `tool_use` blocks the example's `submit_skill` relies on
+- Paper: [Language Agent Tree Search](https://arxiv.org/abs/2310.04406) · reflections and environment feedback inside a search
+- Paper: [Reflexion](https://arxiv.org/abs/2303.11366) · verbal lessons from failed attempts, the reflection-store idea
+:::
+
 ## Wrap-up
 
 ### Cheat sheet
@@ -5775,6 +6219,13 @@ A checkpointer on the compiled graph and a `thread_id` in the config; the run is
 | Approval fatigue | Gate only irreversible, costly, external or sensitive actions |
 | ADK 2.x | `Workflow` graphs with routes, `JoinNode`, parallel workers, `RequestInput`; older workflow agents deprecated |
 | LangGraph | `StateGraph`, conditional edges, `Send`, reducers, `interrupt` with a checkpointer |
+| Deep research agent | Lead plans and saves the plan outside its context; parallel subagents with clean contexts return short sourced findings; a citation pass checks each claim |
+| Effort scaling | Rules in the lead's prompt: one agent for a fact, a few subagents for a comparison, many for broad research; cap subagents and steps |
+| Research cost | Anthropic reports about 15 times the tokens of a chat for multi-agent research; use it when the answer is worth that |
+| Best-of-n | n whole attempts, keep the first a verifier accepts; self-consistency votes when there is no verifier |
+| Tree of Thoughts | Propose steps, judge each state, keep the best b; paid in calls, wins when partial states can be judged |
+| LATS | Monte Carlo tree search with a value function and reflection; needs an environment that can be reset |
+| Skill library | Verified code with a description and tests; retrieve the top few; store only after tests pass in a sandbox |
 
 ### Practice
 
@@ -5863,6 +6314,47 @@ def execute_once(run_id, call, args):
 ```
 
 Use `execute_once(run_id, call, args)` in `run` instead of calling `TOOLS[...]` directly, and mark the review item as decided so the second click is refused at the queue as well. The key combines the run and the tool-call id, so it identifies exactly one approved action.
+
+::: try
+**6. Put a budget on the lead.** In the deep research code, the lead can start any number of subagents. Allow at most 4 per question, and when the budget is gone return a message that tells the lead to write the report from what it has.
+:::
+
+?? A solution to 6
+
+```python
+import threading
+MAX_SUBAGENTS, spawned, lock = 4, 0, threading.Lock()
+
+def run(b):                      # inside lead(), replacing the old run
+    global spawned
+    if b.name == "save_plan":
+        json.dump(b.input["plan"], open("plan.json", "w")); return "plan saved"
+    with lock:                   # the pool runs several of these at once
+        spawned += 1
+        over = spawned > MAX_SUBAGENTS
+    if over:
+        return "refused: subagent budget used. Write the report from the findings you already have."
+    return run_subagent(b.input["task"])
+```
+
+The refusal goes back as a tool result, like any other error, so the model can adapt. Count tokens as well as subagents in a real system.
+
+::: try
+**7. Re-verify the skill library.** A rule changes: phone numbers must now start with +43. Write `reverify(lib)` that re-runs every stored skill's tests and marks failures `stale`. What happens to a skill that calls the one you changed?
+:::
+
+?? A solution to 7
+
+```python
+def reverify(lib):
+    for name, s in lib.items():
+        others = {k: v for k, v in lib.items() if k != name}
+        ok, err = verify(s, s["tests"], others)
+        s["status"] = "ok" if ok else "stale"
+        print(name, s["status"], err)
+```
+
+After the rule change both `normalise_phone` and `clean_contacts` print `stale`: the second one fails only because it calls the first. Run this on a schedule and when a rule changes, and retire or repair stale skills before the agent can retrieve them.
 
 ### What comes next
 
