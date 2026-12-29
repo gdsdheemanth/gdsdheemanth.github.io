@@ -39,7 +39,7 @@ Steps 1, 2, 3, 5 and 6 are fixed costs. The log writes go to durable storage (HD
 
 > **Pitfall:** A short `processingTime` trigger is not a way to get low latency. The Spark documentation puts the micro-batch floor at about 100 ms for the best case, and that is for a trivial stateless pipeline on a healthy cluster. Checkpoint storage with high write latency moves it far higher.
 
-**Project Lightspeed.** In 2022 Databricks announced Project Lightspeed, an initiative to make Structured Streaming faster and simpler to run. It had four themes: **improved performance** (lower latency and higher throughput), **enhanced functionality** (more operators, such as the arbitrary stateful processing that later became `transformWithState`, and more connectors), **improved operability** (easier troubleshooting and monitoring) and **expanded ecosystem support**. Real-Time Mode, delivered in Spark 4.1, is the latency half of that programme.
+**Project Lightspeed.** In 2022 Databricks announced Project Lightspeed, an initiative to make Structured Streaming faster and simpler to run. The announcement groups its requirements into four categories: **predictable low latency**, **enhanced functionality** (new operators and APIs), **ecosystem support** (connectors) and **simpler deployment, operations, monitoring and troubleshooting**. Real-Time Mode, delivered in Spark 4.1, is the latency half of that programme.
 
 **Continuous processing, the earlier attempt.** Spark 2.3 added an experimental **continuous processing** mode, enabled with `trigger(continuous="1 second")`. Its tasks were also long-running, with epoch markers for checkpointing, and it reached latencies of about a millisecond. It never became mainstream: it supported only map-like operations (projections, selections, simple UDFs, `union`), no aggregations, no joins and no stateful processing; it had few sources and sinks; and it offered only at-least-once delivery. The Spark documentation still marks it experimental and recommends RTM for new low-latency work. The `trigger(continuous=...)` argument is still present on the PySpark `DataStreamWriter` in 4.3.0, next to `realTime`.
 
@@ -179,7 +179,7 @@ The Scala and Java trigger came first; the `realTime` argument is present on the
 
 `foreachBatch` is excluded because it hands a whole micro-batch to your code as a DataFrame, which contradicts a design that never materializes a batch. The same reason is behind the "no `Sink` support, row-by-row output" note in the internals documentation: the generic `Sink` API is batch-shaped.
 
-**Not supported at all.** Stream-stream joins, `flatMapGroupsWithState`, session-window aggregation, `dropDuplicatesWithinWatermark`, distinct aggregates (also a general streaming restriction), range partitioning (`repartitionByRange`, or sorts that plan to a range shuffle; plain `repartition` is fine), Adaptive Query Execution, and the Python `transformWithState` and `transformWithStateInPandas` APIs. Everything outside the allowlist fails with `OPERATOR_OR_SINK_NOT_IN_ALLOWLIST`.
+**Not supported at all.** Stream-stream joins, `flatMapGroupsWithState`, session-window aggregation, `dropDuplicatesWithinWatermark` (listed as supported only from Spark 4.4.0), distinct aggregates (also a general streaming restriction), range partitioning (`repartitionByRange`, or sorts that plan to a range shuffle; plain `repartition` is fine), Adaptive Query Execution, and the Python `transformWithState` and `transformWithStateInPandas` APIs. Everything outside the allowlist fails with `OPERATOR_OR_SINK_NOT_IN_ALLOWLIST`.
 
 > **Pitfall:** Because Kafka is the only source, a Delta or Iceberg table as input, or a table sink as output, is not an RTM design. Typical RTM jobs go Kafka to Kafka (or Kafka to a service through `foreach`). Write the lakehouse leg as a separate micro-batch query on the output topic; see the lakehouse section of the [Data Engineering course](index.html#lakehouse).
 
@@ -234,7 +234,7 @@ Together they remove the stage barrier within a long batch. Barriers remain only
 
 | Feature | Notes |
 |---|---|
-| `dropDuplicates` | Supported. `dropDuplicatesWithinWatermark` is not |
+| `dropDuplicates` | Supported. `dropDuplicatesWithinWatermark` is not in 4.3.0 (the docs list it from Spark 4.4.0) |
 | `groupBy(...).agg(...)`, SQL `GROUP BY`, `window(...)` | Supported. Distinct aggregates are not |
 | `withWatermark` | Supported; drops late input and evicts closed-window state. Output mode is always `update` |
 | `transformWithState` | JVM only (Scala and Java): value, list and map state; processing-time TTL (needs `TimeMode.ProcessingTime`); processing-time and event-time timers (event-time needs a watermark); optional initial state |

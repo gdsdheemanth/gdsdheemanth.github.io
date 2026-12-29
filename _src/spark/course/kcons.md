@@ -87,7 +87,7 @@ The heartbeat runs on its own thread and keeps reporting the process alive. Only
 ::: resources
 - Docs: [Consumer configs](https://kafka.apache.org/43/configuration/consumer-configs/) · every setting above with its default
 - Book: [The Internals of Apache Kafka: consumer groups](https://books.japila.pl/kafka-internals/consumer-groups/) · coordinator and consumer internals, documents Kafka 3.6
-- Docs: [Consumer API design](https://kafka.apache.org/documentation/#design_consumerposition) · position, polling and the pull model
+- Docs: [Consumer API design](https://kafka.apache.org/43/design/design/#consumer-position) · position, polling and the pull model
 - Spec: [KIP-62: Allow consumer to send heartbeats from a background thread](https://cwiki.apache.org/confluence/display/KAFKA/KIP-62%3A+Allow+consumer+to+send+heartbeats+from+a+background+thread) · why there are two clocks
 - Spec: [KIP-227: Incremental fetch requests](https://cwiki.apache.org/confluence/display/KAFKA/KIP-227%3A+Introduce+Incremental+FetchRequests+to+Increase+Partition+Scalability) · fetch sessions
 :::
@@ -149,9 +149,9 @@ Its offsets were deleted after `offsets.retention.minutes` (7 days) of the group
 ::: resources
 - Docs: [Consumer configs](https://kafka.apache.org/43/configuration/consumer-configs/) · `enable.auto.commit`, `auto.offset.reset`, `isolation.level`
 - Docs: [Broker configs](https://kafka.apache.org/43/configuration/broker-configs/) · `offsets.retention.minutes`
-- Docs: [Message delivery semantics](https://kafka.apache.org/documentation/#semantics) · the official statement of what each guarantee means
+- Docs: [Message delivery semantics](https://kafka.apache.org/43/design/design/#message-delivery-semantics) · the official statement of what each guarantee means
 - Docs: [KafkaConsumer Javadoc](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) · commit, seek, pause, wakeup and thread-safety rules
-- Docs: [Managing consumer groups](https://kafka.apache.org/documentation/#basic_ops_consumer_group) · `kafka-consumer-groups.sh` describe and reset
+- Docs: [Managing consumer groups](https://kafka.apache.org/43/operations/basic-kafka-operations/#managing-consumer-groups) · `kafka-consumer-groups.sh` describe and reset
 :::
 
 ### Groups, partitions and consumer lag
@@ -192,7 +192,7 @@ The `--describe` output also shows which member owns each partition, and `--stat
 **Sizing a group.** Pick the partition count from the peak throughput you need divided by what one consumer can sustain, then add headroom, because partitions are hard to change later (see the key mapping pitfall in [Kafka basics](#kbasics)). Fewer, larger consumers are usually more efficient than many tiny ones, because each consumer holds fetch buffers per partition (up to `max.partition.fetch.bytes` each) and each member adds heartbeat and rebalance work.
 
 ::: deeper
-**Finding the coordinator.** The coordinator for a group is the leader of partition `abs(hash(group.id)) % offsets.topic.num.partitions` of `__consumer_offsets` (50 partitions by default). Losing that broker triggers a coordinator move: the new leader loads the group's state by replaying that partition, during which the group briefly cannot commit or rebalance. This is one reason `offsets.topic.replication.factor` is raised to three in production, and why `__consumer_offsets` must be healthy for any group to work.
+**Finding the coordinator.** The coordinator for a group is the leader of partition `abs(hash(group.id)) % offsets.topic.num.partitions` of `__consumer_offsets` (50 partitions by default). Losing that broker triggers a coordinator move: the new leader loads the group's state by replaying that partition, during which the group briefly cannot commit or rebalance. This is one reason `offsets.topic.replication.factor` defaults to 3 (a single-broker development cluster must lower it to 1), and why `__consumer_offsets` must be healthy for any group to work.
 
 **Group states.** A classic group moves through Empty, PreparingRebalance, CompletingRebalance, Stable and Dead. `kafka-consumer-groups.sh --describe --state` shows it, and a group that never leaves PreparingRebalance is the signature of a member that never rejoins. A new group also waits `group.initial.rebalance.delay.ms` (3 seconds) for more members to join before the first rebalance, which avoids a flurry of rebalances while a fleet starts.
 
@@ -215,10 +215,10 @@ The same number of records means very different delays at different throughputs.
 :::
 
 ::: resources
-- Docs: [Managing consumer groups](https://kafka.apache.org/documentation/#basic_ops_consumer_group) · `--describe`, `--state`, `--members`, `--reset-offsets`
-- Docs: [Consumer monitoring metrics](https://kafka.apache.org/documentation/#consumer_monitoring) · `records-lag-max` and fetch metrics
+- Docs: [Managing consumer groups](https://kafka.apache.org/43/operations/basic-kafka-operations/#managing-consumer-groups) · `--describe`, `--state`, `--members`, `--reset-offsets`
+- Docs: [Consumer monitoring metrics](https://kafka.apache.org/43/operations/monitoring/#consumer-monitoring) · `records-lag-max` and fetch metrics
 - Book: [The Internals of Apache Kafka: consumer groups](https://books.japila.pl/kafka-internals/consumer-groups/) · group states and coordinator, documents Kafka 3.6
-- Docs: [Kafka consumer design](https://kafka.apache.org/documentation/#theconsumer) · pull model and group semantics
+- Docs: [Kafka consumer design](https://kafka.apache.org/43/design/design/#the-consumer) · pull model and group semantics
 :::
 
 ## Rebalancing
@@ -316,7 +316,7 @@ There is no moment at which everyone stops. A member whose target equals its cur
 
 **Assignors.** The broker's `group.consumer.assignors` lists the built-in server-side assignors, `uniform` and `range`, with the first entry the default; a client may pick one with `group.remote.assignor`. The `uniform` assignor aims at balance while keeping existing assignments sticky. Custom client-side assignors from the classic protocol do not carry over, so a group that depends on a bespoke `ConsumerPartitionAssignor` must keep the classic protocol or rewrite it as a server-side assignor.
 
-**Rolling out.** Both protocols can coexist in the broker (`group.coordinator.rebalance.protocols` defaults to `classic,consumer,streams`, a setting the documentation marks deprecated and to be removed in Kafka 5.0, after which feature versions managed with `kafka-features.sh` control it). Existing groups are migrated by restarting members with `group.protocol=consumer`. Kafka 4.3 starts logging a warning when the classic protocol is used, the first step on the deprecation path, so plan the migration.
+**Rolling out.** Both protocols can coexist in the broker (`group.coordinator.rebalance.protocols` defaults to `classic,consumer,streams`, a setting the documentation marks deprecated and to be removed in Kafka 5.0, after which feature versions managed with `kafka-features.sh` control it). Existing groups are migrated by restarting members with `group.protocol=consumer`. The Kafka documentation (the consumer rebalance protocol page, following KIP-1274) expects `KafkaConsumer` to default to the new protocol in Kafka 5.0 and to drop the classic protocol on the client in 6.0, while brokers keep supporting it, so plan the migration.
 
 > **Pitfall:** Do not copy classic settings into new consumers. `session.timeout.ms`, `heartbeat.interval.ms` and `partition.assignment.strategy` do nothing useful under `group.protocol=consumer`. Check the broker values instead, and remember they apply to every group that uses the protocol.
 
@@ -325,7 +325,7 @@ There is no moment at which everyone stops. A member whose target equals its cur
 
 **Epoch fencing.** The member epoch plays the role of the classic generation. A heartbeat or commit with a stale epoch is fenced, so a member that lost its partitions while paused cannot commit over the new owner. The difference is granularity: epochs are per member and advance when that member's assignment changes, not for the whole group at once.
 
-**Assignment cost.** Because the target is computed on the broker, assignor work scales with group size on the coordinator. Interval settings such as `group.consumer.max.assignment.interval.ms` (15 seconds by default) bound how often assignments are recomputed, so one huge group cannot monopolize the coordinator.
+**Assignment cost.** Because the target is computed on the broker, assignor work scales with group size on the coordinator. Since Kafka 4.3 the interval between assignment updates for a group is a setting, `group.consumer.assignment.interval.ms` (1 second by default), with broker-side minimum and maximum bounds (`group.consumer.min.assignment.interval.ms`, 0 by default, and `group.consumer.max.assignment.interval.ms`, 15 seconds), so one huge group cannot monopolize the coordinator.
 
 **What does not change.** One partition still has one owner in a group, commits still go to `__consumer_offsets`, and lag is read the same way. Ordering, offset semantics and rebalance listener callbacks (`onPartitionsRevoked`, `onPartitionsAssigned`, `onPartitionsLost`) keep their meaning, but the callbacks fire per member as that member's assignment changes, not in a synchronized wave.
 
@@ -347,7 +347,7 @@ The coordinator releases it to the new owner only after the old owner has report
 - Spec: [KIP-848](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol) · design doc: heartbeat RPC, epochs, reconciliation
 - Docs: [Broker configs](https://kafka.apache.org/43/configuration/broker-configs/) · `group.consumer.*` settings and `group.coordinator.rebalance.protocols`
 - Docs: [Consumer configs](https://kafka.apache.org/43/configuration/consumer-configs/) · `group.protocol`, `group.remote.assignor`
-- Docs: [Kafka upgrade notes](https://kafka.apache.org/documentation/#upgrade) · what each release changes for the group protocol
+- Docs: [Kafka upgrade notes](https://kafka.apache.org/43/getting-started/upgrade/) · what each release changes for the group protocol
 - Blog: [Incremental cooperative rebalancing](https://www.confluent.io/blog/cooperative-rebalancing-in-kafka-streams-consumer-ksqldb/) · the client-side step that preceded it
 :::
 
@@ -381,9 +381,9 @@ A member polls and receives records that move to Acquired for it; other members 
 - **reject**: it can never be processed; it becomes Archived;
 - **renew**: extend the acquisition lock for slow processing (KIP-1222).
 
-If a member does nothing before the lock expires, or dies, the record is released automatically and its delivery count is incremented. The lock duration is `group.share.record.lock.duration.ms` (30 seconds by default, 1 second to 1 hour allowed), and the number of records one share-partition may have in flight is bounded by `group.share.partition.max.record.locks` (2,000 by default).
+If a member does nothing before the lock expires, or dies, the record is released automatically and its delivery count is incremented. The lock duration is `group.share.record.lock.duration.ms` (30 seconds by default; the setting itself accepts 1 second to 1 hour, but the broker also enforces `group.share.min.record.lock.duration.ms` and `group.share.max.record.lock.duration.ms`, 15 and 60 seconds by default, so the effective range is 15 to 60 seconds unless those are changed), and the number of records one share-partition may have in flight is bounded by `group.share.partition.max.record.locks` (2,000 by default).
 
-**Poison messages.** Every delivery increments the record's delivery count. When the count reaches `group.share.delivery.count.limit` (5 by default, allowed 2 to 10), the record is archived instead of redelivered, so a record that crashes every worker does not retry forever. What happens to it afterwards (a dead-letter topic, an alert) is the application's job, for example by rejecting explicitly after logging, or by watching for archived records; share groups themselves do not write a dead-letter topic.
+**Poison messages.** Every delivery increments the record's delivery count. When the count reaches `group.share.delivery.count.limit` (5 by default, allowed 2 to 10), the record is archived instead of redelivered, so a record that crashes every worker does not retry forever. In Kafka 4.2 and 4.3 what happens to it afterwards (a dead-letter topic, an alert) is the application's job, for example by rejecting explicitly after logging; share groups themselves do not write a dead-letter topic. Kafka 4.4 adds optional share group dead-letter queue support (KIP-1191, enabled through the `share.version` feature), where released-beyond-limit and rejected records become eligible for a configured DLQ topic.
 
 **Share groups versus consumer groups.**
 
@@ -424,8 +424,8 @@ Records of one partition are handed to different members concurrently and releas
 ::: resources
 - Spec: [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka) · design doc: states, locks, delivery count
 - Docs: [Broker configs](https://kafka.apache.org/43/configuration/broker-configs/) · `group.share.*` settings
-- Docs: [Kafka documentation](https://kafka.apache.org/documentation/) · share group usage and the `KafkaShareConsumer` API
-- Docs: [Kafka upgrade notes](https://kafka.apache.org/documentation/#upgrade) · release status of share groups
+- Docs: [Kafka design: the share consumer](https://kafka.apache.org/43/design/design/#the-share-consumer) · share group semantics, and the `KafkaShareConsumer` Javadoc for the API
+- Docs: [Kafka upgrade notes](https://kafka.apache.org/43/getting-started/upgrade/) · release status of share groups
 :::
 
 ## Wrap-up

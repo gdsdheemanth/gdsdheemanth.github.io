@@ -64,14 +64,14 @@ The decorated functions are not called by you. Spark imports the file, collects 
 
 > **Pitfall:** Pipeline code is evaluated several times, during planning and during runs. A dataset function must only build and return a DataFrame. Calling `collect()`, `count()`, `toPandas()`, `save()`, `saveAsTable()`, `start()` or `toTable()` inside it breaks this contract, and `PIVOT` is not supported in SDP SQL. If you create datasets in a `for` loop, the list you loop over must only ever grow.
 
-> **Tip:** To feed one streaming table from several sources, create it with `dp.create_streaming_table("customers_us")` and attach `@dp.append_flow(target="customers_us")` functions, one per source. In SQL this is `CREATE FLOW ... AS INSERT INTO ... SELECT ... FROM STREAM(...)`. The flows keep separate state, so adding a source later does not reprocess the others.
+> **Tip:** To feed one streaming table from several sources, create it with `dp.create_streaming_table("customers_us")` and attach `@dp.append_flow(target="customers_us")` functions, one per source. In SQL this is `CREATE FLOW ... AS INSERT INTO ... SELECT ... FROM STREAM(...)`. This is the documented way to feed one streaming table from several sources; an Auto CDC target cannot share its table this way.
 
 ::: deeper
-**What "managed" means.** In a hand-written streaming job you choose `checkpointLocation`, the trigger and the restart policy for every query. In SDP the pipeline spec gives one `storage` directory and the framework places a checkpoint for each streaming flow beneath it, so the offsets and state for a flow persist across runs without per-query configuration. Each `spark-pipelines run` is a bounded execution: it processes what is available, updates each dataset, and ends. Scheduling the next run is your orchestrator's job (see `index.html#design`), which makes SDP an incremental batch framework driven by streaming sources, not a long-lived server.
+**What "managed" means.** In a hand-written streaming job you choose `checkpointLocation`, the trigger and the restart policy for every query. In SDP the pipeline spec gives one `storage` directory and the framework keeps the checkpoints for the pipeline's streaming tables under it, so progress persists across runs without per-query configuration. Each `spark-pipelines run` is a bounded execution: it processes what is available, updates each dataset, and ends. Scheduling the next run is your orchestrator's job (see `index.html#design`), which makes SDP an incremental batch framework driven by streaming sources, not a long-lived server.
 
 **Sinks.** Not every target is a table. `dp.create_sink(name=..., format="kafka", options={...})` defines an external destination, and an `@dp.append_flow(target="kafka_sink")` function writes a streaming DataFrame to it. The guide lists the limits: sinks are streaming-only, available only in the Python API, and append-only, and a full refresh resets checkpoints without cleaning results already written. For Kafka, build the `key` and `value` columns in the flow, as in any Kafka write.
 
-**Failure modes.** A flow that reads a missing table or column fails at analysis, and a graph with a cycle fails validation; both are caught by `dry-run` before any data moves. A runtime failure in one flow stops that flow, and datasets downstream of it cannot complete. The next incremental run resumes from the flow's checkpoint, so a transient error costs a rerun, not a rebuild.
+**Failure modes.** A flow that reads a missing table or column fails at analysis, and a graph with a cycle fails validation; both are caught by `dry-run` before any data moves. A runtime failure is an ordinary Spark failure of that run; because streaming-table progress is checkpointed under `storage`, the next incremental run continues from the checkpoints rather than rebuilding.
 
 **Relationship to Lakeflow Declarative Pipelines.** The programming model comes from Databricks' Delta Live Tables, now called Lakeflow Declarative Pipelines on Databricks. The open-source SDP keeps the concepts (streaming tables, materialized views, flows) and runs on any Spark cluster through the `spark-pipelines` CLI. The managed Databricks product adds its own runtime, monitoring and enhanced features; do not assume an option documented there exists in open-source Spark, and read the Spark programming guide for what the installed version supports. On Google Cloud, the nearest managed way to run this is to submit the CLI to Dataproc on Compute Engine or to a Kubernetes cluster.
 
@@ -91,7 +91,7 @@ The code that defines a pipeline is evaluated several times during planning and 
 
 ::: resources
 - Docs: [Spark Declarative Pipelines guide](https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html) · official
-- Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html) · the engine underneath streaming tables
+- Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/streaming/index.html) · the engine underneath streaming tables
 - Docs: [Spark Release 4.3.0](https://spark.apache.org/releases/spark-release-4-3-0.html) · Auto CDC SCD Type 2
 - Docs: [Spark Release 4.2.0](https://spark.apache.org/releases/spark-release-4-2-0.html) · CDC and SCD Type 1 Auto CDC
 - Docs: [Lakeflow Declarative Pipelines on Databricks](https://docs.databricks.com/aws/en/dlt/) · the product SDP descends from
@@ -264,7 +264,7 @@ dp.create_auto_cdc_flow(
 )
 ```
 
-The SQL form attaches the flow to a streaming table. The clause order is fixed at the start: `FROM STREAM(source)` first, then `KEYS (...)`, then the rest in any order.
+The SQL form attaches the flow to a streaming table (SQL `AUTO CDC` flows are listed in the Spark 4.3.0 release notes, SPARK-57402). The clause order is fixed at the start: `FROM STREAM(source)` first, then `KEYS (...)`, then the rest in any order.
 
 ```sql
 CREATE STREAMING TABLE customers;
@@ -378,7 +378,7 @@ A late update with a lower sequence finds no target row after the delete, so the
 :::
 
 ::: resources
-- Docs: [Structured Streaming: foreachBatch](https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html#foreach-and-foreachbatch) · the sink hook the pattern uses
+- Docs: [Structured Streaming: foreachBatch](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#using-foreach-and-foreachbatch) · the sink hook the pattern uses
 - Docs: [Spark SQL MERGE INTO reference](https://spark.apache.org/docs/latest/sql-ref-syntax-dml-merge-into.html) · syntax and requirements
 - Docs: [Spark Release 4.2.0](https://spark.apache.org/releases/spark-release-4-2-0.html) · where Auto CDC arrived
 - Docs: [Declarative Pipelines guide: Auto CDC how-tos](https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#change-data-capture-cdc-with-auto-cdc) · the declarative replacement
@@ -443,7 +443,7 @@ Event-time windows with watermarks, Catalyst optimization through DataFrames and
 - Paper: [Discretized Streams](https://people.csail.mit.edu/matei/papers/2013/sosp_spark_streaming.pdf) · SOSP 2013
 - Docs: [Spark Streaming (DStreams) programming guide](https://spark.apache.org/docs/latest/streaming-programming-guide.html) · states it is the previous generation, a legacy project
 - Paper: [Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark](https://dl.acm.org/doi/10.1145/3183713.3190664) · SIGMOD 2018
-- Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html) · the replacement
+- Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/streaming/index.html) · the replacement
 :::
 
 ## Wrap-up

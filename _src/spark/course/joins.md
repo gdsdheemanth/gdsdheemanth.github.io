@@ -64,7 +64,7 @@ The second pair is the classic trap, and the reason interviewers ask about anti 
 ::: deeper
 **Planner view.** After analysis, every join is a `Join(left, right, joinType, condition, hint)` node. `ExistenceJoin` is an internal type used when a subquery inside a `WHERE ... OR ...` needs a boolean flag instead of a filter; user-facing code never writes it. Semi and anti joins are implemented by the same physical operators as inner joins (`BroadcastHashJoinExec`, `SortMergeJoinExec`, `ShuffledHashJoinExec`) with the join type changing what the emit loop does: a semi join returns the left row after the first match and skips the rest, an anti join returns it only if the match set is empty. That is why they are cheap: no output row is ever built from the right side.
 
-**Which side can be the build side.** A hash join builds a table from one side and streams the other. The streamed side must be the one whose unmatched rows are preserved: for a left outer join the build side must be the right; for a right outer join, the left; for left semi and anti, the right; a full outer join cannot use a broadcast hash join at all, only sort-merge or (since Spark 3.1) a shuffled hash join. This is the origin of the rule "you cannot broadcast the preserved side of an outer join", which the hints topic returns to.
+**Which side can be the build side.** A hash join builds a table from one side and streams the other. For a broadcast hash join the streamed side must be the one whose unmatched rows are preserved: for a left outer join the build side must be the right; for a right outer join, the left; for left semi and anti, the right (`canBuildBroadcastLeft` and `canBuildBroadcastRight` in the `joins.scala` optimizer file). A full outer join cannot use a broadcast hash join at all, only sort-merge or a shuffled hash join (since 3.1); and since 3.5 (SPARK-36612) a shuffled hash join may also build the preserved side of a left or right outer join. This is the origin of the broadcast rule "you cannot broadcast the preserved side of an outer join", which the hints topic returns to.
 
 **Null semantics in outer joins.** For a null key on the preserved side, no partner exists, so the row is emitted with nulls on the other side. Under a shuffle, all null keys hash to the same partition, so an outer join over a column that is mostly null creates one huge task even though none of those rows can match. For an inner join Spark avoids this: the optimizer infers `isnotnull(key)` filters on both sides and pushes them below the exchange, which you can see in plans as `Filter isnotnull(uid)` above the scan.
 
@@ -229,6 +229,7 @@ Choose a bucket size near the interval length, explode each interval into every 
 
 ::: resources
 - Docs: [JOIN (SQL reference)](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html) · the `ASOF` syntax is listed with the other join forms
+- Docs: [ASOF JOIN](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-asof-join.html) · `MATCH_CONDITION`, the `LEFT` form and the `spark.sql.join.asofJoin.enabled` gate
 - Docs: [Spark 4.x migration and release notes](https://spark.apache.org/releases/) · confirm what each release adds before relying on a feature
 - Repo: [SparkStrategies.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/SparkStrategies.scala) · `JoinSelection`: how equi-joins and nested loops are chosen
 - Docs: [Window functions](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-window.html) · `last(..., ignorenulls)` for the forward-fill workaround
@@ -295,7 +296,7 @@ The cast changes equality (`'007'` matches 7), and with ANSI mode an invalid str
 ::: resources
 - Docs: [ANSI compliance](https://spark.apache.org/docs/latest/sql-ref-ansi-compliance.html) · implicit cast rules and runtime cast errors
 - Docs: [NULL semantics](https://spark.apache.org/docs/latest/sql-ref-null-semantics.html) · how nulls behave in comparisons and joins
-- Blog: [Optimizing Apache Spark SQL joins (Databricks)](https://www.databricks.com/session_na20/optimizing-apache-spark-sql-joins) · the talk on join strategies and pitfalls
+- Talk: [Optimizing Apache Spark SQL joins (Databricks)](https://www.databricks.com/session_na20/optimizing-apache-spark-sql-joins) · Data + AI Summit session page on join strategies; the page itself is a video embed
 - Docs: [Spark SQL performance tuning](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · broadcast threshold and AQE settings that interact with join keys
 :::
 
@@ -325,7 +326,7 @@ spark.sql("SELECT /*+ MERGE(o, u) */ * FROM o JOIN u ON o.uid = u.uid")
 
 In SQL the hint is a comment right after `SELECT`, and the arguments are table names or aliases. In a DataFrame the hint attaches to the DataFrame it is called on, so `a.hint("shuffle_hash").join(b, "k")` targets `a`; in the plan it asked for `ShuffledHashJoin ... BuildLeft`.
 
-**When a hint is ignored.** A hint is a request, not an order, and Spark prints no warning when it cannot be honoured. Typical cases: you cannot broadcast the preserved side of an outer join (hinting the left side of a left outer join was ignored on 4.3.0, and Spark broadcast the smaller right side by size instead); a full outer join cannot use a broadcast hash join; a broadcast table exceeds the hard limit of 8 GB, or does not fit in driver or executor memory; `SHUFFLE_REPLICATE_NL` does not apply to the join type; or a `MERGE` hint is used with a non-equi condition, where no sort-merge is possible. Always read `explain()` and confirm the operator.
+**When a hint is ignored.** A hint is a request, not an order, and when Spark cannot honour it the only trace is a WARN line in the driver log (`Hint ... is not supported in the query`), not an error. Typical cases: you cannot broadcast the preserved side of an outer join (hinting the left side of a left outer join was ignored on 4.3.0, and Spark broadcast the smaller right side by size instead); a full outer join cannot use a broadcast hash join; a broadcast table exceeds the 8 GB default limit (`spark.sql.maxBroadcastTableSize`, a setting since 4.1; earlier versions hard-code 8 GB), or does not fit in driver or executor memory; `SHUFFLE_REPLICATE_NL` does not apply to the join type; or a `MERGE` hint is used with a non-equi condition, where no sort-merge is possible. Always read `explain()` and confirm the operator.
 
 **When to hint at all.** Statistics for tables read from files are often missing or wrong, particularly after a filter or join that the size estimator cannot follow. Typical cases where a hint pays off:
 
@@ -338,7 +339,7 @@ In SQL the hint is a comment right after `SELECT`, and the arguments are table n
 > **Tip:** With AQE on (default), Spark can switch a sort-merge join to a broadcast join at runtime when a shuffle stage's real output is small, so a hint is often unnecessary for joins after a selective filter. If you want to keep a sort-merge plan, hint `MERGE` and confirm in the final plan that AQE did not change it.
 
 ::: deeper
-**Internals.** `functions.broadcast` and `DataFrame.hint` both wrap the plan in an `UnresolvedHint`, which `ResolveHints` turns into `ResolvedHint(child, HintInfo(strategy = Some(BROADCAST)))`. When the optimizer builds the `Join`, hints from each side are copied onto it as `JoinHint(leftHint, rightHint)`. `JoinSelection` in `SparkStrategies.scala` then checks, in order, the hint-driven builders (broadcast, then shuffled hash, then sort-merge, then Cartesian), and only when no hint applies uses size-driven rules: broadcast if the estimated side size is at or under `spark.sql.autoBroadcastJoinThreshold`, shuffled hash if `spark.sql.join.preferSortMergeJoin` is `false` and the build side is small enough, otherwise sort-merge. That ordering is the source of the priority list above.
+**Internals.** `functions.broadcast` and `DataFrame.hint` both wrap the plan in an `UnresolvedHint`, which `ResolveHints` turns into `ResolvedHint(child, HintInfo(strategy = Some(BROADCAST)))`. When the optimizer builds the `Join`, hints from each side are copied onto it as `JoinHint(leftHint, rightHint)`. `JoinSelection` in `SparkStrategies.scala` then checks, in order, the hint-driven builders (broadcast, then sort-merge, then shuffled hash, then shuffle-replicate nested loop), and only when no hint applies uses size-driven rules: broadcast if the estimated side size is at or under `spark.sql.autoBroadcastJoinThreshold`, shuffled hash if `spark.sql.join.preferSortMergeJoin` is `false` and the build side is small enough, otherwise sort-merge. That ordering is the source of the priority list above.
 
 **Statistics matter more than hints.** The size estimate comes from catalog statistics, file sizes (for file sources) or plan-level propagation through filters and projections, which is crude: a selective filter does not reduce the estimate unless column statistics and the cost-based optimizer are enabled. This is why the same query can broadcast in a test and shuffle in production. AQE re-plans with measured shuffle output sizes, which fixes most of it, and skew handling and coalescing are described in [Adaptive Query Execution (AQE)](#aqe).
 
@@ -352,7 +353,7 @@ In SQL the hint is a comment right after `SELECT`, and the arguments are table n
 None: both attach the same broadcast hint to the DataFrame's plan, and `hint()` additionally accepts the other strategy names.
 
 ?? Name two reasons a broadcast hint can be ignored.
-The hinted side is the preserved side of an outer join (or the join is full outer), or the table is larger than the 8 GB broadcast limit; the join type must also allow the strategy.
+The hinted side is the preserved side of an outer join (or the join is full outer), or the table is larger than the 8 GB default broadcast limit; the join type must also allow the strategy.
 
 ?? Two sides carry different hints, `MERGE` on one and `BROADCAST` on the other. Which wins?
 `BROADCAST`: the preference order is broadcast, then merge, then shuffle hash, then shuffle replicate nested loop.

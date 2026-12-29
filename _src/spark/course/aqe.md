@@ -310,7 +310,7 @@ spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", "1MB")
 #                                                ... AQEShuffleRead         (right, replicated)
 ```
 
-**Which joins qualify.** Only the side that is not required to be complete can be split: the left side for inner, cross, left outer, left semi and left anti joins, and the right side for right outer. A full outer join is not handled. If splitting would require an extra shuffle (when the stage's output partitioning is needed again above the join), the rule skips the join unless `adaptive.forceOptimizeSkewedJoin` is `true` (default `false`).
+**Which joins qualify.** Only a side whose rows can safely be matched against a replicated copy of the other side can be split: the left side for inner, cross, left outer, left semi and left anti joins, and the right side for inner, cross and right outer joins (so an inner join can have either side split). A full outer join is not handled. If splitting would require an extra shuffle (when the stage's output partitioning is needed again above the join), the rule skips the join unless `adaptive.forceOptimizeSkewedJoin` is `true` (default `false`).
 
 **`REBALANCE` for writes.** The skew rule above only fires for joins. For writes, the SQL hint `REBALANCE` adds a shuffle that AQE then makes even. It is a rebalance shuffle: AQE coalesces small partitions and splits big ones towards the advisory size, so every output file is about the same size even when the data is skewed (`optimizeSkewsInRebalancePartitions.enabled`, default `true`).
 
@@ -374,7 +374,7 @@ A satellite navigation system can only reroute at junctions. It cannot help whil
 
 **Interaction with caching.** `cache()` materializes the plan once. Later queries read it through `InMemoryTableScan`, which is a leaf in the final plan, so the cached part is not re-planned per query and its partitioning is whatever it was when it ran. On 4.3.0 the plan of a query over a cached grouped DataFrame is an `AdaptiveSparkPlan` whose leaf is the `InMemoryRelation`. Two consequences: a cached result with thousands of tiny partitions stays that way for every reader, and AQE cannot use the cache to learn exact sizes for downstream decisions beyond the relation statistics. Coalesce (or `REBALANCE`) before caching if the layout matters.
 
-**Interaction with Structured Streaming.** Stateful streaming operators (aggregations with state, stream-stream joins, deduplication) store state keyed by the shuffle partition number, so the number of partitions must stay fixed across micro-batches and restarts. AQE would change that number, so it does not apply to them; changing `spark.sql.shuffle.partitions` on an existing checkpoint is not allowed for that reason. Spark 4.1 is reported to allow AQE for stateless streaming queries; the migration guide does not state it, so test it on your version before relying on it. Inside `foreachBatch` the batch DataFrame operations use AQE normally.
+**Interaction with Structured Streaming.** Stateful streaming operators (aggregations with state, stream-stream joins, deduplication) store state keyed by the shuffle partition number, so the number of partitions must stay fixed across micro-batches and restarts. AQE would change that number, so it does not apply to them; changing `spark.sql.shuffle.partitions` on an existing checkpoint is not allowed for that reason. Since Spark 4.1 (SPARK-53941) AQE can apply to stateless streaming queries, controlled by the internal `spark.sql.adaptive.streaming.stateless.enabled` (default `true`); stateful queries still never get it. Inside `foreachBatch` the batch DataFrame operations use AQE normally.
 
 **When AQE decisions are wrong.** The usual causes are in the table; each has a visible symptom.
 
@@ -409,7 +409,7 @@ State is stored per shuffle partition number, so that number must not change bet
 ::: resources
 - Docs: [AQE (official)](https://spark.apache.org/docs/latest/sql-performance-tuning.html#adaptive-query-execution) · full setting list and defaults
 - Docs: [SQL migration guide](https://spark.apache.org/docs/latest/sql-migration-guide.html) · AQE default change in 3.2 and the 4.3 join rule changes
-- Article: [SPARK-23128: A new approach to do adaptive execution in Spark SQL](https://issues.apache.org/jira/browse/SPARK-23128) · the design discussion before 3.0
+- Article: [SPARK-23128: The basic framework for the new Adaptive Query Execution](https://issues.apache.org/jira/browse/SPARK-23128) · the design discussion before 3.0
 - Article: [SPARK-9850: Adaptive execution in Spark](https://issues.apache.org/jira/browse/SPARK-9850) · the first adaptive execution proposal
 - Repo: [SparkSessionExtensions.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/SparkSessionExtensions.scala) · injection points for query stage rules
 :::

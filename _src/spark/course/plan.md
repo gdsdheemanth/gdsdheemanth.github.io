@@ -87,7 +87,7 @@ Because both engines are observable. Seeing the plan node, the UI stage or the l
 A runner needs shoes and a route before a training plan means anything. Your shoes are a Python environment with a local Spark and, from week 10, a small Kafka broker on your laptop. Your route is the weekly rhythm: a fixed pattern of short weekday sessions and longer weekend sessions, so that what you do on a Tuesday is never a decision.
 :::
 
-**Environment.** You need a recent Python (this guide's examples are checked on 3.12) and Java 17 or 21 for Spark 4.3. Spark runs on the JVM, and PySpark is a Python client for it, so both must be present:
+**Environment.** You need a recent Python (Spark 4.3 needs 3.11 or newer; this guide's examples are checked on 3.12) and Java 17, 21 or 25 for Spark 4.3. Spark runs on the JVM, and PySpark is a Python client for it, so both must be present:
 
 ```text
 python -m venv .venv && source .venv/bin/activate
@@ -95,7 +95,7 @@ pip install "pyspark==4.3.*" pandas pyarrow
 ```
 
 ```python
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import SparkSession, Window, functions as F
 spark = (SparkSession.builder
          .master("local[4]")
          .config("spark.sql.shuffle.partitions", "8")
@@ -131,7 +131,7 @@ The week ends with a rule from the plan itself: **finish every week by explainin
 | Under 2 weeks | Question banks, gotchas, one design a day, mocks | New topics: only patch gaps found by mocks |
 
 ::: deeper
-**Why Java and Python versions matter.** Spark 4.3 runs on Java 17 or 21; the JVM and the Python workers are separate processes that exchange data over a socket, and PySpark checks that the driver and worker Python have the same minor version. That is why the mismatch error above is raised by the worker and not by your own code. Pinning `pyspark==4.3.*` in the virtual environment avoids a second class of problem, where an older Spark install on `PATH` is used by mistake: check `spark.version` in the first line of every session.
+**Why Java and Python versions matter.** Spark 4.3 runs on Java 17, 21 or 25 (Spark 4.0 documented 17 and 21) and Python 3.11 or newer; the JVM and the Python workers are separate processes that exchange data over a socket, and PySpark checks that the driver and worker Python have the same minor version. That is why the mismatch error above is raised by the worker and not by your own code. Pinning `pyspark==4.3.*` in the virtual environment avoids a second class of problem, where an older Spark install on `PATH` is used by mistake: check `spark.version` in the first line of every session.
 
 **What local mode can and cannot show.** Local mode shows the DAG, stages, tasks, shuffle files, spills (with tiny memory settings), query plans, adaptive execution and streaming progress. It cannot show network shuffle fetch failures, executor loss, YARN or Kubernetes scheduling, or data skew at real scale. For those, the lessons give you the UI screenshots and log lines to recognise, and the [deployment](#deploy) section covers the cluster managers. If you have access to a real cluster at work, spend one weekend of weeks 5 to 7 reading real event logs and the History Server; nothing teaches the Spark UI faster.
 

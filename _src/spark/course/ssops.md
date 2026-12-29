@@ -97,7 +97,7 @@ Empty batches run so that watermarks advance and state is evicted (and idle even
 - Docs: [Monitoring streaming queries](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#monitoring-streaming-queries) · official guide to `lastProgress`, `recentProgress`, the UI and listeners
 - Docs: [Spark web UI: Structured Streaming tab](https://spark.apache.org/docs/latest/web-ui.html#structured-streaming-tab) · what each chart on the tab means
 - Book: [The Internals of Spark Structured Streaming: ProgressReporter](https://books.japila.pl/spark-structured-streaming-internals/ProgressReporter/) · how the phases are timed and reported
-- Docs: [Structured Streaming + Kafka integration guide](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html) · source options and the offsets-behind-latest metrics
+- Docs: [Structured Streaming + Kafka integration guide](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html) · source options; the `minOffsetsBehindLatest`, `maxOffsetsBehindLatest` and `avgOffsetsBehindLatest` metrics are defined in the Kafka source code (`KafkaMicroBatchStream`), not on this page
 - Paper: [Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark](https://cs.stanford.edu/~matei/papers/2018/sigmod_structured_streaming.pdf) · the design, including monitoring and operations
 :::
 
@@ -197,8 +197,8 @@ A micro-batch normally takes *everything* that is available between the last com
 | Kafka | `maxOffsetsPerTrigger` | Cap on offsets (records) read in one batch, split proportionally across topic partitions |
 | Kafka | `minOffsetsPerTrigger` | Do not run a batch until at least this many offsets are available |
 | Kafka | `maxTriggerDelay` | With `minOffsetsPerTrigger`, run anyway after this long (default `15m`) |
-| File sources | `maxFilesPerTrigger` | Cap on new files per batch (default `1000`) |
-| File sources | `maxBytesPerTrigger` | Soft cap on bytes per batch; a batch may exceed it by one file |
+| File sources | `maxFilesPerTrigger` | Cap on new files per batch (no cap by default) |
+| File sources | `maxBytesPerTrigger` | Cap on total bytes of new files per batch (no cap by default; set only one of the two; a batch always reads at least one file) |
 
 ```python
 (spark.readStream.format("kafka")
@@ -321,7 +321,7 @@ A streaming query stops on the first uncaught exception in any task that exhaust
 - **Idempotent output.** A restart can replay the last batch (offset log written, commit log not). Sinks must tolerate that: file sink and Delta handle it themselves, while `foreachBatch` code and external databases need upserts keyed on a business key or on `batch_id` (see [Fault tolerance and delivery guarantees](#ft)).
 - **Never swallow errors in the driver.** A `try/except` around `awaitTermination` that logs and exits cleanly looks like a normal stop to the scheduler; re-raise.
 
-**Poison records.** One malformed message must not stop the pipeline. Spark's `from_json` and `from_avro` return nulls for fields that fail to parse, which is quiet; the discipline is to make failure *visible and routed*. Parse permissively, keep the original payload, and split each micro-batch inside `foreachBatch`.
+**Poison records.** One malformed message must not stop the pipeline. Spark's `from_json` returns nulls for fields that fail to parse in its default permissive mode, which is quiet (`from_avro` defaults to `FAILFAST` and throws instead, unless `mode` is set to `PERMISSIVE`); the discipline is to make failure *visible and routed*. Parse permissively, keep the original payload, and split each micro-batch inside `foreachBatch`.
 
 [[fig:ssops_failure]]
 
@@ -367,8 +367,8 @@ The scheduler sees a successful exit and never restarts or alerts; re-raise so f
 ::: resources
 - Docs: [Structured Streaming programming guide: fault tolerance and recovery](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#recovering-from-failures-with-checkpointing) · restart from the same checkpoint
 - Docs: [Structured Streaming + Kafka integration guide](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html) · `failOnDataLoss` and `startingOffsets`
-- Docs: [`foreachBatch` and idempotent writes](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#foreach-and-foreachbatch) · batch id and exactly-once caveats
-- Book: [Kafka: The Definitive Guide](https://www.confluent.io/resources/kafka-the-definitive-guide-v2/) · dead-letter patterns and delivery guarantees
+- Docs: [`foreachBatch` and idempotent writes](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#using-foreach-and-foreachbatch) · batch id and exactly-once caveats
+- Book: [Kafka: The Definitive Guide](https://www.confluent.io/resources/kafka-the-definitive-guide-v2/) · the chapter on exactly-once semantics
 :::
 
 ### Checkpoints, changing a query and upgrading Spark

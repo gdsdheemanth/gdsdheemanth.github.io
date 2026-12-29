@@ -141,7 +141,7 @@ Availability for durability: it lets an out-of-date replica lead and drops recor
 - Docs: [Producer configs](https://kafka.apache.org/43/configuration/producer-configs/) · acks, retries, idempotence and in-flight settings with their defaults
 - Docs: [Broker configs](https://kafka.apache.org/43/configuration/broker-configs/) · min.insync.replicas, unclean.leader.election.enable, retention
 - Spec: [KIP-98: Exactly once delivery and transactional messaging](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · idempotent producer and sequence numbers
-- Blog: [Kafka Inside Keystone Pipeline](https://netflixtechblog.com/kafka-inside-keystone-pipeline-dd5aeabaf6bb) · Netflix on running Kafka at scale and the loss-versus-availability choices it made
+- Blog: [Kafka Inside Keystone Pipeline](https://netflixtechblog.com/kafka-inside-keystone-pipeline-dd5aeabaf6bb) · Netflix's account of running Kafka in its Keystone pipeline
 :::
 
 ## Client errors
@@ -165,7 +165,7 @@ Sending a record is like posting a parcel with a tracking number and a "deliver 
 | `retries` | 2147483647 | Retry count; in practice `delivery.timeout.ms` is the real limit |
 | `linger.ms` | 0 (Kafka 4.0 and later: 5) | How long a batch waits to fill |
 
-The `delivery.timeout.ms` value must be at least `linger.ms + request.timeout.ms`, or the producer refuses to start. When the clock runs out, the callback receives `TimeoutException: Expiring N record(s) for topic-partition: X ms has passed since batch creation`. That message means the records were not acknowledged in the delivery budget, and it says nothing about *why*. Look for broker unavailability, a leader election that took longer than expected, a congested network or a broker so slow that requests queue. A different message, `Failed to update metadata after 60000 ms`, comes from `max.block.ms` and usually means the bootstrap servers are unreachable or the topic does not exist and auto-creation is off. `Failed to allocate memory within the configured max blocking time` means `buffer.memory` is full: the producer is faster than the brokers.
+The `delivery.timeout.ms` value must be at least `linger.ms + request.timeout.ms`: an explicitly configured smaller value makes the producer refuse to start, while with the default left in place the client raises the effective value to that sum and logs a warning. When the clock runs out, the callback receives `TimeoutException: Expiring N record(s) for topic-partition: X ms has passed since batch creation`. That message means the records were not acknowledged in the delivery budget, and it says nothing about *why*. Look for broker unavailability, a leader election that took longer than expected, a congested network or a broker so slow that requests queue. A different message, `Failed to update metadata after 60000 ms`, comes from `max.block.ms` and usually means the bootstrap servers are unreachable or the topic does not exist and auto-creation is off. `Failed to allocate memory within the configured max blocking time` means `buffer.memory` is full: the producer is faster than the brokers.
 
 **The errors, grouped by what they tell you.**
 
@@ -331,7 +331,7 @@ Retried records lose their order relative to others, and each retry tier is anot
 
 ::: resources
 - Blog: [Error handling patterns in Kafka](https://www.confluent.io/blog/error-handling-patterns-in-kafka/) · retry topics, dead-letter queues and when to stop the consumer
-- Docs: [Kafka Connect: error handling and dead letter queues](https://kafka.apache.org/43/kafka-connect/user-guide/#kafka-connect-errors) · the `errors.*` settings
+- Docs: [Kafka Connect: error handling and dead letter queues](https://kafka.apache.org/43/kafka-connect/user-guide/#error-reporting-in-connect) · the `errors.*` settings
 - Docs: [Consumer configs](https://kafka.apache.org/43/configuration/consumer-configs/) · polling, commit and reset settings
 - Repo: [apache/kafka consumer client](https://github.com/apache/kafka/tree/trunk/clients/src/main/java/org/apache/kafka/clients/consumer) · `KafkaConsumer.pause` and `resume`
 :::
@@ -384,7 +384,7 @@ It requires a single partition, so throughput is limited to one broker's and one
 :::
 
 ::: resources
-- Blog: [Kafka Inside Keystone Pipeline](https://netflixtechblog.com/kafka-inside-keystone-pipeline-dd5aeabaf6bb) · Netflix on partitioning, failure handling and operating Kafka at scale
+- Blog: [Kafka Inside Keystone Pipeline](https://netflixtechblog.com/kafka-inside-keystone-pipeline-dd5aeabaf6bb) · Netflix's account of running Kafka in its Keystone pipeline
 - Blog: [Error handling patterns in Kafka](https://www.confluent.io/blog/error-handling-patterns-in-kafka/) · retry and dead-letter patterns in practice
 - Docs: [Debezium outbox event router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html) · CDC publishing of outbox rows
 - Article: [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html) · the pattern and its trade-offs

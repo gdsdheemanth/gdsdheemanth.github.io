@@ -154,7 +154,7 @@ The Kafka partition count (it cannot be reduced, and increasing it moves keys be
 
 ::: resources
 - Docs: [Kafka operations: hardware and capacity](https://kafka.apache.org/documentation/#hwandos) · disks, network and page cache for sizing
-- Docs: [Structured Streaming performance tips](https://spark.apache.org/docs/latest/streaming/performance-tips.html) · shuffle partitions and state store guidance
+- Docs: [Spark SQL performance tuning](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · `spark.sql.shuffle.partitions` and adaptive coalescing of shuffle partitions
 - Blog: [Meta engineering blog](https://engineering.fb.com/) · scale numbers and capacity planning stories
 - Blog: [Netflix Tech Blog](https://netflixtechblog.com/) · data platform and streaming scale stories
 :::
@@ -181,7 +181,7 @@ Think of a shop with a people counter at the door and a till at the exit. The do
 
 **Data model.** `bronze.clicks_raw(kafka_topic, partition, offset, ts, payload)` partitioned by date; `silver.clicks(event_id, user_hash, session_id, page, ts, ...)` partitioned by date and sorted by page; `gold.page_minute(minute, page, country, views, users_approx)`. Use approximate distinct counts (HyperLogLog sketches) for users, because exact distinct over a day is state-heavy.
 
-**Prompt B: ad click attribution with exact billing.** *Contract:* impressions and clicks from ad servers; attribute each click to the impression it came from within one hour; advertisers see spend and click-through within one minute; billing needs exact deduplicated daily counts; a 7-day correction window. *Numbers:* 500,000 impressions and 5,000 clicks per second at peak, about 400 bytes each: about 200 MB per second, roughly 17 TB a day raw and about 4 TB compressed. At about 5 MB per second per consumer task that is 40 partitions at the floor; use 48 to 80 for impressions and fewer for clicks.
+**Prompt B: ad click attribution with exact billing.** *Contract:* impressions and clicks from ad servers; attribute each click to the impression it came from within one hour; advertisers see spend and click-through within one minute; billing needs exact deduplicated daily counts; a 7-day correction window. *Numbers:* 500,000 impressions and 5,000 clicks per second at peak, about 400 bytes each: about 200 MB per second, roughly 17 TB a day raw and about 6 TB compressed at 3 times. At about 5 MB per second per consumer task that is 40 partitions at the floor; use 48 to 80 for impressions and fewer for clicks.
 
 [[fig:adsDesign]]
 
@@ -200,7 +200,7 @@ Think of a shop with a people counter at the door and a till at the exit. The do
 > **Pitfall:** Claiming "exactly-once" for the dashboard and the invoice in the same breath. The dashboard is exactly-once only if its sink is idempotent; the invoice is exact because it is recomputed from immutable bronze, a different mechanism with a different failure story.
 
 ::: deeper
-**Stream-stream join state.** Each side buffers rows until the watermark passes the point where a match is still possible. With a one-hour click window and a 2-hour impression watermark, impression state holds about 3 hours of events at peak, tens of terabytes at 500,000 per second if kept in full, which is why the join key and a narrow column set matter: store only the id, timestamp, and the columns needed downstream, and read the rest from silver afterwards (see [Stateful processing](#stateful) and [State store internals](#statestore)). Interviewers often probe here; offer the reduction before they ask.
+**Stream-stream join state.** Each side buffers rows until the watermark passes the point where a match is still possible. With a one-hour click window and a 2-hour impression watermark, impression state holds roughly 3 to 4 hours of events at peak (impressions are kept until the click watermark passes their one-hour match window), about 2 to 3 TB at 500,000 per second if full 400-byte rows are kept, which is why the join key and a narrow column set matter: store only the id, timestamp, and the columns needed downstream, and read the rest from silver afterwards (see [Stateful processing](#stateful) and [State store internals](#statestore)). Interviewers often probe here; offer the reduction before they ask.
 
 > **Interview:** "Design real-time ads attribution with exact billing." Model answer: "Contract first: one-minute dashboards, exact daily billing, a 7-day correction window. Numbers: about 200 MB per second at peak, 17 TB a day raw, so 48 to 80 partitions keyed by impression id. Bronze lands raw events; a stream-stream join with watermarks does the attribution after event-id dedup; dashboards read one-minute aggregates upserted by window and campaign, so replays overwrite. Billing is a daily batch over bronze, the system of record, and I alert when streaming and billing totals diverge. The trade-off is watermark length against state size, and I would move to Real-Time Mode or Flink only if attribution had to be sub-second."
 :::
@@ -337,7 +337,7 @@ Use one feature definition in both paths and compare logged online features to o
 :::
 
 ::: resources
-- Docs: [Real-Time Mode in Structured Streaming (SPARK-53736)](https://issues.apache.org/jira/browse/SPARK-53736) · the SPIP and implementation issue
+- Docs: [Real-Time Mode in Structured Streaming (SPARK-53736)](https://issues.apache.org/jira/browse/SPARK-53736) · the implementation issue for Real-Time Mode (stateless support, fixed in Spark 4.1.0)
 - Docs: [Kafka Streams documentation](https://kafka.apache.org/documentation/streams/) · the alternative for in-service stateful processing
 - Blog: [LinkedIn engineering blog](https://engineering.linkedin.com/blog) · stream processing and trust and safety systems
 - Blog: [Uber engineering blog](https://www.uber.com/blog/engineering/) · real-time decision platforms and feature pipelines

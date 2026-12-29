@@ -216,7 +216,7 @@ You post a parcel and wait for a delivery receipt. If it does not arrive you res
 | `retry.backoff.max.ms` | 1000 | Upper bound for the exponential backoff (with jitter of 20 percent either way) |
 | `retries` | 2147483647 | Count of retries; the documentation advises leaving it alone and using `delivery.timeout.ms` |
 
-`delivery.timeout.ms` must be at least `linger.ms + request.timeout.ms`, or the client rejects the configuration. The recommended way to control retry behaviour is to leave `retries` at its default and set `delivery.timeout.ms`: how long are you willing to keep trying? Setting `retries` to 0 disables automatic retries, and idempotence requires `retries` greater than 0.
+`delivery.timeout.ms` must be at least `linger.ms + request.timeout.ms`. If you set a smaller value explicitly, the client throws a `ConfigException`; if you leave `delivery.timeout.ms` at its default and raise `linger.ms` or `request.timeout.ms` so that the sum exceeds 2 minutes, the producer silently raises the effective timeout to the sum and logs a warning (`KafkaProducer.configureDeliveryTimeout`). The recommended way to control retry behaviour is to leave `retries` at its default and set `delivery.timeout.ms`: how long are you willing to keep trying? Setting `retries` to 0 disables automatic retries, and idempotence requires `retries` greater than 0.
 
 **What retries and what does not.** The producer retries **retriable** errors: `NotLeaderOrFollowerException` after a leader change, `NotEnoughReplicasException` while the ISR is below `min.insync.replicas`, request timeouts, disconnections. It does not retry **non-retriable** errors such as `RecordTooLargeException`, `SerializationException` or authorization failures; those complete the future immediately with the error. After `delivery.timeout.ms` it fails the batch with a `TimeoutException` whose message reads like `Expiring 120 record(s) for orders-3: ... ms has passed since batch creation`. That error usually means that records could not be delivered for two minutes: brokers unreachable, no leader for the partition, or the ISR below the minimum for a long time. It is a symptom, so look at the broker side.
 
@@ -355,7 +355,7 @@ The broker's `message.max.bytes` applies to the compressed batch, while the prod
 > **Tip:** Measure the compressed size, not the uncompressed one, when sizing against `message.max.bytes`; a 3 MB JSON document may fit comfortably under 1 MiB with zstd.
 
 ::: deeper
-**Callbacks and `flush()`.** Calling `flush()` from inside a send callback blocks the sender thread while waiting for the sender thread to finish batches, a deadlock. The Kafka upgrade notes for a 4.x release state that `flush` now detects the potential deadlock and prohibits its use inside a callback, replacing a silent hang with an exception. Do not call `flush()` from callbacks or from code the sender thread runs, and use the callback only to record the outcome.
+**Callbacks and `flush()`.** Calling `flush()` from inside a send callback blocks the sender thread while waiting for the sender thread to finish batches, a deadlock. The Kafka 4.1 upgrade notes state that `flush` now detects the potential deadlock and prohibits its use inside a callback, replacing a silent hang with an exception. Do not call `flush()` from callbacks or from code the sender thread runs, and use the callback only to record the outcome.
 
 > **Interview:** "Throughput is low and latency is high at the same time. What do you check?" A senior answer: a producer that is both slow and late is usually waiting, not working. Look at `record-queue-time-avg` (waiting in the accumulator), `request-latency-avg` (broker), `buffer-available-bytes` (backpressure), `batch-size-avg` against `batch.size` and `compression-rate-avg`. Low batch size with many requests suggests too much partition fan-out or `linger.ms` too low for the rate; high request latency points at broker disk, network or an ISR shrinking; full buffers mean the broker cannot keep up. Fix the identified bottleneck first, then adjust linger, batch size and compression.
 :::
@@ -405,7 +405,7 @@ Callbacks run on the sender thread, and `flush()` waits for that thread to compl
 ### Practice
 
 ::: try
-**1. Trigger analysis.** A producer writes 2,000 records per second of 500 bytes to each of 100 partitions with the defaults. Which trigger sends batches, and what would you change?
+**1. Trigger analysis.** A producer writes 2,000 records per second in total, 500 bytes each, spread evenly over 100 partitions with the defaults. Which trigger sends batches, and what would you change?
 :::
 
 ?? Answer to 1

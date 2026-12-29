@@ -146,7 +146,7 @@ The join's execution memory evicted cached blocks that were above the protected 
 - Article: [Spark Internals stories: The two lives of Spark's memory](https://vinodkc.github.io/sparklearning/memory/unified_memory_and_block_manager.html) · Vinod KC, how storage and execution share the block manager
 - Book: [The Internals of Spark Core: UnifiedMemoryManager](https://books.japila.pl/apache-spark-internals/memory/UnifiedMemoryManager/) · acquire and evict paths
 - Repo: [UnifiedMemoryManager.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/memory/UnifiedMemoryManager.scala) · the source of the pool sizing
-- Paper: [SPARK-10000: Consolidate storage and shuffle memory management](https://issues.apache.org/jira/browse/SPARK-10000) · the design that replaced static fractions
+- Spec: [SPARK-10000: Consolidate storage and execution memory management](https://issues.apache.org/jira/browse/SPARK-10000) · the design that replaced static fractions (fixed in 1.6.0)
 :::
 
 ### Overhead, Python workers and streaming state
@@ -201,7 +201,7 @@ State leaves the heap but still uses native memory against the container limit, 
 
 ::: resources
 - Docs: [Configuration: PySpark and off-heap settings](https://spark.apache.org/docs/latest/configuration.html#application-properties) · memoryOverhead, pyspark.memory, offHeap
-- Docs: [Structured Streaming: RocksDB state store](https://spark.apache.org/docs/latest/streaming/performance-tips.html) · state store provider settings and memory management
+- Docs: [Structured Streaming: RocksDB state store implementation](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#rocksdb-state-store-implementation) · how the RocksDB provider keeps state outside the JVM heap
 - Repo: [RocksDBMemoryManager.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/state/RocksDBMemoryManager.scala) · per-instance memory tracking
 - Docs: [PySpark: Arrow optimization](https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html) · batch size and memory notes for Arrow
 :::
@@ -301,7 +301,7 @@ The driver is the project manager: it never does the heavy lifting, but it holds
 
 **What the driver holds.**
 
-- **Plans and metadata.** Logical and physical plans (plans of very wide or deeply iterative queries can be large), the DAG, stage and task bookkeeping, and listener data for the UI and event log. The UI keeps limited history (`spark.ui.retainedJobs` and `retainedStages` 1000, `retainedTasks` 100,000, `spark.sql.ui.retainedExecutions` 1000), so a long-running application, such as a streaming query, accumulates this.
+- **Plans and metadata.** Logical and physical plans (plans of very wide or deeply iterative queries can be large), the DAG, stage and task bookkeeping, and listener data for the UI and event log. The UI keeps limited history (`spark.ui.retainedJobs` and `retainedStages` 1000, `retainedTasks` 100,000, `spark.sql.ui.retainedExecutions` 1024), so a long-running application, such as a streaming query, accumulates this.
 - **Shuffle bookkeeping.** For every shuffle, a `MapStatus` per map task with compressed block sizes for every reducer. The state is on the order of map tasks times reduce partitions, so a 50,000 by 20,000 shuffle is a large structure. Large map output status arrays are broadcast to executors above `spark.shuffle.mapOutput.minSizeForBroadcast` (512k).
 - **File listings and statistics.** Partition and file lists from the source, driver-side file index, and table statistics for planning. Millions of small files make this large before any task runs.
 - **Collected results.** `collect()`, `take`, `toPandas()` and similar bring rows into driver memory. `spark.driver.maxResultSize` (1g by default, 0 means unlimited) aborts a job whose serialized results exceed it, which protects the driver but is a symptom of a design problem.
@@ -443,11 +443,11 @@ The failing memory may be overhead, Python or the driver, none of which the heap
 Usable = 24,576 minus 300 = 24,276 MB. Unified = 0.6 times 24,276 = 14,566 MB (about 14.2 GB); user = about 9,710 MB (9.5 GB). Overhead = max(384 MB, 2,458 MB) = 2,458 MB, so the container is about 27,034 MB, about 26.4 GB. With 6 busy tasks, the average is 14,566 / 6 = 2,428 MB, about 2.4 GB each.
 
 ::: try
-**2. Cache versus shuffle.** A job caches a 10 GB DataFrame and then runs a large join. The executors have 20 GB of unified memory in total, and the cache is spread evenly across them. After the join, the Storage tab shows 55% cached. Explain what happened and give two ways to fix it.
+**2. Cache versus shuffle.** A job caches a 14 GB DataFrame (in-memory size) and then runs a large join. The executors have 20 GB of unified memory in total, and the cache is spread evenly across them. After the join, the Storage tab shows about 70% cached. Explain what happened and give two ways to fix it.
 :::
 
 ?? Answer to 2
-The protected storage region is only half of the unified pool, so with 20 GB in total, 10 GB is safe. Any cached data above that, plus anything stored in space borrowed from execution, can be evicted when the join needs memory. Here some blocks were above the line and were evicted, so the next action recomputes the lost partitions. Fixes: use `MEMORY_AND_DISK` so evicted blocks go to disk rather than disappearing, give executors more heap or fewer cores, cache less (project columns before caching), or unpersist before the join.
+The protected storage region is only half of the unified pool, so with 20 GB in total, 10 GB is safe. Any cached data above that, plus anything stored in space borrowed from execution, can be evicted when the join needs memory. Here 14 GB is 4 GB above the 10 GB line, so up to 4 GB of blocks can be evicted (about 70% of the cache survives at worst, since cached data below the line is never evicted), and the next action recomputes the lost partitions. Fixes: use `MEMORY_AND_DISK` so evicted blocks go to disk rather than disappearing, give executors more heap or fewer cores, cache less (project columns before caching), or unpersist before the join.
 
 ::: try
 **3. Reproduce spill.** On Spark 4.3.0 in local mode with `spark.driver.memory=1g`, sort six million rows so that the sort stage spills, and read the spill figures from the stage page or REST API. Then halve the partition size and observe the change.

@@ -73,7 +73,7 @@ Read it from the bottom up. The number in parentheses is the partition count. Th
 
 **Where lineage is expensive.** Recovery cost is the cost of the slice of the graph back to the nearest available data. For an iterative algorithm that updates an RDD 100 times, each round adds a node and, if it includes a shuffle, a shuffle dependency. A failure late in the loop can replay every shuffle from the start. A very deep graph also costs on the driver: serializing the closure of a deeply nested RDD chain recurses and can throw `StackOverflowError`. Checkpointing (see the last topic) cuts the graph.
 
-**Non-deterministic functions.** Replay only gives the same rows if the lineage is deterministic. A `map` that calls `random.random()` or reads the clock returns different values when a partition is recomputed. Spark marks RDDs whose output order or content can change on recompute as *indeterminate* (`DeterministicLevel`, SPARK-23207), for example `repartition` after a shuffle, which places rows round-robin starting at a random position. When a fetch failure forces part of such a stage to rerun, Spark must rerun all downstream stages that consumed it, not just the lost piece.
+**Non-deterministic functions.** Replay only gives the same rows if the lineage is deterministic. A `map` that calls `random.random()` or reads the clock returns different values when a partition is recomputed. Spark marks RDDs whose output order or content can change on recompute as *indeterminate* (`DeterministicLevel`; the related incorrect-answer bug for shuffle plus repartition is SPARK-23207), for example `repartition` after a shuffle, which places rows round-robin starting at a random position. When a fetch failure forces part of such a stage to rerun, Spark must rerun all downstream stages that consumed it, not just the lost piece.
 
 **Why the paper matters.** The paper compares RDDs with distributed shared memory systems that must checkpoint or replicate state, and reports iterative workloads running up to 20 times faster than Hadoop because the working set stays in memory. The "narrow" and "wide" dependency terms and the idea that the scheduler cuts stages at wide dependencies are introduced there.
 
@@ -96,7 +96,7 @@ It recomputes only the lost partitions by replaying the lineage from the nearest
 - Docs: [RDD Programming Guide](https://spark.apache.org/docs/latest/rdd-programming-guide.html) · official guide to creating RDDs, transformations and actions
 - Book: [The Internals of Spark Core: RDD](https://books.japila.pl/apache-spark-internals/rdd/) · the RDD contract class by class
 - Repo: [RDD.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/rdd/RDD.scala) · the five members, `iterator` and `getOrCompute`
-- Article: [SPARK-23207: shuffle+repartition on an RDD could lead to incorrect answers](https://issues.apache.org/jira/browse/SPARK-23207) · why indeterminate RDDs force larger reruns
+- Article: [SPARK-23207: shuffle+repartition on a DataFrame could lead to incorrect answers](https://issues.apache.org/jira/browse/SPARK-23207) · why indeterminate RDDs force larger reruns
 :::
 
 ### Dependencies, stages and partitioning
@@ -124,7 +124,7 @@ The scheduler (`DAGScheduler`) walks the lineage backwards from the action. At e
 | `spark.default.parallelism` default | Total cores across executors (at least 2); cores of the machine in local mode |
 | DataFrame shuffles | `spark.sql.shuffle.partitions` (200), a separate setting |
 
-In my local run, `sc.textFile("/etc/hosts").getNumPartitions()` was 2, which is the `minPartitions` rule at work.
+On PySpark 4.3.0 in local mode, `sc.textFile("/etc/hosts").getNumPartitions()` returns 2, which is the `minPartitions` rule at work.
 
 **Choosing the number of partitions.** `repartition(n)` always shuffles. It can raise or lower the count and spreads rows round-robin, so partitions end up even. `coalesce(n)` by default does not shuffle, so it can only lower the count: it glues neighbouring partitions together, preferring ones on the same host. It is cheap, but the output can be uneven.
 
@@ -139,7 +139,7 @@ a.map(lambda kv: kv).partitioner                         # None: Spark cannot kn
 a.join(b)                                                # no new shuffle: same partitioner
 ```
 
-`map` drops the partitioner because the function could change the key. When you know it does not, `mapPartitions(f, preservesPartitioning=True)` keeps it. In my run, joining two RDDs that were both `partitionBy(4)` produced a `PartitionerAwareUnionRDD` and no extra `ShuffledRDD`, while joining two non-partitioned RDDs added a shuffle.
+`map` drops the partitioner because the function could change the key. When you know it does not, `mapPartitions(f, preservesPartitioning=True)` keeps it. Joining two RDDs that were both `partitionBy(4)` produced a `PartitionerAwareUnionRDD` and no extra `ShuffledRDD`, while joining two non-partitioned RDDs added a shuffle.
 
 **Preferred locations and locality.** For each task the scheduler tries the best locality level it can get: `PROCESS_LOCAL` (data cached in the same executor JVM), `NODE_LOCAL` (data on the same host, for example an HDFS block), `NO_PREF`, `RACK_LOCAL`, then `ANY`. It waits `spark.locality.wait` (3s) at each level before dropping to the next. On object storage there is no host affinity, so tasks are `ANY` and waiting only adds latency.
 
@@ -168,7 +168,7 @@ When the work before it is heavy and you want to keep its parallelism: `coalesce
 
 ::: resources
 - Book: [SparkInternals ch. 2: Job logical plan](https://github.com/JerryLead/SparkInternals/blob/master/markdown/english/2-JobLogicalPlan.md) · JerryLead, written for Spark 1.0.2: ideas hold, some details changed
-- Book: [Spark Succinctly ch. 4: RDDs and pair RDDs](https://www.syncfusion.com/succinctly-free-ebooks/spark/spark-internals) · 2015, pre-Spark 2: dependencies and partitioning in plain language
+- Book: [Spark Succinctly ch. 4: Spark Internals](https://www.syncfusion.com/succinctly-free-ebooks/spark/spark-internals) · 2015, pre-Spark 2: dependencies and partitioning in plain language
 - Repo: [Dependency.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/Dependency.scala) · `NarrowDependency`, `OneToOneDependency` and `ShuffleDependency`
 - Repo: [Partitioner.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/Partitioner.scala) · `HashPartitioner`, `RangePartitioner` and `defaultPartitioner`
 - Docs: [Spark configuration: scheduling](https://spark.apache.org/docs/latest/configuration.html#scheduling) · `spark.locality.wait` and `spark.default.parallelism`
@@ -190,7 +190,7 @@ Most RDD work is a handful of moves: change each item, change many items at once
 | `mapPartitions(f)` | `f` gets an iterator for a whole partition and returns an iterator | Pay setup once per partition. |
 | `mapPartitionsWithIndex(f)` | same, plus the partition number | Handy for debugging which partition holds what. |
 
-`mapPartitions` is the tool for expensive setup: open a database connection, load a model or a lookup file once per partition instead of once per row. In my test, a function that stood for "open a connection" ran 4 times for 4 partitions and 1,000 rows. The iterator is lazy; if you build a full list inside the function you hold the whole partition in memory, so `yield` rows instead.
+`mapPartitions` is the tool for expensive setup: open a database connection, load a model or a lookup file once per partition instead of once per row. In a test, a function that stood for "open a connection" ran 4 times for 4 partitions and 1,000 rows. The iterator is lazy; if you build a full list inside the function you hold the whole partition in memory, so `yield` rows instead.
 
 ```python
 def per_partition(it):
@@ -228,11 +228,11 @@ p.aggregateByKey((0, 0), lambda acc, v: (acc[0] + v, acc[1] + 1),
 
 The zero value is the empty accumulator; `seqOp` folds one value into it inside a partition; `combOp` merges two accumulators across partitions. `combineByKey` does the same with `createCombiner` (turn the first value into an accumulator) in place of the zero. Computing an average with `reduceByKey` on the values alone is a classic bug, since averaging averages of unequal groups is wrong. Carry (sum, count).
 
-**Other pair operations.** `mapValues` keeps the partitioner. `sortByKey` range-partitions then sorts within each partition. `countByKey` is an *action* that returns a map to the driver, so only use it when the number of distinct keys is small; to count by key at scale use `map(lambda kv: (kv[0], 1)).reduceByKey(add)`. `join`, `leftOuterJoin` and friends are built on `cogroup`, which gathers the values from several RDDs for each key: `cogroup` of `[(1,'a'),(2,'b')]` with `[(1,'x'),(1,'y')]` gave `(1, (['a'], ['x','y']))` and `(2, (['b'], []))` in my run.
+**Other pair operations.** `mapValues` keeps the partitioner. `sortByKey` range-partitions then sorts within each partition. `countByKey` is an *action* that returns a map to the driver, so only use it when the number of distinct keys is small; to count by key at scale use `map(lambda kv: (kv[0], 1)).reduceByKey(add)`. `join`, `leftOuterJoin` and friends are built on `cogroup`, which gathers the values from several RDDs for each key: `cogroup` of `[(1,'a'),(2,'b')]` with `[(1,'x'),(1,'y')]` gave `(1, (['a'], ['x','y']))` and `(2, (['b'], []))` on PySpark 4.3.0.
 
-**Miscellaneous.** `distinct` is `map(x -> (x, None))`, `reduceByKey` and `map` back: it shuffles. `sample(withReplacement, fraction, seed)` keeps each row independently with that probability, so the result size is *about* `fraction * count` (12 rows out of 1,000 at 0.01 in my test); use `takeSample` for an exact count on the driver. `cartesian` produces every pair and has M times N partitions, so sizes explode. `zipWithIndex` gives consecutive indexes and must first count every partition to know the starting offset, so it launches an extra job (my check: 2 jobs against 1 for a plain `map().count()`), while `zipWithUniqueId` skips that job by using `k * numPartitions + partitionIndex`, giving unique but not consecutive ids.
+**Miscellaneous.** `distinct` is `map(x -> (x, None))`, `reduceByKey` and `map` back: it shuffles. `sample(withReplacement, fraction, seed)` keeps each row independently with that probability, so the result size is *about* `fraction * count` (12 rows out of 1,000 at 0.01 in a local test); use `takeSample` for an exact count on the driver. `cartesian` produces every pair and has M times N partitions, so sizes explode. `zipWithIndex` gives consecutive indexes and must first count every partition to know the starting offset, so it launches an extra job (a local check showed 2 jobs against 1 for a plain `map().count()`), while `zipWithUniqueId` skips that job by using `k * numPartitions + partitionIndex`, giving unique but not consecutive ids.
 
-> **Tip:** In PySpark, `join` and `cogroup` choose the output partition count differently from Scala. Joining two 4-partition RDDs with no count given produced 8 partitions in my run, because PySpark unions the inputs first. Pass `numPartitions` explicitly.
+> **Tip:** In PySpark, `join` and `cogroup` choose the output partition count differently from Scala. Joining two 4-partition RDDs with no count given produced 8 partitions on PySpark 4.3.0, because PySpark unions the inputs first. Pass `numPartitions` explicitly.
 
 ::: deeper
 **What `reduceByKey` does inside.** On the map side, an `ExternalSorter` or (in Python) an `ExternalMerger` holds a hash map of partial combiners and spills to disk when it grows too large, so even the combine step is memory bounded. In Python `spark.python.worker.memory` (512m) is the per-worker threshold before it spills during aggregation. `groupByKey` in PySpark also spills (`ExternalGroupBy`), but the values of one key still have to be materialised for you in the end.
@@ -241,7 +241,7 @@ The zero value is the empty accumulator; `seqOp` folds one value into it inside 
 
 **Cost of `groupByKey` in numbers.** For 3,000,000 `(key, 1)` records over 2 keys in 8 partitions, `groupByKey` shuffles 3,000,000 records; `reduceByKey` shuffles at most 2 keys times 8 partitions = 16 partial sums. Same answer, five orders of magnitude fewer shuffled records. When keys are nearly unique (every key appears once), map-side combine has nothing to combine and the two cost about the same.
 
-**`sortByKey` runs more than one job.** The `RangePartitioner` first samples every parent partition to estimate key boundaries. In PySpark my run showed 3 jobs for one `sortByKey().count()`: a count to size the sample, a sample collect, and the sorting job itself. If you see surprising extra jobs in the UI before a sort, that is why. See also [Shuffle internals](#shuffle) for how the actual sort reaches the files.
+**`sortByKey` runs more than one job.** The `RangePartitioner` first samples every parent partition to estimate key boundaries. In PySpark 4.3.0 the UI showed 3 jobs for one `sortByKey().count()`: a count to size the sample, a sample collect, and the sorting job itself. If you see surprising extra jobs in the UI before a sort, that is why. See also [Shuffle internals](#shuffle) for how the actual sort reaches the files.
 
 **The DataFrame equivalents.** `groupBy().agg(sum(...))` gets the map-side partial aggregation automatically (`HashAggregate` partial and final), so the `groupByKey` trap mostly disappears in DataFrames. The `groupByKey` pitfall survives in `Dataset.groupByKey(...).mapGroups(...)` and in `groupBy().applyInPandas`, where all rows of a group are handed to your function at once.
 
@@ -288,7 +288,7 @@ rdd.foreach(add)      # runs on executors; the driver's `total` is still 0
 
 In local mode this can appear to work, then break on a cluster. That is a classic review comment: never use plain variables to carry results out of a task.
 
-**`Task not serializable`.** If something the closure references cannot be serialized, the job fails before any task runs. In Scala you get `org.apache.spark.SparkException: Task not serializable`, naming the class. In PySpark the same failure shows up as `PicklingError: Could not serialize object: TypeError: cannot pickle '_thread.lock' object`; my test captured an object holding a `threading.Lock` through `self`. Typical causes and fixes:
+**`Task not serializable`.** If something the closure references cannot be serialized, the job fails before any task runs. In Scala you get `org.apache.spark.SparkException: Task not serializable`, naming the class. In PySpark the same failure shows up as `PicklingError: Could not serialize object: TypeError: cannot pickle '_thread.lock' object`; a test that captured an object holding a `threading.Lock` through `self`. Typical causes and fixes:
 
 | Cause | Fix |
 |---|---|
@@ -318,12 +318,12 @@ Spark SQL does the same thing for broadcast joins (`spark.sql.autoBroadcastJoinT
 
 **Accumulators.** An accumulator is a variable that tasks may add to and only the driver may read. In Python: `acc = sc.accumulator(0)`, `acc.add(1)` in tasks, `acc.value` on the driver. In Scala, `AccumulatorV2` subclasses (`LongAccumulator`, `DoubleAccumulator`, `CollectionAccumulator`) can be named and then show up in the Spark UI Stages tab, which is why they are good for counting bad records. Each task keeps a local copy and sends its updates back with the task result, and the driver merges them.
 
-The guarantee is narrow and must be stated exactly. Updates made inside **actions** (like `foreach`) are applied **once per task**, even if the task is retried. Updates made inside **transformations** may be applied more than once, when a task is retried, when a stage is resubmitted after a fetch failure, or when the RDD is evaluated more than once because it was not cached. My test: an accumulator incremented in a `map` over 100 rows read **200** after two `count()` calls, **100** when the RDD was cached first, and **100** when the same increment ran inside `foreach`.
+The guarantee is narrow and must be stated exactly. Updates made inside **actions** (like `foreach`) are applied **once per task**, even if the task is retried. Updates made inside **transformations** may be applied more than once, when a task is retried, when a stage is resubmitted after a fetch failure, or when the RDD is evaluated more than once because it was not cached. In a local test, an accumulator incremented in a `map` over 100 rows read **200** after two `count()` calls, **100** when the RDD was cached first, and **100** when the same increment ran inside `foreach`.
 
 ::: deeper
 **The driver-side merge.** When a task finishes, its `TaskResult` carries the task's accumulator updates. `DAGScheduler.updateAccumulators` merges them in the driver only for tasks counted as successful. For a result stage, a partition's update is applied for the first successful attempt only. Speculative duplicates and retried attempts do not double-count in actions. For a map stage that is resubmitted, the map tasks run again and their accumulator updates are merged again, which is the source of double counting inside transformations.
 
-**Broadcast lifecycle.** `unpersist` removes cached blocks from executors (and optionally blocks until done) but keeps the driver's copy, so the variable can be used again and will be re-fetched. `destroy` also removes it from the driver and makes any later use an error (in my run, a closure using a destroyed variable failed with `Task not serializable`, wrapping the "Attempted to use Broadcast after it was destroyed" internal error). The `ContextCleaner` removes broadcasts automatically once the driver object is garbage collected (`spark.cleaner.referenceTracking`, true), but on a driver with lots of free heap that can take long, so long-running applications that create a broadcast per iteration should call `unpersist` or `destroy` themselves, or executor memory fills with dead values.
+**Broadcast lifecycle.** `unpersist` removes cached blocks from executors (and optionally blocks until done) but keeps the driver's copy, so the variable can be used again and will be re-fetched. `destroy` also removes it from the driver and makes any later use an error (on PySpark 4.3.0, a closure using a destroyed variable failed with `Task not serializable`, wrapping the "Attempted to use Broadcast after it was destroyed" internal error). The `ContextCleaner` removes broadcasts automatically once the driver object is garbage collected (`spark.cleaner.referenceTracking`, true), but on a driver with lots of free heap that can take long, so long-running applications that create a broadcast per iteration should call `unpersist` or `destroy` themselves, or executor memory fills with dead values.
 
 **Closure cleaning and the Scala trap.** In Scala, an anonymous function defined inside a class carries a reference to `this`, so a field access inside `rdd.map` serializes the whole enclosing object and everything it points to. The cleaner removes unused outer references but cannot remove `this` if the function really uses a field. Copying to a local `val` is the standard fix.
 
@@ -387,10 +387,10 @@ Two checked facts about defaults: in PySpark an RDD's `cache()` reported `Memory
 
 **Checkpointing.** Caching keeps the lineage, so it speeds up reuse but does not shorten recovery or bound the lineage's size. A checkpoint does both by writing the data out and replacing the lineage with a read of it.
 
-- `sc.setCheckpointDir(path)` then `rdd.checkpoint()` marks the RDD. After the first action that computes it, Spark runs a **second job** that writes every partition to the directory (HDFS, or any S3-compatible store such as MinIO) and rewires the RDD to a `ReliableCheckpointRDD`. The lineage is gone: in my run `toDebugString()` after the checkpoint showed two lines, the `PythonRDD` over a `ReliableCheckpointRDD`.
+- `sc.setCheckpointDir(path)` then `rdd.checkpoint()` marks the RDD. After the first action that computes it, Spark runs a **second job** that writes every partition to the directory (HDFS, or any S3-compatible store such as MinIO) and rewires the RDD to a `ReliableCheckpointRDD`. The lineage is gone: on PySpark 4.3.0 `toDebugString()` after the checkpoint showed two lines, the `PythonRDD` over a `ReliableCheckpointRDD`.
 - `rdd.localCheckpoint()` skips the reliable directory and keeps the data in executor storage, using memory and disk (`MEMORY_AND_DISK`). It is much faster to write, but if an executor is lost the data is gone and the job fails, as the lineage no longer exists to recompute from. The documentation also warns that it is not safe with dynamic allocation, where executors disappear by design.
 
-> **Pitfall:** `checkpoint()` runs a separate job after your action, which **recomputes the RDD** unless it is cached. My test: an accumulator in the `map` read 200 for `checkpoint()` alone and 100 when `cache()` came first. Always `rdd.cache(); rdd.checkpoint()` together.
+> **Pitfall:** `checkpoint()` runs a separate job after your action, which **recomputes the RDD** unless it is cached. In a local test, an accumulator in the `map` read 200 for `checkpoint()` alone and 100 when `cache()` came first. Always `rdd.cache(); rdd.checkpoint()` together.
 
 Use a checkpoint for iterative algorithms (graph and ML loops that update an RDD every round, usually every 10 to 50 rounds), for the output of a very expensive stage you do not want to repeat after any failure, and to bound the driver's planning cost. DataFrames have `df.checkpoint(eager=True)` and `df.localCheckpoint()`, with the same trade-offs, and are a common fix for a query plan that grows with every loop iteration. Checkpoint files are not deleted when the application ends unless `spark.cleaner.referenceTracking.cleanCheckpoints` is set to true (default false), so clean the directory yourself.
 
@@ -403,7 +403,7 @@ Use a checkpoint for iterative algorithms (graph and ML loops that update an RDD
 
 **When RDDs are still the right tool.** The DataFrame engine adds Catalyst, Tungsten's compact binary rows and AQE, none of which understand opaque RDD lambdas. The reasons left to use RDDs are narrow: custom partitioners and very low-level control over placement; data with no tabular shape (a stream of arbitrary objects, binary blobs processed by library code); **barrier execution mode** (`rdd.barrier()`, SPARK-24374) for gang-scheduled distributed training; **stage-level scheduling** with `ResourceProfile` (SPARK-27495) to give different stages different executor resources; and small utility jobs where `mapPartitions` is the simplest way to run a function everywhere. For per-batch custom Python logic over structured data, `mapInPandas` and `mapInArrow` on a DataFrame keep Catalyst, columnar Arrow batches and AQE in the plan, and are usually both faster and shorter.
 
-**Cost of dropping down.** `df.rdd` converts every row from Spark's internal binary format into JVM `Row` objects, and for PySpark pickles them to Python workers (`javaToPython`, visible in my `df.rdd.toDebugString()` as a stack of `MapPartitionsRDD`s). Optimizations like column pruning, predicate pushdown and codegen stop at that boundary.
+**Cost of dropping down.** `df.rdd` converts every row from Spark's internal binary format into JVM `Row` objects, and for PySpark pickles them to Python workers (`javaToPython`, visible in `df.rdd.toDebugString()` as a stack of `MapPartitionsRDD`s). Optimizations like column pruning, predicate pushdown and codegen stop at that boundary.
 
 > **Interview:** "When would you checkpoint, and what is the difference from cache?" Model answer: "Cache stores computed partitions on the executors to avoid recomputation, but the lineage stays, so a lost executor means recomputing from the source. Checkpoint writes the data to reliable storage and truncates the lineage, so recovery is a file read and the graph stays small. I use it for iterative jobs with a lineage that grows every round, and after very expensive shuffles. Because the checkpoint runs as a second job, I cache the RDD first so it is not computed twice. localCheckpoint is faster because it writes only to executor disks, but it is not fault tolerant, so I would avoid it with dynamic allocation or on spot-like hardware."
 :::

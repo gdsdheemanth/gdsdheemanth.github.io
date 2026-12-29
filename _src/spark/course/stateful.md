@@ -84,10 +84,10 @@ The second treats rows with the same id and different `ts` as distinct. The firs
 
 ::: resources
 - Docs: [Structured Streaming programming guide: aggregations, watermarking and deduplication](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#streaming-deduplication) · the official semantics for each operator
-- Docs: [Spark 4.0.0 release notes](https://spark.apache.org/releases/spark-release-4-0-0.html) · lists `dropDuplicatesWithinWatermark` and `transformWithState` among the streaming features
+- Docs: [Spark 4.0.0 release notes](https://spark.apache.org/releases/spark-release-4-0-0.html) · lists the `transformWithState` operator work and a `dropDuplicatesWithinWatermark` change (that operator itself arrived in Spark 3.5.0)
 - Blog: [Spark Internals stories: Keeping score across micro-batches](https://vinodkc.github.io/sparklearning/ss/stateful_operations.html) · a walk through how stateful operators keep state across batches
 - Book: [The Internals of Spark Structured Streaming](https://books.japila.pl/spark-structured-streaming-internals/) · plan nodes and the state store, operator by operator
-- Source: [StateStoreSaveExec and friends on GitHub](https://github.com/apache/spark/tree/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/operators/stateful) · the physical operators
+- Repo: [StateStoreSaveExec and friends on GitHub](https://github.com/apache/spark/tree/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/operators/stateful) · the physical operators
 :::
 
 ### Stream-static and stream-stream joins
@@ -135,7 +135,7 @@ That last point is the main behavioural difference. Matches appear immediately; 
 
 **Per batch, in order.** (1) New rows of each side are joined with the other side's state as it was before this batch. (2) The new rows are added to their own side's state. (3) Rows whose cleanup condition is met under the new watermark are removed, and for outer joins unmatched removed rows are emitted padded with nulls. Because a row is added to state after being probed, a pair is never produced twice.
 
-**Where state goes wrong.** A skewed join key (one ad id with millions of impressions) puts all of its buffered rows in one partition, and one task holds huge state; the symptom is one slow task in the state-heavy stage and a RocksDB size on one partition far above the others. A time range that is too wide, or a watermark delay that is too long, multiplies state linearly. A missing range condition gives a query that runs but whose state never shrinks;
+**Where state goes wrong.** A skewed join key (one ad id with millions of impressions) puts all of its buffered rows in one partition, and one task holds huge state; the symptom is one slow task in the state-heavy stage and a RocksDB size on one partition far above the others. A time range that is too wide, or a watermark delay that is too long, multiplies state linearly. A missing range condition gives a query that runs but whose state never shrinks.
 
 **Version notes.** The Spark 4.2.0 release notes list two changes to this operator: stream-stream non-outer joins are now supported in update mode, and join state format V4 is integrated. Existing checkpoints keep their format version, so a new state format does not take effect on a running query without a new checkpoint. The Spark 4.3.0 notes add stateful queries (aggregation, `dropDuplicates`, `transformWithState`) to Real-Time Mode; see [Real-Time Mode](#rtm).
 
@@ -158,7 +158,7 @@ The query watermark follows the slow input, so nothing is dropped early, but sta
 - Blog: [Introducing stream-stream joins](https://www.databricks.com/blog/2018/03/13/introducing-stream-stream-joins-in-apache-spark-2-3.html) · the design and the ad impression example
 - Book: [The Internals of Spark Structured Streaming: streaming join](https://books.japila.pl/spark-structured-streaming-internals/join/) · `StreamingSymmetricHashJoinExec` and its state manager
 - Docs: [Spark 4.2.0 release notes](https://spark.apache.org/releases/spark-release-4-2-0.html) · update-mode non-outer joins and join state format V4
-- Source: [SymmetricHashJoinStateManager on GitHub](https://github.com/apache/spark/tree/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/operators/stateful/join) · the two-store layout per side
+- Repo: [SymmetricHashJoinStateManager on GitHub](https://github.com/apache/spark/tree/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/operators/stateful/join) · the two-store layout per side
 :::
 
 ## Arbitrary stateful processing
@@ -300,9 +300,9 @@ Input and output are `Row` iterators instead of pandas DataFrames, which avoids 
 ::: resources
 - Docs: [transformWithState guide](https://spark.apache.org/docs/latest/streaming/structured-streaming-transform-with-state.html) · processor API, state variables, timers, TTL and the supported schema changes
 - Book: [The Internals of Spark Structured Streaming](https://books.japila.pl/spark-structured-streaming-internals/) · `TransformWithStateExec` and the state types
-- Source: [PySpark StatefulProcessor source](https://github.com/apache/spark/blob/master/python/pyspark/sql/streaming/stateful_processor.py) · methods and signatures
+- Repo: [PySpark StatefulProcessor source](https://github.com/apache/spark/blob/master/python/pyspark/sql/streaming/stateful_processor.py) · methods and signatures
 - Docs: [Spark 4.0.0 release notes](https://spark.apache.org/releases/spark-release-4-0-0.html) · the `transformWithState` items, timers, TTL and schema evolution
-- Source: [PySpark group_ops: transformWithState and transformWithStateInPandas](https://github.com/apache/spark/blob/master/python/pyspark/sql/pandas/group_ops.py) · the row-based API
+- Repo: [PySpark group_ops: transformWithState and transformWithStateInPandas](https://github.com/apache/spark/blob/master/python/pyspark/sql/pandas/group_ops.py) · the row-based API
 :::
 
 ### Timers, TTL, schema evolution and initial state
@@ -413,7 +413,7 @@ The key is only `event_id` and there is no event-time column in it, so no key is
 **3. Join sizing.** Impressions arrive at 5,000 per second, each buffered row is about 200 bytes, the time range is 1 hour and the watermark delay is 10 minutes. Estimate the impression-side state.
 :::
 ?? Answer to 3
-A row is kept from arrival until the watermark passes its last possible match, about the range plus the delay, 70 minutes or 4,200 seconds. That is 5,000 x 4,200 = 21 million rows, and at 200 bytes about 4.2 GB, before store overhead and the per-key index. Halving the range to 30 minutes cuts it to about 2.5 GB, and the cost is that clicks later than 30 minutes no longer match.
+A row is kept from arrival until the watermark passes its last possible match, about the range plus the delay, 70 minutes or 4,200 seconds. That is 5,000 x 4,200 = 21 million rows, and at 200 bytes about 4.2 GB, before store overhead and the per-key index. Halving the range to 30 minutes cuts it to about 2.4 GB (40 minutes, 12 million rows), and the cost is that clicks later than 30 minutes no longer match.
 
 ::: try
 **4. Unit-test a processor.** Test a per-key counter processor without a cluster and check its stored state.

@@ -112,7 +112,7 @@ Note the two stars: `*(1)` and `*(2)`. Each Python operator cuts the whole-stage
 
 1. The task runs in a thread of the executor JVM. The first time any task on that executor needs Python, `PythonWorkerFactory` starts a **daemon**: a long-lived Python process running `pyspark.daemon`. It listens on a local socket.
 2. For each task, the JVM asks the daemon for a worker. The daemon `fork`s a child (`pyspark.worker`) and hands it a socket. Forking is cheap because the daemon already has `pyspark` imported.
-3. The JVM sends a header over the socket: Python version, task context, the cloudpickled function bytes, the argument offsets and the eval type (101 and 200 in the plan above are such codes). The worker checks that its Python minor version matches the driver's.
+3. The JVM sends a header over the socket: Python version, task context, the cloudpickled function bytes, the argument offsets and the eval type (the `101` in the plan above is such a code). The worker checks that its Python minor version matches the driver's.
 4. A **writer thread** in the JVM (`PythonRunner`) pulls rows from the upstream operator and writes them to the socket. The task thread meanwhile **reads** result bytes from the same socket. Writing and reading are on different threads because otherwise both sides could block waiting for each other with full buffers.
 5. The worker reads a batch, calls your function, and writes the result batch back. For the Arrow path a batch holds up to `spark.sql.execution.arrow.maxRecordsPerBatch` rows (default `10000`) and is read by pandas or PyArrow with almost no copying.
 6. At the end of the partition the worker returns normally. With `spark.python.worker.reuse` (default `true`) the worker goes back to an idle pool in the JVM and serves a later task that uses the same Python executable and environment variables; with `false` it exits and the daemon forks a new one for each task.
@@ -220,7 +220,7 @@ No. It is how much memory a worker uses for RDD aggregation before spilling to d
 - Docs: [Configuration: application properties](https://spark.apache.org/docs/latest/configuration.html#application-properties) · `memoryOverhead`, `pyspark.memory`, `python.worker.memory`
 - Docs: [Running on Kubernetes: memory overhead](https://spark.apache.org/docs/latest/running-on-kubernetes.html) · the non-JVM overhead factor of 0.4
 - Docs: [Running on YARN](https://spark.apache.org/docs/latest/running-on-yarn.html) · container sizing and `yarn logs`
-- Jira: [SPARK-26679](https://issues.apache.org/jira/browse/SPARK-26679) · the issue that separated `spark.executor.pyspark.memory` from `spark.python.worker.memory`
+- Docs: [SPARK-25004](https://issues.apache.org/jira/browse/SPARK-25004) · added `spark.executor.pyspark.memory` (Spark 2.4) to set the worker's `RLIMIT_AS`
 - Repo: [pyspark/worker.py](https://github.com/apache/spark/blob/master/python/pyspark/worker.py) · where the address-space limit is applied
 :::
 
@@ -235,7 +235,7 @@ In the classic design, every user who wants to use the television must carry a t
 | | Classic PySpark | Spark Connect |
 |---|---|---|
 | Driver JVM | in your process tree (Py4J) | in the server |
-| Client install | full `pyspark` (jars included, hundreds of MB) | `pyspark-client` (about 1.5 MB) or `pyspark[connect]` |
+| Client install | full `pyspark` (jars included, hundreds of MB) | `pyspark-client` (a wheel of about 1.7 MB for 4.3.0) or `pyspark[connect]` |
 | `df.filter(...)` | Py4J call, plan built in your JVM | protobuf message built in Python, sent at the next RPC |
 | Analysis errors | at the call | often later, when the plan reaches the server |
 | `SparkContext`, RDDs, `_jdf` | available | not available |
@@ -282,7 +282,7 @@ Yes. The client cloudpickles the function and the server runs it in Python worke
 
 ::: resources
 - Docs: [Spark Connect Overview](https://spark.apache.org/docs/latest/spark-connect-overview.html) · official guide: server, clients, connection string
-- Jira: [SPARK-39375](https://issues.apache.org/jira/browse/SPARK-39375) · the Spark Connect SPIP
+- Docs: [SPARK-39375](https://issues.apache.org/jira/browse/SPARK-39375) · the Spark Connect SPIP
 - Blog: [Introducing Spark Connect](https://www.databricks.com/blog/2022/07/07/introducing-spark-connect-the-power-of-apache-spark-everywhere.html) · motivation from the original authors
 - Docs: [PySpark installation: Spark Connect](https://spark.apache.org/docs/latest/api/python/getting_started/install.html) · `pyspark[connect]` and `pyspark-client`
 - Repo: [sql/connect protobuf](https://github.com/apache/spark/tree/master/sql/connect/common/src/main/protobuf/spark/connect) · the plan and command messages
@@ -369,9 +369,9 @@ Zip imports cannot load `.so` files, and `--py-files` does no dependency resolut
 There are three ways to drive a car: a driving lesson (a notebook, where you try things and get feedback), a test track with no traffic (local mode, where nothing can go wrong the way it does on a motorway), and a scheduled coach service (a `spark-submit` job, where it must run the same way every night without a driver watching). Each fits a stage of the work, and the mistake is using one for another's job.
 :::
 
-**Installing.** `pip install pyspark` installs the Python package **with Spark's jars inside** (about 480 MB unpacked for 4.3), so it can run local mode on its own, given a Java runtime. Extras add Python dependencies for parts of the API: `pyspark[sql]` (pandas and pyarrow), `pyspark[pandas_on_spark]`, `pyspark[ml]` and `pyspark[mllib]`, `pyspark[connect]` (gRPC and Arrow for Spark Connect) and `pyspark[pipelines]` for declarative pipelines. `pyspark-client` is the thin pure-Python Connect client with no jars. conda users install `pyspark` from conda-forge. On a cluster you normally use the Spark distribution that the platform provides rather than the pip jars, and use the pip package only for IDE completion or tests; if both exist, make sure `SPARK_HOME` and the Python package come from the same version.
+**Installing.** `pip install pyspark` installs the Python package **with Spark's jars inside** (about 480 MB unpacked for 4.3 in the checked environment), so it can run local mode on its own, given a Java runtime. Extras add Python dependencies for parts of the API: `pyspark[sql]` (pandas and pyarrow), `pyspark[pandas_on_spark]`, `pyspark[ml]` and `pyspark[mllib]`, `pyspark[connect]` (gRPC and Arrow for Spark Connect) and `pyspark[pipelines]` for declarative pipelines. `pyspark-client` is the thin pure-Python Connect client with no jars. conda users install `pyspark` from conda-forge. On a cluster you normally use the Spark distribution that the platform provides rather than the pip jars, and use the pip package only for IDE completion or tests; if both exist, make sure `SPARK_HOME` and the Python package come from the same version.
 
-**Versions in Spark 4.3.** Java 17, 21 or 25 and Scala 2.13 on the JVM side, and Python 3.11 or newer (3.10 was dropped in 4.3). Arrow-based features need PyArrow 15 or newer. SparkR is deprecated. Check the installation page for the matrix before an upgrade, and pin the Python minor version in your image.
+**Versions in Spark 4.3.** Java 17, 21 or 25 and Scala 2.13 on the JVM side, and Python 3.11 or newer (3.10 was dropped in 4.3). Arrow-based features need PyArrow 18 or newer (the minimum in the 4.3 packaging). SparkR is deprecated. Check the installation page for the matrix before an upgrade, and pin the Python minor version in your image.
 
 **Local mode.** `master("local[*]")` runs the driver and a single executor inside one JVM, with one task thread per core (`local[4]` uses four). It is the right tool for unit tests and learning. Important: Python workers are still **separate processes** in local mode, so UDFs still cross the socket and Arrow path, and an experiment with a UDF in local mode shows the real serialization cost. What local mode hides:
 
@@ -384,7 +384,7 @@ There are three ways to drive a car: a driving lesson (a notebook, where you try
 **Notebooks versus `spark-submit`.** A notebook (Jupyter, or a managed notebook service) is a long-lived **client-mode** driver: the session is alive between cells, state accumulates (cached data, temp views, defined UDFs), and with dynamic allocation executors come and go while you think. It is ideal for exploration and risky for production because the result depends on the order you ran cells in. In client mode executors must also connect back to the driver (`spark.driver.host`, `spark.driver.port`), which fails from a laptop behind NAT and is a common cause of "executors never register". A `spark-submit` job is packaged code with explicit arguments, a pinned environment and a clean start each run, so it can be reviewed, tested, retried and scheduled by Airflow or another orchestrator (see the [Data Engineering course on orchestration](index.html#design)). A good habit is to explore in a notebook, move the logic into a Python package with functions that take and return DataFrames, test the functions in local mode, and run the package with `spark-submit` in cluster mode.
 
 ::: deeper
-**Client versus cluster mode for Python.** In client mode, your Python driver runs on the submitting machine, so its network location matters: executors must be able to connect back to the driver (`spark.driver.host` and `spark.driver.port`), which fails from a laptop behind NAT and is the cause of many "executors never register" notebook problems. Cluster mode runs the driver inside the cluster. Standalone and YARN support `--deploy-mode cluster` for Python; for Python on the standalone manager, cluster mode needs the script to be reachable by the worker.
+**Client versus cluster mode for Python.** In client mode, your Python driver runs on the submitting machine, so its network location matters: executors must be able to connect back to the driver (`spark.driver.host` and `spark.driver.port`), which fails from a laptop behind NAT and is the cause of many "executors never register" notebook problems. Cluster mode runs the driver inside the cluster. YARN and Kubernetes support `--deploy-mode cluster` for Python applications; Standalone does not (see [Spark architecture](#arch)).
 
 > **Interview:** "How do you structure a PySpark project so it is testable and deployable?" A strong answer: "Business logic goes in plain Python modules as functions from DataFrame to DataFrame, with no session created inside them. A thin entry point builds the session from config and calls them. Unit tests use one shared local-mode session with small data and `assertDataFrameEqual`; integration tests run on a small cluster. For deployment I build one artifact per version, a wheel or zip for my code plus a packed environment or image, submit it with `spark-submit` in cluster mode, pin the Python minor version, and let the orchestrator handle retries. Notebooks are for exploration only."
 :::
@@ -447,7 +447,7 @@ Built-in: one `*(1) Project` over `Range`, one pipeline. Regular `@udf` and `pan
 :::
 
 ?? Answer to 2
-Several distinct Python pids, separate from the driver's own pid (in a run on `local[4]` with 8 partitions and reuse off, 8 distinct values appeared). The UDF runs in worker processes, never in your own interpreter. With reuse on, idle workers are recycled across tasks, so the count is at most the number of concurrent tasks plus any earlier workers still pooled.
+Several distinct Python pids, separate from the driver's own pid (on `local[4]` with 8 partitions and reuse off, expect up to 8 distinct values). The UDF runs in worker processes, never in your own interpreter. With reuse on, idle workers are recycled across tasks, so the count is at most the number of concurrent tasks plus any earlier workers still pooled.
 
 ::: try
 **3. Production incident.** A nightly job with `applyInPandas` on YARN with 8 GB executors starts dying with "Container killed by YARN for exceeding memory limits" after a data growth. The Spark UI shows heap use below 50%. Write the investigation and the fix.

@@ -160,7 +160,7 @@ The next planned batch discovers it and reads it from the earliest offset. With 
 ::: resources
 - Docs: [Structured Streaming + Kafka integration guide](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html) · start options, rate options, `minPartitions`, cache settings
 - Book: [The Internals of Spark Structured Streaming: Kafka data source](https://books.japila.pl/spark-structured-streaming-internals/kafka/) · the offset reader and range calculator
-- Docs: [Kafka documentation: consumer configs](https://kafka.apache.org/documentation/#consumerconfigs) · the settings that pass through the `kafka.` prefix
+- Docs: [Kafka documentation: consumer configs](https://kafka.apache.org/43/configuration/consumer-configs/) · the settings that pass through the `kafka.` prefix
 - Repo: [KafkaOffsetRangeCalculator in apache/spark](https://github.com/apache/spark/blob/master/connector/kafka-0-10-sql/src/main/scala/org/apache/spark/sql/kafka010/KafkaOffsetRangeCalculator.scala) · how ranges are split
 :::
 
@@ -174,7 +174,7 @@ The source hands you bytes. Turning them into typed columns is a separate step t
 Kafka is a postal service that delivers sealed envelopes without looking inside. Spark hands you the sealed envelopes. Opening them needs the right key (the schema). If a letter is in the wrong language you want it set aside in a tray, not a sorting office that stops working for everyone.
 :::
 
-**Text and JSON.** `col("value").cast("string")` gives the text. `from_json(col, schema)` parses it with an explicit schema (a DDL string or a `StructType`); never infer the schema from a stream, because an inferred schema changes with the data and cannot be fixed in the checkpoint. By default `from_json` is permissive: a record that does not parse yields a struct whose fields are all null instead of an exception (on Spark 4.3.0 the struct itself is not null), and individual fields that do not fit their type become null. Add a `_corrupt_record STRING` field to the schema and the raw text of an unparseable record is placed there. That is what makes a dead-letter path possible, and it is also how silent data loss happens if nobody checks.
+**Text and JSON.** `col("value").cast("string")` gives the text. `from_json(col, schema)` parses it with an explicit schema (a DDL string or a `StructType`); never infer the schema from a stream, because an inferred schema changes with the data and cannot be fixed in the checkpoint. By default `from_json` is permissive: a record that does not parse yields a struct whose fields are all null instead of an exception (the struct itself is not null since Spark 3.0), and individual fields that do not fit their type become null. Add a `_corrupt_record STRING` field to the schema and the raw text of an unparseable record is placed there. That is what makes a dead-letter path possible, and it is also how silent data loss happens if nobody checks.
 
 **Avro.** `from_avro(data, jsonFormatSchema, options)` lives in `pyspark.sql.avro.functions` and needs the `spark-avro` package (`org.apache.spark:spark-avro_2.13:<spark version>`). It expects **raw Avro binary** for one record and the schema as a JSON string. Its `mode` option is `FAILFAST` by default (a corrupt record throws and fails the task) or `PERMISSIVE` (a corrupt record becomes null, and the result schema is forced to be nullable). The `avroSchema` option lets you pass an evolved, compatible reader schema while the function argument remains the schema that wrote the data.
 
@@ -292,8 +292,8 @@ The `topic` option overrides the column.
 
 ::: resources
 - Docs: [Writing data to Kafka](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html#writing-data-to-kafka) · required columns, producer cache and the delivery statement
-- Docs: [Structured Streaming programming guide: foreachBatch](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#foreachbatch) · batch id and idempotent writes
-- Docs: [Kafka documentation: producer configs](https://kafka.apache.org/documentation/#producerconfigs) · acks, idempotence, linger and batch size
+- Docs: [Structured Streaming programming guide: foreachBatch](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#using-foreach-and-foreachbatch) · batch id and idempotent writes
+- Docs: [Kafka documentation: producer configs](https://kafka.apache.org/43/configuration/producer-configs/) · acks, idempotence, linger and batch size
 - Paper: [Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark](https://people.eecs.berkeley.edu/~matei/papers/2018/sigmod_structured_streaming.pdf) · the exactly-once design behind replayable sources and idempotent sinks
 :::
 
@@ -328,7 +328,7 @@ secured = (spark.readStream.format("kafka")
 
 A few rules make this safe. Put the truststore, keystore and JAAS file on every node that runs a task, or ship them with `--files` and refer to relative paths; the JAAS file can be passed through `-Djava.security.auth.login.config` in both `--driver-java-options` and `spark.executor.extraJavaOptions`. Inline `kafka.sasl.jaas.config` avoids files but exposes the secret in the Spark configuration and in the UI, unless `spark.redaction.regex` hides it. Use TLS (`SASL_SSL` or `SSL`) outside tests, because `SASL_PLAINTEXT` sends credentials in clear text.
 
-For long-running queries on Kerberised clusters, Spark can use **Kafka delegation tokens** (brokers 1.1.0 and later). Setting `spark.kafka.clusters.<cluster>.auth.bootstrap.servers` activates them, with settings such as `spark.kafka.clusters.<cluster>.security.protocol` (default `SASL_SSL`) and `spark.kafka.clusters.<cluster>.sasl.token.mechanism` (default `SCRAM-SHA-512`), and the driver obtains and renews tokens for executors so they need no keytab. Tokens are skipped when `spark.security.credentials.kafka.enabled` is `false`. Delegation tokens for proxy users are not supported.
+For long-running queries on Kerberised clusters, Spark can use **Kafka delegation tokens** (brokers 1.1.0 and later). Setting `spark.kafka.clusters.<cluster>.auth.bootstrap.servers` activates them, with settings such as `spark.kafka.clusters.<cluster>.security.protocol` (default `SASL_SSL`) and `spark.kafka.clusters.<cluster>.sasl.token.mechanism` (default `SCRAM-SHA-512`), and the driver obtains and renews tokens for executors so they need no keytab. Tokens are skipped when `spark.security.credentials.kafka.enabled` is `false`. Tokens for a proxy user need Kafka brokers 3.3.0 or later and a `CreateTokens` ACL for the real user, and the token is obtained once at start-up and not renewed (see the Caveats section of the integration guide).
 
 ::: deeper
 **Which credentials the executor uses.** The documentation's order on executors is: a JAAS configuration if present, otherwise a delegation token matched to the bootstrap servers by `spark.kafka.clusters.<cluster>.target.bootstrap.servers.regex` (default `.*`), and otherwise an unsecured connection. A job that works on the driver but fails on executors almost always has the JAAS file or truststore missing on the worker nodes.
@@ -353,8 +353,8 @@ It keeps a checkpoint and processes the backlog in bounded batches (respecting `
 
 ::: resources
 - Docs: [Structured Streaming + Kafka integration guide](https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html) · batch options and the security section
-- Docs: [Kafka documentation: security](https://kafka.apache.org/documentation/#security) · SASL mechanisms, SSL and ACLs
-- Docs: [Kafka documentation: delegation tokens](https://kafka.apache.org/documentation/#security_delegation_token) · what Spark's token support builds on
+- Docs: [Kafka documentation: security](https://kafka.apache.org/43/security/) · SASL mechanisms, SSL and ACLs
+- Docs: [Kafka documentation: delegation tokens](https://kafka.apache.org/43/security/authentication-using-sasl/#authentication-using-delegation-tokens) · what Spark's token support builds on
 - Book: [The Internals of Spark Structured Streaming: Kafka data source](https://books.japila.pl/spark-structured-streaming-internals/kafka/) · batch reader classes
 :::
 

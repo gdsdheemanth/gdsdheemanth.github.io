@@ -91,7 +91,7 @@ function resBox(list, title){
   if (!list || !list.length) return "";
   return '<div class="res"><h4>' + (title || "Read more") + '</h4><ul>' + list.map(function(r){
     var ty = r[3] || kind(r[1]);
-    var main = r[1] ? '<a href="' + esc(r[1]) + '" target="_blank" rel="noopener">' + esc(r[0]) + '</a>' : '<cite>' + esc(r[0]) + '</cite>';
+    var main = r[1] ? '<a href="' + esc(r[1]) + '"' + (/^https?:/.test(r[1]) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(r[0]) + '</a>' : '<cite>' + esc(r[0]) + '</cite>';
     return '<li><span class="ty">' + ty + '</span><span>' + main + (r[2] ? ' <em>· ' + fmt(r[2]) + '</em>' : '') + '</span></li>';
   }).join("") + '</ul></div>';
 }
@@ -169,7 +169,7 @@ function resList(lines){
     var t = l.replace(/^\s*-\s+/, ""), ty = "", m2;
     if (!/^\s*-\s+/.test(l)) return;
     if ((m2 = t.match(RTYPES))){ ty = m2[1]; t = t.slice(m2[0].length); }
-    var mm = t.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\s*(?:[·—–-]\s*(.*))?$/);
+    var mm = t.match(/^\[((?:[^\[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)\s*(?:[·—–-]\s*(.*))?$/);
     if (mm) items.push([mm[1], mm[2], mm[3] || "", ty]); else items.push([t.replace(/^\*|\*$/g, ""), "", "", ty || "Book"]);
   });
   return resBox(items, "Resources to learn this topic in depth");

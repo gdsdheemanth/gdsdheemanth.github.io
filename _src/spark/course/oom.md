@@ -206,7 +206,7 @@ The per-key buffer is one in-memory object. Spilling can move other rows to disk
 - Docs: [Tuning Spark: memory](https://spark.apache.org/docs/latest/tuning.html#memory-tuning) · how the unified region, reserved memory and user memory are computed
 - Blog: [Spark Internals stories: A field guide to OOM errors](https://vinodkc.github.io/sparklearning/memory/oom_diagnosis.html) · executor-side causes with fixes
 - Book: [UnifiedMemoryManager in The Internals of Apache Spark](https://books.japila.pl/apache-spark-internals/memory/UnifiedMemoryManager/) · the per-task fair-share rule
-- Repo: [TaskMemoryManager.scala](https://github.com/apache/spark/blob/master/core/src/main/java/org/apache/spark/memory/TaskMemoryManager.java) · page allocation, spill requests and the out-of-memory error
+- Repo: [TaskMemoryManager.java](https://github.com/apache/spark/blob/master/core/src/main/java/org/apache/spark/memory/TaskMemoryManager.java) · page allocation, spill requests and the out-of-memory error
 - Docs: [Tuning Spark: garbage collection](https://spark.apache.org/docs/latest/tuning.html#garbage-collection-tuning) · when GC is a symptom rather than a cause
 :::
 
@@ -227,11 +227,11 @@ Renting a storage unit: the contract lists one total size. The JVM heap is the s
 `container limit = spark.executor.memory + memoryOverhead + spark.executor.pyspark.memory + spark.memory.offHeap.size`
 
 - **`spark.executor.memory`**: the JVM heap (`-Xmx`).
-- **`spark.executor.memoryOverhead`**: everything the JVM and its neighbours use outside the heap. The default is a factor of 0.1 of the executor memory with a minimum of 384 MiB (the factor default is 0.1 on 4.3.0). It has to cover JVM metaspace, thread stacks, the code cache, direct byte buffers, Netty's network buffers, and, unless a separate Python budget is set, the Python worker processes.
+- **`spark.executor.memoryOverhead`**: everything the JVM and its neighbours use outside the heap. The default is a factor of 0.1 of the executor memory with a minimum of 384 MiB. The configuration docs add one exception: on Kubernetes, non-JVM jobs (PySpark and SparkR) default to a factor of 0.4 instead, so a PySpark pod gets a larger overhead than the same job on YARN. It has to cover JVM metaspace, thread stacks, the code cache, direct byte buffers, Netty's network buffers, and, unless a separate Python budget is set, the Python worker processes.
 - **`spark.executor.pyspark.memory`**: an explicit budget for Python, **unset by default**. When set, it is added to the container request and applied as a memory limit on each Python worker.
 - **`spark.memory.offHeap.size`**: added when off-heap mode is enabled. The driver has the analogous `spark.driver.memoryOverhead`.
 
-**Why PySpark hits this so often.** Each task that runs Python code has its own worker process, so an executor with 5 cores can have 5 Python workers alive at once. With a 16g heap the default overhead is about 1.6 GiB. Divide that by 5 workers and by the JVM's own non-heap needs (several hundred MiB), and each Python worker has well under 300 MiB before the kill. A pandas UDF that holds a 500 MiB Arrow batch and a pandas DataFrame made from it, or a worker that imports a few large libraries, goes past the limit while the JVM heap sits half empty. That is why the standard failure text reports physical memory used above the limit and suggests raising the overhead.
+**Why PySpark hits this so often.** Each task that runs Python code has its own worker process, so an executor with 5 cores can have 5 Python workers alive at once. With a 16g heap the default overhead is about 1.6 GiB (on YARN, and on Kubernetes for JVM jobs; Kubernetes PySpark jobs default to about 6.4 GiB). Divide that by 5 workers and by the JVM's own non-heap needs (several hundred MiB), and each Python worker has well under 300 MiB before the kill. A pandas UDF that holds a 500 MiB Arrow batch and a pandas DataFrame made from it, or a worker that imports a few large libraries, goes past the limit while the JVM heap sits half empty. That is why the standard failure text reports physical memory used above the limit and suggests raising the overhead.
 
 **Reading the numbers.** The YARN message `19.1 GB of 18 GB physical memory used` is the node manager's measurement of the resident memory of the container's process tree against the request (heap plus overhead, rounded up to the scheduler's allocation increment). It is not a heap number. The YARN node manager performs this check when `yarn.nodemanager.pmem-check-enabled` is true (the default), so disabling it is a cluster-wide policy change, not a fix, and the kernel will take over the job of killing the process. On Kubernetes the pod's memory limit is the cgroup limit, and the kernel kills the process that crosses it; `kubectl describe pod` shows `OOMKilled` and exit code 137. See [Deployment](#deploy) for how the two cluster managers translate requests into containers.
 
@@ -261,7 +261,7 @@ spark.executor.cores             5
 
 **Process reuse and fragmentation.** Python workers are reused across tasks by default (`spark.python.worker.reuse`, true). A reused worker keeps whatever memory the previous task left allocated, so a worker's resident size can ratchet upward over a long executor lifetime even when no single task is large. Allocator fragmentation in glibc and long-lived caches in libraries add to this. Turning reuse off trades memory for the startup cost of a new interpreter per task, and is a diagnostic as much as a fix.
 
-> **Interview:** "Executors are killed with `Container killed by YARN for exceeding memory limits` but the heap is fine. Why, and what do you change?" "The heap is only part of the container. The overhead, 10 percent of the heap with a 384 MiB minimum by default, must also hold Python workers, Arrow buffers, Netty buffers and off-heap memory, and with PySpark it is shared by one worker per core. I confirm with the process-tree memory metrics, then budget Python explicitly with `spark.executor.pyspark.memory`, raise the overhead if the growth is JVM-side, lower the Arrow batch size and reduce cores per executor if workers are too many. I do not disable the node manager's memory check."
+> **Interview:** "Executors are killed with `Container killed by YARN for exceeding memory limits` but the heap is fine. Why, and what do you change?" "The heap is only part of the container. The overhead, 10 percent of the heap with a 384 MiB minimum by default (40 percent for PySpark on Kubernetes), must also hold Python workers, Arrow buffers, Netty buffers and off-heap memory, and with PySpark it is shared by one worker per core. I confirm with the process-tree memory metrics, then budget Python explicitly with `spark.executor.pyspark.memory`, raise the overhead if the growth is JVM-side, lower the Arrow batch size and reduce cores per executor if workers are too many. I do not disable the node manager's memory check."
 :::
 
 ::: check
@@ -353,7 +353,7 @@ The partial results must be combinable. Sums, counts, mins, maxes and mergeable 
 - Docs: [PySpark debugging](https://spark.apache.org/docs/latest/api/python/development/debugging.html) · profiling and reproducing Python worker failures
 - Docs: [Apache Arrow in PySpark](https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html) · batch sizing and the pandas function APIs
 - Docs: [GroupedData.applyInPandas](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.GroupedData.applyInPandas.html) · plain and iterator signatures, and the stated OOM risk
-- Repo: [PySpark worker.py](https://github.com/apache/spark/blob/master/python/pyspark/worker.py) · the worker loop, memory limit set-up and Arrow readers
+- Repo: [PySpark worker.py](https://github.com/apache/spark/blob/master/python/pyspark/worker.py) · the worker loop and Arrow readers (the memory-limit set-up is in `worker_util.py`)
 - Docs: [Configuration: PySpark properties](https://spark.apache.org/docs/latest/configuration.html#application-properties) · `spark.executor.pyspark.memory` and `spark.python.worker.reuse`
 :::
 
@@ -375,7 +375,7 @@ The partial results must be combinable. Sums, counts, mins, maxes and mergeable 
 | All tasks of a stage fail | Partitions too big: more partitions or fewer cores per executor |
 | `GC overhead limit exceeded` | Live data does not fit; reduce data, do not tune the collector |
 | Container limit | heap + memoryOverhead + pyspark.memory + off-heap size |
-| Default overhead | 0.1 of heap, minimum 384 MiB; shared by every Python worker |
+| Default overhead | 0.1 of heap, minimum 384 MiB (0.4 for non-JVM jobs on Kubernetes); shared by every Python worker |
 | `spark.executor.pyspark.memory` | Unset by default; when set, budgeted and enforced per worker |
 | Arrow settings | `maxRecordsPerBatch` 10000, `maxBytesPerBatch` 64 MiB |
 | Python worker crash | Memory kill, native crash or unreportable error; check exit code and stderr |

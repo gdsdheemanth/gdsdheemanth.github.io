@@ -61,7 +61,7 @@ Restrictions you must know, all enforced by the analyzer on 4.3.0: in a streamin
 
 **Event-time column rules.** The time column must be a `timestamp` (or a window struct). It must not be null: Spark filters rows with a null event time out of the watermarked stream (you can see `Filter isnotnull(ts)` under `EventTimeWatermark` in the plan), so a bad parse silently deletes data. If the source gives you epoch milliseconds or strings, convert with `to_timestamp` before the watermark and count the rows that fail to parse in a side branch.
 
-**Version notes.** Session windows (SPARK-10816) and `window_time` exist on the installed 4.3.0 as `F.session_window` and `F.window_time`.
+**Version notes.** Session windows (SPARK-10816, fixed in 3.2.0) and `window_time` exist on the installed 4.3.0 as `F.session_window` and `F.window_time`.
 
 > **Interview:** "Why can a tumbling window be pre-aggregated but a session window cannot?" A tumbling window id is a pure function of the timestamp, so partial aggregation by `window` is correct. A session boundary depends on neighbouring events of the same key, so rows must be sorted and merged per key first; Spark therefore skips the partial aggregation for sessions, which is cheaper only when there are few rows per key per partition.
 :::
@@ -164,10 +164,10 @@ Back at the tally desk, the rule for today's late letters is written down at the
 **The sequence inside one batch.** Each micro-batch runs five steps, and the order is what explains the behaviour:
 
 1. Read the new rows from the source (a Kafka offset range, new files).
-2. Drop rows that are late: event time below the watermark that was in force when the batch started.
+2. Drop rows that are late: event time below the late-filter watermark, which is the eviction watermark of the previous batch.
 3. Aggregate the survivors into the state store.
-4. Take the maximum event time of this batch, subtract the delay, and compute the new watermark (never lower than the old one).
-5. Evict windows whose end is at or below the new watermark; in append mode, emit them.
+4. Evict windows whose end is at or below this batch's watermark (the value computed from the previous batch's data and written to the offsets log when this batch was planned); in append mode, emit them.
+5. After the batch, take the maximum event time seen, subtract the delay and compute the watermark for the next batch (never lower than the old one).
 
 [[fig:eventtime_flow]]
 

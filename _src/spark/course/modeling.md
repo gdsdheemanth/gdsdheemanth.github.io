@@ -1,4 +1,4 @@
-This section is for engineers who can build pipelines and now face a round where the only input is a product description: "a ride-sharing app", "an e-commerce site with returns", "ad impressions, clicks and conversions". You design the analytical tables on a whiteboard, then write queries against your own model while the interviewer changes the requirements. Meta and Amazon loops in particular include a full round like this, and many others fold it into the system design round. It assumes [Data system design](#design) for the surrounding pipeline and [Table formats and storage optimization](#storageopt) for how tables are laid out on disk. The Data Engineering course holds the deep theory in [data modeling](index.html#modeling) and [warehousing](index.html#warehousing); this section is the interview version: a method, the patterns that come up again and again, and worked problems.
+This section is for engineers who can build pipelines and now face a round where the only input is a product description: "a ride-sharing app", "an e-commerce site with returns", "ad impressions, clicks and conversions". You design the analytical tables on a whiteboard, then write queries against your own model while the interviewer changes the requirements. Some loops include a full round like this, and many others fold it into the system design round. It assumes [Data system design](#design) for the surrounding pipeline and [Table formats and storage optimization](#storageopt) for how tables are laid out on disk. The Data Engineering course holds the deep theory in [data modeling](index.html#modeling) and [warehousing](index.html#warehousing); this section is the interview version: a method, the patterns that come up again and again, and worked problems.
 
 **What you will be able to do afterwards**
 
@@ -172,7 +172,7 @@ A conformed dimension is one shared definition and key set used by every fact th
 ::: resources
 - Docs: [Kimball dimensional modeling techniques](https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/) · fact table types, conformed dimensions, bridge tables and junk dimensions
 - Book: The Data Warehouse Toolkit, 3rd ed. · Kimball and Ross; the bus matrix in chapter 4 and the fact table techniques
-- Docs: [Spark SQL guide: join hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints-for-sql-queries) · how a small dimension is broadcast to a large fact
+- Docs: [Spark SQL guide: join hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints) · how a small dimension is broadcast to a large fact
 - Docs: [Data Engineering course: warehousing](index.html#warehousing) · star schemas, marts and the warehouse layers in depth
 - Book: Fundamentals of Data Engineering · Reis and Housley; the section on dimensional modeling and the Inmon and Kimball approaches
 :::
@@ -328,7 +328,7 @@ A unique `event_id` (dedup), `event_time` and `ingest_time` (late data and fresh
 
 ::: resources
 - Docs: [Delta Lake: liquid clustering](https://docs.delta.io/latest/delta-clustering.html) · clustering inside tables instead of partitions
-- Docs: [Iceberg: partitioning and sort orders](https://iceberg.apache.org/docs/latest/partitioning/) · hidden partitioning and file skipping
+- Docs: [Iceberg: partitioning and sort orders](https://iceberg.apache.org/docs/latest/partitioning/) · hidden partitioning and partition transforms (sort orders are covered in the Spark DDL and writes pages)
 - Docs: [Spark Structured Streaming: handling late data and deduplication](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#handling-late-data-and-watermarking) · watermarks for event-time tables
 - Book: Fundamentals of Data Engineering · Reis and Housley; the storage and data modeling chapters
 - Docs: [Data Engineering course: data modeling](index.html#modeling) · layers, denormalization and data contracts

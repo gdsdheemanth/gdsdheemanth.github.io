@@ -134,7 +134,7 @@ A watermark on each side and a time-range condition in the join.
 ::: resources
 - Docs: [Window operations on event time](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#window-operations-on-event-time) · watermarks, late data and the output modes
 - Blog: [Event-time aggregation and watermarking](https://www.databricks.com/blog/2017/05/08/event-time-aggregation-watermarking-apache-sparks-structured-streaming.html) · Databricks, the original walkthrough
-- Docs: [Spark 4.0.0 release notes](https://spark.apache.org/releases/spark-release-4-0-0.html) · `dropDuplicatesWithinWatermark` and `transformWithState`
+- Docs: [Spark 4.0.0 release notes](https://spark.apache.org/releases/spark-release-4-0-0.html) · `transformWithState` and its state-variable work (`dropDuplicatesWithinWatermark` itself arrived in 3.5.0)
 - Paper: [The Dataflow Model](https://research.google/pubs/the-dataflow-model-a-practical-approach-to-balancing-correctness-latency-and-cost-in-massive-scale-unbounded-out-of-order-data-processing/) · the what, where, when, how framing behind watermarks
 :::
 
@@ -209,7 +209,7 @@ Tasks run continuously inside a long batch; the duration is how often progress i
 
 ::: resources
 - Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/streaming/index.html) · monitoring, the progress report and the restart rules
-- Docs: [RocksDB state store](https://spark.apache.org/docs/latest/streaming/performance-tips.html) · performance tips and the RocksDB provider settings
+- Docs: [RocksDB state store implementation](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#rocksdb-state-store-implementation) · the RocksDB provider, memory management and changelog checkpointing
 - Paper: [Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark](https://cs.stanford.edu/~matei/papers/2018/sigmod_structured_streaming.pdf) · SIGMOD 2018, recovery and state design
 - Repo: [StreamExecution.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/runtime/StreamExecution.scala) · query lifecycle and progress reporting
 :::
@@ -288,7 +288,7 @@ A zombie instance with the same `transactional.id`; writes carrying an older epo
 - Spec: [KIP-98: Exactly Once Delivery and Transactional Messaging](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · the original design
 - Spec: [KIP-890: Transactions Server-Side Defense](https://cwiki.apache.org/confluence/display/KAFKA/KIP-890%3A+Transactions+Server-Side+Defense) · the epoch bump per transaction
 - Book: [Kafka: The Definitive Guide, 2nd ed.](https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/) · chapters on reliable delivery and exactly-once
-- Video: [Confluent certification](https://www.confluent.io/certification/) · exam topics that mirror these questions
+- Course: [Confluent certification](https://www.confluent.io/certification/) · exam topics that mirror these questions
 :::
 
 ### Consumers, rebalances, lag and poison messages

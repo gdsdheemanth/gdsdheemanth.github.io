@@ -37,7 +37,7 @@ SELECT typeof(CAST(1 AS DECIMAL(10,2)) * CAST(1 AS DECIMAL(10,2))),   -- decimal
 
 The last line shows the cap in action. The exact product would need `DECIMAL(77,20)`, which does not exist, so Spark cuts the scale from 20 to 6 (the setting `spark.sql.decimalOperations.allowPrecisionLoss`, true by default, controls this trade) rather than fail. A value that cannot fit at all, such as `CAST(100000 AS DECIMAL(5,0))`, raises `NUMERIC_VALUE_OUT_OF_RANGE` under ANSI mode and returns NULL with ANSI off.
 
-**Choosing.** Counts, ids and surrogate keys: `BIGINT`. Measurements and ratios where tiny error is fine (sensor values, model scores): `DOUBLE`. Money and anything that must reconcile with a ledger: `DECIMAL(18,2)` or similar, sized with headroom for the sums you will compute. Do not let ids become doubles: a CSV read with `inferSchema` that sees an empty cell in a numeric id column may infer `DOUBLE`, and an id above 2^53 then loses its low digits.
+**Choosing.** Counts, ids and surrogate keys: `BIGINT`. Measurements and ratios where tiny error is fine (sensor values, model scores): `DOUBLE`. Money and anything that must reconcile with a ledger: `DECIMAL(18,2)` or similar, sized with headroom for the sums you will compute. Do not let ids become doubles: an id column that passes through `DOUBLE` anywhere (for example a pandas DataFrame with missing ids, which turns the column into `float64`) loses the low digits of any id above 2^53.
 
 > **Pitfall:** `DECIMAL` columns that grow through chained multiplications and divisions end up as odd types like `decimal(38,6)`. If a downstream table has `DECIMAL(18,2)`, cast the result back explicitly and round deliberately; do not rely on the store assignment to do it for you.
 
@@ -104,9 +104,9 @@ The data on disk is "correct" in each case; the *instants* differ. Parquet writt
 
 **Parquet.** `spark.sql.parquet.outputTimestampType` defaults to `INT96`, a legacy non-standard type; prefer `TIMESTAMP_MICROS` for new tables so other engines (Trino, DuckDB) read the instants correctly. For `TIMESTAMP_NTZ`, Parquet uses `isAdjustedToUTC=false`, which is how the reader tells wall-clock from instant. Iceberg (`timestamp` and `timestamptz`) and Delta (`timestamp` and `timestamp_ntz`) keep the same distinction; see the lakehouse notes in [the Data Engineering course](index.html#lakehouse).
 
-**Version notes.** `TIMESTAMP_NTZ` arrived in 3.4. `TIME` landed in 4.1 with microsecond precision and reached nanoseconds in 4.3, with companion types for nanosecond timestamps previewed in 4.3. On Spark 4.3.0, a `TIME '14:30:00.123456789'` literal resolved to `time(9)`, while some TIME functions and casts reported `UNSUPPORTED_TIME_TYPE` and the nanosecond timestamp cast did not parse, so check the release notes and config flags of your exact version before relying on them.
+**Version notes.** `TIMESTAMP_NTZ` arrived in 3.4. `TIME` landed in 4.1 with microsecond precision and reached nanoseconds in 4.3, with companion types for nanosecond timestamps previewed in 4.3. The nanosecond timestamp types are a preview feature behind `spark.sql.timestampNanosTypes.enabled` (see the data types page), and support for TIME in individual functions is still being extended release by release (for example `time_bucket` and `width_bucket` gained TIME or nanosecond support in 4.4 according to their JIRA tickets), so check the release notes and config flags of your exact version before relying on them.
 
-**Windows and bucketing (4.2).** `window(ts, '10 minutes')` creates tumbling or sliding groups and is the basis of streaming event-time windows. `time_bucket(INTERVAL '15' MINUTE, ts)` (4.2) buckets by any interval, with an optional origin; it returned `2026-11-13 10:45:00` for a value at 10:47:12 in my UTC session check.
+**Windows and bucketing (4.2).** `window(ts, '10 minutes')` creates tumbling or sliding groups and is the basis of streaming event-time windows. `time_bucket(INTERVAL '15' MINUTE, ts)` (4.2) buckets by any interval, with an optional origin; for a value at 10:47:12 and a 15 minute interval the bucket starts at `2026-11-13 10:45:00`.
 
 > **Interview:** "Your daily revenue report changed after a cluster migration. Why?" Model answer: the old cluster's JVM zone differed from the new one's, so `to_date(ts)` or `date_trunc('day', ts)` cut days at different instants. Event times should be `TIMESTAMP` in UTC; business-day bucketing should be an explicit conversion with `from_utc_timestamp(ts, tz)` before truncating, and the session zone should be pinned in job config so it cannot drift.
 :::
@@ -152,7 +152,7 @@ SELECT payload:device.os::string AS os,                      -- path, then cast
 FROM raw_events;
 ```
 
-`:` extracts a path, `::` casts it. `variant_get` raises `INVALID_VARIANT_CAST` when the value cannot become the requested type (casting `"x"` to `int` fails); `try_variant_get` returns NULL. `schema_of_variant(v)` shows the shape actually present, for example `OBJECT<a: BIGINT, b: ARRAY<DECIMAL(2,1)>>`. In 4.3 `variant_set` and `variant_insert` modify a variant (set a path to a new value, or insert only when absent) (both work on 4.3.0). A JSON `null` inside a variant is a real value: test it with `is_variant_null`, not `IS NULL`.
+`:` extracts a path, `::` casts it. `variant_get` raises `INVALID_VARIANT_CAST` when the value cannot become the requested type (casting `"x"` to `int` fails); `try_variant_get` returns NULL. `schema_of_variant(v)` shows the shape actually present, for example `OBJECT<a: BIGINT, b: ARRAY<DECIMAL(2,1)>>`. `variant_set` and `variant_insert` (both since 4.3.0) modify a variant: set a path to a new value, or insert only when the path is absent. A JSON `null` inside a variant is a real value: test it with `is_variant_null`, not `IS NULL`.
 
 [[fig:types_variant]]
 
@@ -171,7 +171,7 @@ The collation travels with the column through `GROUP BY`, `JOIN`, `DISTINCT` and
 ::: deeper
 **VARIANT internals.** The encoding is the open Parquet Variant spec (shared with Delta and Iceberg): primitives, short strings, objects with sorted field ids, arrays with offsets. Because field names live in a per-value metadata dictionary, a path lookup is a binary search over ids, then an offset jump; no text is scanned. `VariantVal` carries the two byte arrays. **Shredding** (4.1) stores frequently queried paths as separate typed Parquet columns beneath the variant group, so a filter on `payload:os` can use column statistics and read only that column, while the remainder stays in the binary value. Without shredding, VARIANT already beats string JSON on parse cost but still reads the whole blob.
 
-**Geospatial (4.2).** Native `GEOMETRY` and `GEOGRAPHY` types with SRIDs, WKB and WKT conversion and `ST_*` functions (points, distance, containment) were added to the 4.2 line. In the 4.3.0 build used for this course, `SHOW FUNCTIONS` lists `st_geomfromwkb`, `st_geogfromwkb`, `st_asbinary`, `st_setsrid` and `st_srid`, but writing the type name directly (`CAST(... AS GEOMETRY)`) still fails with `UNSUPPORTED_DATATYPE`, so the surface is still growing: check the release notes of your exact version before designing around it. For heavy spatial work today, Apache Sedona remains the established option on top of Spark.
+**Geospatial (4.2).** Native `GEOMETRY` and `GEOGRAPHY` types (SPIP SPARK-51658, fix version 4.2.0) carry an SRID and hold values as WKB. In the current source the function surface is small: only `st_geomfromwkb`, `st_geogfromwkb`, `st_asbinary`, `st_setsrid` and `st_srid` are registered, with no distance or containment functions yet. In SQL the type must be declared with an explicit SRID or `ANY`, for example `GEOMETRY(4326)` (see the geospatial types page), so check the release notes of your exact version before designing around it. For heavy spatial work today, Apache Sedona remains the established option on top of Spark.
 
 > **Interview:** "A JSON payload from a vendor changes shape monthly. How do you ingest it?" Model answer: land raw text, parse once with `parse_json` into a `VARIANT` column in the bronze table, extract the stable, frequently filtered fields into typed columns in silver, keep `schema_of_variant` as a drift monitor, and rely on shredding for the hot paths. Fixed-schema `from_json` would silently null new fields in PERMISSIVE mode.
 :::
@@ -210,13 +210,13 @@ Think of the library as a well-stocked kitchen drawer. Strings are knives and sc
 
 **Nulls and NaN.** SQL uses three-valued logic: `NULL = NULL` is NULL (not true), `NULL AND false` is false, `NULL OR true` is true, and `1 NOT IN (2, NULL)` is NULL, so a `NOT IN` against a list or subquery that contains a NULL returns no rows at all. Null-safe equality is `<=>` (`col.eqNullSafe`). `coalesce(a, b, ...)` returns the first non-null, `nvl` and `ifnull` are the two-argument forms, `nullif(a, b)` returns NULL when equal (the standard way to avoid divide-by-zero: `x / nullif(y, 0)`), `isnull` and `isnotnull` test, and `nanvl(x, y)` replaces `NaN`. NaN is a floating-point value, not null: `isNull` does not catch it, and `NaN = NaN` is true in Spark, unlike most engines.
 
-**Conditionals.** `CASE WHEN c1 THEN v1 WHEN c2 THEN v2 ELSE v3 END` and the DataFrame form `when(c1, v1).when(c2, v2).otherwise(v3)` evaluate top to bottom and return the first match. Without `otherwise`, unmatched rows get NULL. All branches must coerce to a common type; mixing a string and an int raises a coercion error under ANSI. In ANSI mode `CASE` evaluates lazily, so `CASE WHEN y = 0 THEN 0 ELSE x / y END` does not trip a divide by zero on the guarded rows.
+**Conditionals.** `CASE WHEN c1 THEN v1 WHEN c2 THEN v2 ELSE v3 END` and the DataFrame form `when(c1, v1).when(c2, v2).otherwise(v3)` evaluate top to bottom and return the first match. Without `otherwise`, unmatched rows get NULL. All branches must coerce to a common type; under ANSI, mixing a string and an int promotes the string side (the ANSI compliance page lists `Long` as the least common type of `Int` and `String`), so non-numeric text fails at run time with `CAST_INVALID_INPUT`. `CASE` evaluates branches lazily, so `CASE WHEN y = 0 THEN 0 ELSE x / y END` does not trip a divide by zero on the guarded rows.
 
 **Core date functions.** `to_date(s, fmt)`, `to_timestamp(s, fmt)`, `date_format(ts, fmt)`, `date_add(d, n)`, `date_sub`, `datediff(end, start)` (days, end first), `months_between(a, b)`, `add_months`, `last_day`, `next_day`, `trunc` (date to month or year), `date_trunc(unit, ts)` (timestamp to any unit), `unix_timestamp`, `from_unixtime`, `current_date`, `current_timestamp`. Two quirks: `months_between` returns a fraction and treats last days of months as aligned (`months_between(DATE'2026-03-31', DATE'2026-02-28')` is `1.0`), and `date_add(DATE'2026-01-31', 1)` is `2026-02-01` as expected while month arithmetic clamps. Under ANSI mode unparseable input raises `CANNOT_PARSE_TIMESTAMP` or `CAST_INVALID_INPUT`; use `try_to_timestamp`, `try_to_date` or `try_cast` where NULL is the right answer. `window(ts, '10 minutes')` and `time_bucket` (4.2) bucket timestamps by interval; `from_utc_timestamp` converts for display (see the time topic above).
 
 **Collection basics.** `size(arr_or_map)`, `element_at`, `slice(arr, start, len)` (1-based), `array_sort` and `sort_array(arr, asc)`, `map_keys`, `map_values`. A behaviour to know: `size(NULL)` returns `-1` in legacy mode (`spark.sql.legacy.sizeOfNull`) and NULL with ANSI on, so handle NULL before testing `size(x) > 0`.
 
-**Approximations.** Exact `count(DISTINCT x)` and exact percentiles need a shuffle that keeps every distinct value. Sketches keep a small fixed summary and merge cheaply across partitions: `approx_count_distinct(x, rsd)` (HyperLogLog++, default relative error 0.05), `percentile_approx(x, p, accuracy)` (default accuracy 10000), and `approx_top_k(col, k)` for heavy hitters. Spark also exposes the Apache DataSketches families directly: HLL (`hll_sketch_agg`, `hll_union`, `hll_sketch_estimate`), Theta (set operations, intersections and differences, which HLL cannot do), KLL (quantiles) and top-k. On `range(1000)` I got `approx_count_distinct = 1026` against a true 1000, an HLL estimate of 988, a Theta estimate of 1000 and a KLL median of 498: errors of a few percent, in constant memory.
+**Approximations.** Exact `count(DISTINCT x)` and exact percentiles need a shuffle that keeps every distinct value. Sketches keep a small fixed summary and merge cheaply across partitions: `approx_count_distinct(x, rsd)` (HyperLogLog++, default relative error 0.05), `percentile_approx(x, p, accuracy)` (default accuracy 10000), and `approx_top_k(col, k)` for heavy hitters. Spark also exposes the Apache DataSketches families directly: HLL (`hll_sketch_agg`, `hll_union`, `hll_sketch_estimate`), Theta (set operations, intersections and differences, which HLL cannot do), KLL (quantiles) and top-k. All of these return estimates with a small, documented error bound in constant memory, rather than exact answers.
 
 > **Pitfall:** `NOT IN (subquery)` with a possible NULL in the subquery returns nothing; use `NOT EXISTS` or filter the NULLs out. This one reaches production often enough to be a standard interview question, and it comes back in [Joins: semantics and API](#joins).
 
@@ -258,7 +258,7 @@ Distinct counts cannot be added across days (users repeat); sketches can be merg
 A parcel arrives holding several smaller boxes. You can unpack it onto the table one box per row (a generator), or reach in and relabel everything in place without unpacking (a higher-order function). Unpacking costs rows; reaching in costs nothing extra. JSON functions are the customs form: they translate the sender's free-form note into fields you can use.
 :::
 
-**JSON functions.** `from_json(col, schema, options)` parses a string into a `STRUCT`, `ARRAY` or `MAP`; the schema is DDL text (`'a INT, b STRING'`) or a `StructType`. `to_json(struct)` goes the other way. `schema_of_json('{"a":1}')` infers a schema from one sample (`STRUCT<a: BIGINT>`), handy for writing the DDL once, not for production inference on changing data. `get_json_object(col, '$.a.b')` extracts one path as a string, `json_tuple(col, 'a', 'b')` extracts several top-level keys in one parse, and `JSON_TABLE` (4.3) turns an array of JSON objects into relational rows with typed `COLUMNS (a INT PATH '$.a')`, which runs on Spark 4.3.0. For options, `mode` is `PERMISSIVE` (default), `DROPMALFORMED` or `FAILFAST`; `columnNameOfCorruptRecord` keeps the raw text of bad rows.
+**JSON functions.** `from_json(col, schema, options)` parses a string into a `STRUCT`, `ARRAY` or `MAP`; the schema is DDL text (`'a INT, b STRING'`) or a `StructType`. `to_json(struct)` goes the other way. `schema_of_json('{"a":1}')` infers a schema from one sample (`STRUCT<a: BIGINT>`), handy for writing the DDL once, not for production inference on changing data. `get_json_object(col, '$.a.b')` extracts one path as a string, `json_tuple(col, 'a', 'b')` extracts several top-level keys in one parse, and `JSON_TABLE` (4.3) turns an array of JSON objects into relational rows with typed `COLUMNS (a INT PATH '$.a')`, (see the `JSON_TABLE` page of the SQL reference for the version it needs). For options, `mode` is `PERMISSIVE` (default) or `FAILFAST` (`from_json` rejects `DROPMALFORMED`, which only the file readers accept); `columnNameOfCorruptRecord` keeps the raw text of bad rows.
 
 **Higher-order functions.** These take a lambda: `transform(arr, x -> expr)` maps, `filter(arr, x -> cond)` selects, `exists(arr, x -> cond)` and `forall` test, `aggregate(arr, zero, (acc, x) -> acc + x [, finish])` folds, `zip_with(a, b, (x, y) -> ...)` combines two arrays, and `map_filter`, `transform_keys`, `transform_values` work on maps. The Python API takes Python lambdas, but they are only *translated* into expression trees at definition time; no Python runs on the executors.
 
@@ -314,7 +314,7 @@ PERMISSIVE mode nulls fields that do not match the schema. Add a corrupt-record 
 - Docs: [LATERAL VIEW clause](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-lateral-view.html) · Hive-style generator syntax
 - Docs: [pyspark.sql.functions](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/functions.html) · `explode`, `transform`, `aggregate`, `from_json`
 - Docs: [Built-in functions](https://spark.apache.org/docs/latest/api/sql/index.html) · SQL signatures and examples for every function
-- Blog: [Introducing New Built-in and Higher-Order Functions for Complex Data Types in Apache Spark](https://www.databricks.com/blog/2017/05/24/working-with-nested-data-using-higher-order-functions-in-sql-on-databricks.html) · the original lambda design with examples
+- Blog: [Working with Nested Data Using Higher Order Functions in SQL on Databricks](https://www.databricks.com/blog/2017/05/24/working-with-nested-data-using-higher-order-functions-in-sql-on-databricks.html) · the introduction of the lambda syntax for higher-order functions, with examples
 - Repo: [higherOrderFunctions.scala](https://github.com/apache/spark/blob/master/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/higherOrderFunctions.scala) · `ArrayTransform` and friends
 :::
 
@@ -339,9 +339,9 @@ Imagine a bank clerk who, when handed a cheque with illegible digits, used to qu
 | `CAST(100000 AS DECIMAL(5,0))` | NULL | `NUMERIC_VALUE_OUT_OF_RANGE` |
 | `arr[5]` out of range | NULL | `INVALID_ARRAY_INDEX` |
 | `to_date('xx', 'dd/MM/yyyy')` | NULL | `CANNOT_PARSE_TIMESTAMP` |
-| `INSERT` of a string into an INT column | coerced | `INCOMPATIBLE_DATA_FOR_TABLE.CANNOT_SAFELY_CAST` |
+| `INSERT` of a string into an INT column | refused too (`spark.sql.storeAssignmentPolicy` defaults to `ANSI` in 3.x as well) | `INCOMPATIBLE_DATA_FOR_TABLE.CANNOT_SAFELY_CAST` |
 
-I ran each row on 4.3.0 with ANSI on and off; the table shows what came back.
+The table follows the ANSI compliance page and the error condition definitions in the Spark source; the last row is governed by the store assignment policy below, not by the ANSI flag.
 
 ```python
 spark.sql("SELECT CAST('12a' AS INT)")   # fails: [CAST_INVALID_INPUT] ... Use try_cast ...
@@ -355,7 +355,7 @@ spark.sql("SELECT try_cast('12a' AS INT), try_divide(10, 0)")   # NULL, NULL
 
 **Store assignment and coercion.** Two separate rules matter.
 
-- *Store assignment* (`spark.sql.storeAssignmentPolicy`, default `ANSI`; the alternatives `LEGACY` and `STRICT` are looser and stricter): when you `INSERT` into a typed table, Spark checks that the source type can be safely cast to the target type *at analysis time*. A string into an INT column is refused even if the value is `'5'` (I confirmed it fails, and `3000000000` into an `INT` column fails with `CAST_OVERFLOW_IN_TABLE_INSERT`). The legacy policy would coerce or wrap. Fix with an explicit `CAST` or `try_cast` in the select.
+- *Store assignment* (`spark.sql.storeAssignmentPolicy`, default `ANSI`; the alternatives `LEGACY` and `STRICT` are looser and stricter): when you `INSERT` into a typed table, Spark checks that the source type can be safely cast to the target type *at analysis time*. A string into an INT column is refused even if the value is `'5'` (and a value such as `3000000000` written into an `INT` column fails with `CAST_OVERFLOW_IN_TABLE_INSERT`). The legacy policy would coerce or wrap. Fix with an explicit `CAST` or `try_cast` in the select.
 - *Implicit type coercion*: under ANSI, arithmetic and comparisons between mismatched types use the stricter "type precedence" list rather than Hive-style string coercion. `'1' + 1` still works (string to bigint) but `'1.5' + 1` fails with `CAST_INVALID_INPUT` because the string is cast to BIGINT, and `'abc' + 1` fails. Prefer explicit casts at boundaries, so you decide the target type instead of the engine.
 
 **Migrating a Spark 3 job.** Do not set `spark.sql.ansi.enabled=false` and move on: that hides the problem you were about to fix. The steps that work:
@@ -370,13 +370,13 @@ spark.sql("SELECT try_cast('12a' AS INT), try_divide(10, 0)")   # NULL, NULL
 > **Tip:** To find every affected expression before the cutover, run the old code against a copy of production in a Spark 4 session with ANSI on and `spark.sql.ansi.enabled` as the only difference; collect the distinct error conditions from the logs.
 
 ::: deeper
-**Where ANSI is enforced.** The behaviour is a flag read by the expression itself (`evalMode` on `Cast`, `Add`, `Divide`, `ArrayElement` and others: `ANSI`, `LEGACY`, `TRY`). `try_*` functions are implemented by rewriting to the same expression with `EvalMode.TRY`, which is why they cost the same as the plain form. Codegen emits a throw site per expression, and the error carries the SQL text context (the `QueryContext` that points at the offending part of the query), which is how the message can show the exact column or literal.
+**Where ANSI is enforced.** The behaviour is a flag read by the expression itself (`evalMode` on `Cast`, `Add`, `Divide`, `GetArrayItem` and others: `ANSI`, `LEGACY`, `TRY`). `try_*` functions are implemented by rewriting to the same expression with `EvalMode.TRY`, which is why they cost the same as the plain form. Codegen emits a throw site per expression, and the error carries the SQL text context (the `QueryContext` that points at the offending part of the query), which is how the message can show the exact column or literal.
 
 **Lazy evaluation matters.** In `CASE WHEN`, `coalesce` and `if`, branches are evaluated only when reached, so a guarded `x / y` does not raise on guarded rows. But the optimizer can reorder or push predicates in ways that evaluate an expression on rows you did not intend; if a `filter` is meant to protect a later cast, put the cast inside the same `CASE` or use `try_cast`.
 
 **Version notes.** ANSI mode was opt-in from 3.0, gained `try_*` functions and error classes in 3.2 to 3.4, and became the default in 4.0. CSV and JSON readers have their own `PERMISSIVE` mode that nulls bad fields at parse time regardless of the flag.
 
-> **Interview:** "What broke when you upgraded to Spark 4?" Model answer: ANSI mode turned silent NULLs and wrapped integers into errors. I found the affected expressions from the error conditions (`CAST_INVALID_INPUT`, `DIVIDE_BY_ZERO`, `ARITHMETIC_OVERFLOW`, store assignment failures on inserts), classified each as a data defect, an expected dirty case or an acceptable NULL, fixed them with explicit cleaning or `try_*` functions, added null-rate monitors where NULL is intentional, and kept ANSI on. A blanket `ansi.enabled=false` is a short-term bridge, not a fix.
+> **Interview:** "What broke when you upgraded to Spark 4?" Model answer: ANSI mode turned silent NULLs and wrapped integers into errors. I found the affected expressions from the error conditions (`CAST_INVALID_INPUT`, `DIVIDE_BY_ZERO`, `ARITHMETIC_OVERFLOW`), classified each as a data defect, an expected dirty case or an acceptable NULL, fixed them with explicit cleaning or `try_*` functions, added null-rate monitors where NULL is intentional, and kept ANSI on. A blanket `ansi.enabled=false` is a short-term bridge, not a fix.
 :::
 
 ::: check
@@ -445,7 +445,7 @@ good = d.filter("amt_d IS NOT NULL").select("id", F.col("amt_d").cast("decimal(1
 bad  = d.filter("amt IS NOT NULL AND amt_d IS NULL")   # unparseable text only; true blanks handled separately
 ```
 
-On a four-row sample this loaded `12.50` and `1200.00` and isolated `oops`. Count the quarantined rows and alert above a threshold, so the `try_` function does not hide a data problem.
+The intent is that `12.50` and `1200.00` load and `oops` is isolated; test the format string on your own sample first. Count the quarantined rows and alert above a threshold, so the `try_` function does not hide a data problem.
 
 ::: try
 **3. No explode.** Given `orders(id, items ARRAY<STRUCT<price, qty, stock>>)`, return each order's total and whether any item is out of stock, with no shuffle.
@@ -458,7 +458,7 @@ o.select("id", F.exists("items", lambda i: i.stock == 0).alias("oos"),
          F.aggregate("items", F.lit(0.0), lambda a, i: a + i.price * i.qty).alias("total"))
 ```
 
-On the sample, order 1 gave `oos = true`, `total = 7.0`. The plan has no `Exchange`.
+The plan has no `Exchange`, because every function works inside one row.
 
 ::: try
 **4. Interview: dashboard counts.** "Daily, weekly and monthly distinct active users must be fast and cheap on 5 TB of events per day. Design it, and say how a `NOT IN` bug could corrupt the list of inactive users."

@@ -161,7 +161,7 @@ The trade-off is availability: with `min.insync.replicas=2`, two failures stop w
 > **Tip:** Set `min.insync.replicas` at topic creation, alongside RF, and enforce it with a topic policy such as `create.topic.policy.class.name` or with infrastructure-as-code. A cluster default of 1 is the most common production misconfiguration.
 
 ::: deeper
-**Eligible Leader Replicas (KIP-966).** Without ELR, once the ISR falls below `min.insync.replicas`, the controller has no record of which dropped replicas still hold all committed data, so a full outage can force a choice between waiting and an unclean election. KIP-966 adds an ELR set: replicas that left the ISR but are known to contain every committed record, because the high watermark could not advance while they were out. After a full outage, the controller can elect from the ELR without losing committed data. ELR was previewed in Kafka 4.0; treat it as a feature to enable and verify on your release, and do not rely on it without reading the release notes of the exact version.
+**Eligible Leader Replicas (KIP-966).** Without ELR, once the ISR falls below `min.insync.replicas`, the controller has no record of which dropped replicas still hold all committed data, so a full outage can force a choice between waiting and an unclean election. KIP-966 adds an ELR set: replicas that left the ISR but are known to contain every committed record, because the high watermark could not advance while they were out. After a full outage, the controller can elect from the ELR without losing committed data. The Kafka upgrade notes describe ELR (KIP-966 part 1) as part of the replication protocol in Kafka 4.0, and say it is enabled by default on new clusters from 4.1, in which case a broker-level `min.insync.replicas` must instead be set at cluster level. Check the upgrade notes and the ELR operations page for the exact version you run.
 
 **The commit point and the loss window.** Acknowledged data is lost only when all replicas that held it are lost, or when a replica without it becomes leader. With RF=3 and `min.insync.replicas=2`, an acknowledged record sits on at least two brokers, so both must fail permanently (disk loss, not just a restart) before data is lost. Note the word "flushed": Kafka does not `fsync` per write by default, relying on replication instead (see [Storage internals and performance design](#kstorage)). A simultaneous power failure of every replica can therefore lose records still in page cache; spreading replicas across racks and power domains is the mitigation, not `flush.messages=1`.
 
@@ -195,7 +195,7 @@ It restores availability when no ISR member is alive but loses records the elect
 
 ::: resources
 - Docs: [Kafka design: replication](https://kafka.apache.org/43/design/design/#replication) · availability versus durability and the quorum rules
-- Docs: [Producer configs: acks](https://kafka.apache.org/documentation/#producerconfigs_acks) · the exact semantics
+- Docs: [Producer configs: acks](https://kafka.apache.org/43/configuration/producer-configs/) · the exact semantics
 - Docs: [Topic configs](https://kafka.apache.org/documentation/#topicconfigs) · `min.insync.replicas` and `unclean.leader.election.enable`
 - Spec: [KIP-966: Eligible Leader Replicas](https://cwiki.apache.org/confluence/display/KAFKA/KIP-966%3A+Eligible+Leader+Replicas) · safe election after the ISR shrinks
 - Spec: [KIP-679: Producer will enable the strongest delivery guarantee by default](https://cwiki.apache.org/confluence/display/KAFKA/KIP-679%3A+Producer+will+enable+the+strongest+delivery+guarantee+by+default) · acks=all and idempotence as defaults
@@ -228,7 +228,7 @@ If every copy of a document is stored in the same office, one fire destroys all 
 
 **Leader balance versus data balance.** Preferred election fixes only who leads, not where data lives. A broker can lead its fair share and still hold too much data. Leader imbalance also shows up as one broker with disproportionate produce load and CPU.
 
-**Controlled shutdown.** A broker asked to stop first tells the controller (`controlled.shutdown` is on by default in KRaft), which moves leadership of its partitions to other ISR members before the process exits. A rolling restart that waits for the ISR to refill between brokers causes no data loss and only short leader changes. A `kill -9` skips this and relies on the session timeout, so leadership moves later.
+**Controlled shutdown.** A broker asked to stop first tells the controller (controlled shutdown, described in the Kafka operations guide), which moves leadership of its partitions to other ISR members before the process exits. A rolling restart that waits for the ISR to refill between brokers causes no data loss and only short leader changes. A `kill -9` skips this and relies on the session timeout, so leadership moves later.
 
 > **Interview:** "How do you reduce cross-AZ cost on Kafka?" Set `broker.rack` to the AZ, enable `RackAwareReplicaSelector` on brokers and `client.rack` on consumers so reads come from the same-zone follower (KIP-392); producers still cross zones to reach leaders and followers still replicate across zones, so the saving is on the consumer side, which is typically the larger fan-out.
 :::
@@ -246,8 +246,8 @@ No. Producers always write to the leader.
 
 ::: resources
 - Spec: [KIP-392: Allow consumers to fetch from closest replica](https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica) · the design and the preferred read replica
-- Docs: [Kafka operations: balancing leadership](https://kafka.apache.org/documentation/#basic_ops_leader_balancing) · preferred election and the settings
-- Docs: [Rack awareness](https://kafka.apache.org/documentation/#basic_ops_racks) · how `broker.rack` shapes assignment
+- Docs: [Kafka operations: balancing leadership](https://kafka.apache.org/43/operations/basic-kafka-operations/) · preferred election and the settings
+- Docs: [Rack awareness](https://kafka.apache.org/43/operations/basic-kafka-operations/) · how `broker.rack` shapes assignment
 - Repo: [Cruise Control for Apache Kafka](https://github.com/linkedin/cruise-control) · automated rebalancing
 :::
 
@@ -331,7 +331,7 @@ An isolated voter bumping its term and forcing a healthy leader to step down whe
 | `min.insync.replicas` | minimum ISR size for `acks=all` writes; default 1, use 2 with RF=3 |
 | Durable config | RF=3, min ISR 2, acks=all, unclean election off |
 | Unclean election | out-of-sync leader: availability gained, data lost; default off |
-| ELR (KIP-966) | replicas outside the ISR known to hold committed data; previewed in 4.0 |
+| ELR (KIP-966) | replicas outside the ISR known to hold committed data; in 4.0, default on new clusters from 4.1 |
 | Preferred leader | first replica in the assignment; auto-rebalance every 300 s |
 | Follower fetching | `client.rack` + `RackAwareReplicaSelector` (KIP-392) |
 | KRaft | Raft quorum, `__cluster_metadata` log, one active controller |

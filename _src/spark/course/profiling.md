@@ -246,7 +246,7 @@ Python code is not visible in a JVM profiler: the CPU time of a UDF goes to a se
 Think of the Python worker as a subcontractor working in another building. The JVM hands over batches of rows and waits for results. A JVM profiler can only tell you "we are waiting for the subcontractor". To find out what the subcontractor is doing, you need a camera inside their building: the UDF profiler, which records each UDF's work and mails the report back.
 :::
 
-**The unified UDF profiler.** Spark's SQL profiler is switched on with one configuration, `spark.sql.pyspark.udf.profiler`, whose value is `perf` (CPU, built on `cProfile`) or `memory` (line-by-line memory). It is unset by default. While it is set, every Python UDF and pandas UDF that runs in the session is wrapped so that each call is profiled inside the worker, and the results are sent back to the driver, keyed by a UDF id, where `spark.profile` reads them.
+**The unified UDF profiler.** Spark's SQL profiler is switched on with one configuration, `spark.sql.pyspark.udf.profiler`, whose value is `perf` (CPU, built on `cProfile`) or `memory` (line-by-line memory); the current Spark source also accepts `sampling`, which this section does not cover. It is unset by default. While it is set, every Python UDF and pandas UDF that runs in the session is wrapped so that each call is profiled inside the worker, and the results are sent back to the driver, keyed by a UDF id, where `spark.profile` reads them.
 
 ```python
 spark.conf.set("spark.sql.pyspark.udf.profiler", "perf")

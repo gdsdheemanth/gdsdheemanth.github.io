@@ -108,9 +108,9 @@ Classic SQL is written inside out: the `SELECT` you read first runs last, and fi
 - `|> AGGREGATE sum(x) AS s GROUP BY k` (aggregate, with the grouping columns in the output)
 - `|> JOIN`, `|> ORDER BY`, `|> LIMIT`, `|> UNION ALL` and the other set operators
 
-Pipe syntax is *not* a new engine; it parses into the same logical plan, so performance is identical. Its value is readability and composability: any prefix of a pipe query is itself a valid query, so you can debug it by deleting lines from the bottom, and filters after an aggregate or a window need no wrapping subquery. Aggregates are also allowed inside a pipe `SELECT` from Spark 4.2.
+Pipe syntax is *not* a new engine; it parses into the same logical plan, so performance is identical. Its value is readability and composability: any prefix of a pipe query is itself a valid query, so you can debug it by deleting lines from the bottom, and filters after an aggregate or a window need no wrapping subquery. Aggregates are also allowed inside a pipe `SELECT` in recent releases (this page could not be checked against a primary source for the exact version).
 
-**`QUALIFY` (Spark 4.2)** filters rows after window functions have been computed, exactly as `HAVING` does after aggregation. It removes the nested subquery from the classic "latest row per key" pattern.
+**`QUALIFY` (Spark 4.2, SPARK-31561)** filters rows after window functions have been computed, exactly as `HAVING` does after aggregation. It removes the nested subquery from the classic "latest row per key" pattern.
 
 ```sql
 FROM orders |> WHERE ts >= '2026-11-01' |> AGGREGATE sum(amount) AS revenue GROUP BY country |> ORDER BY revenue DESC;
@@ -121,16 +121,16 @@ SELECT * FROM orders QUALIFY row_number() OVER (PARTITION BY country ORDER BY ts
 
 The tie-breaker `id DESC` in the window's `ORDER BY` is not decoration. If two rows tie on `ts`, `row_number()` still returns 1 for exactly one of them but *which one* is not defined, and may change between runs. Make the ordering total.
 
-**Time-aware and top-K joins (Spark 4.2 and 4.3).** Two joins exist because "the closest match" is a pattern every analytics team reimplements with a window and a self-join:
+**Time-aware and top-K joins (`NEAREST BY` in 4.2, `ASOF JOIN` in 4.3).** Two joins exist because "the closest match" is a pattern every analytics team reimplements with a window and a self-join:
 
-- `ASOF JOIN` matches each left row with the most recent right row at or before it (a price as of a trade time, a user attribute as of an event).
-- A `NEAREST BY` top-K join (for each left row, the K right rows nearest by a distance or ranking expression) has been proposed for Spark SQL, but it does not parse on Spark 4.3.0, the version checked here. Until your version's SQL reference lists it, write it as a join plus `row_number()` and `QUALIFY`.
+- `ASOF JOIN` (Spark 4.3, SPARK-58122) matches each left row with the most recent right row at or before it (a price as of a trade time, a user attribute as of an event). It is off by default: set `spark.sql.join.asofJoin.enabled=true`, otherwise the parser raises `UNSUPPORTED_FEATURE.ASOF_JOIN`. Only `INNER` and `LEFT OUTER` forms exist. [Joins: semantics and API](#joins) covers it in detail.
+- A `NEAREST BY` top-K join (for each left row, up to K right rows ranked by a distance or similarity expression) was added in Spark 4.2 (SPIP SPARK-56395). The syntax in the JOIN reference is `{ APPROX | EXACT } NEAREST [ num_results ] BY { DISTANCE | SIMILARITY } ranking_expression`. On releases before 4.2, write it as a join plus `row_number()` and `QUALIFY`.
 
-Both avoid the quadratic blow-up of the hand-written version. Check the exact clause syntax in the release's SQL reference before using it, since both are recent.
+Both replace the hand-written window plus self-join. Check the exact clause syntax in the release's SQL reference before using them, since both are recent.
 
 **Reshaping nested data.** `UNNEST` and `JSON_TABLE` (Spark 4.3) are table-valued constructs: `UNNEST` expands an array into rows in the standard SQL way (the long-standing `explode` and `LATERAL VIEW` do the same job), and `JSON_TABLE` turns a JSON document into relational rows and columns with path expressions, instead of a chain of `get_json_object` or `from_json` calls.
 
-**Reading changes (`CHANGES` clause).** For tables whose catalog supports change tracking, the `CHANGES` clause reads row-level inserts, updates and deletes from a starting version (`SELECT * FROM t CHANGES FROM VERSION 5`, which parses on Spark 4.3.0), in plain SQL. It is the SQL face of change data capture, and it depends on the table format and catalog: a plain Parquet table has no change history to read. See [Data sources, file formats and layout](#io) and the lakehouse notes in the [Data Engineering course](index.html#lakehouse) for how Delta and Iceberg track versions.
+**Reading changes (`CHANGES` clause).** For tables whose catalog supports change tracking, the `CHANGES` clause reads row-level inserts, updates and deletes from a starting version (for example `SELECT * FROM t CHANGES FROM VERSION 5`; the clause came with the DataSource V2 change-data-capture API in Spark 4.2, SPARK-55948), in plain SQL. It is the SQL face of change data capture, and it depends on the table format and catalog: a plain Parquet table has no change history to read. See [Data sources, file formats and layout](#io) and the lakehouse notes in the [Data Engineering course](index.html#lakehouse) for how Delta and Iceberg track versions.
 
 > **Tip:** version gates are the usual way this goes wrong. A notebook that uses `QUALIFY` or pipe aggregates works on your laptop (4.3) and fails on a cluster still on 3.5 with a parse error. Print `spark.version` in the first cell and keep a compatibility table for the platform you target.
 
@@ -327,14 +327,14 @@ A catalog is a library's card index. The card does not hold the book; it says wh
 spark.sql("CREATE TABLE sales_m (id INT, country STRING, amount DOUBLE DEFAULT 0.0) USING parquet PARTITIONED BY (country)")
 spark.sql("INSERT INTO sales_m (id, country) VALUES (1,'IN')")           # amount filled from DEFAULT
 spark.sql("ANALYZE TABLE sales_m COMPUTE STATISTICS FOR COLUMNS id, amount")
-spark.sql("DESCRIBE EXTENDED sales_m").show()   # Type MANAGED, Provider parquet, Statistics 1496 bytes, 2 rows (after a second insert)
+spark.sql("DESCRIBE EXTENDED sales_m").show()   # shows Type MANAGED, Provider parquet and, after ANALYZE, a Statistics line with bytes and rows
 ```
 
 Note that partition columns move to the end of the schema (`id, amount, country`), a Hive-era rule that surprises people who `INSERT ... SELECT *` with columns in another order.
 
 **DDL options.** `PARTITIONED BY` creates directory partitions (Hive-style `country=IN/`); choose low-cardinality columns. `CLUSTERED BY (col) INTO n BUCKETS` buckets files by hash so joins and aggregations on that column can skip the shuffle (see [Joins](#joins)). **Default column values** (Spark 3.4) fill omitted columns on `INSERT`. **Generated columns** and **table constraints** (`CHECK`, `PRIMARY KEY` and `FOREIGN KEY` declarations; DataSource V2, Spark 4.1) depend on the table format: a constraint is enforced only if the connector implements it. Plain Parquet tables do not support them.
 
-**Row-level statements.** `MERGE INTO`, `UPDATE` and `DELETE` need a table whose connector supports row-level operations: Delta Lake, Apache Iceberg and Apache Hudi do; a Parquet or ORC directory does not. On 4.3.0 `UPDATE` on a `USING parquet` table fails with `UNSUPPORTED_FEATURE.TABLE_OPERATION`. A typical upsert is `MERGE INTO silver.customers t USING updates s ON t.customer_id = s.customer_id WHEN MATCHED AND s.op = 'D' THEN DELETE WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'D' THEN INSERT *`. Spark 4.2 adds `INSERT INTO ... REPLACE ON` and `REPLACE USING` (replace the target rows that match, then insert) and `WITH SCHEMA EVOLUTION` (let new source columns extend the target schema). See [Data sources, file formats and layout](#io) and the [Data Engineering lakehouse chapter](index.html#lakehouse) for how the formats implement this.
+**Row-level statements.** `MERGE INTO`, `UPDATE` and `DELETE` need a table whose connector supports row-level operations: Delta Lake, Apache Iceberg and Apache Hudi do; a Parquet or ORC directory does not. On 4.3.0 `UPDATE` on a `USING parquet` table fails with `UNSUPPORTED_FEATURE.TABLE_OPERATION`. A typical upsert is `MERGE INTO silver.customers t USING updates s ON t.customer_id = s.customer_id WHEN MATCHED AND s.op = 'D' THEN DELETE WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'D' THEN INSERT *`. Spark 4.2 adds `INSERT INTO ... REPLACE ON` and `REPLACE USING` (SPARK-56001) (replace the target rows that match, then insert) and `WITH SCHEMA EVOLUTION` (let new source columns extend the target schema; on `MERGE` since 4.0, SPARK-47627, and accepted on `INSERT` in the current grammar). See [Data sources, file formats and layout](#io) and the [Data Engineering lakehouse chapter](index.html#lakehouse) for how the formats implement this.
 
 **Statistics.** The optimizer's choices (broadcast or not, join order) rest on size estimates. With no statistics it knows only file sizes and guesses selectivity. `ANALYZE TABLE t COMPUTE STATISTICS` records row count and size; `... FOR COLUMNS a, b` adds distinct counts, min, max, null counts and lengths; `spark.sql.statistics.histogram.enabled` (off by default) adds histograms. Join reordering needs `spark.sql.cbo.enabled=true` and `spark.sql.cbo.joinReorder.enabled=true`; both default to `false` (verified on 4.3.0). `spark.sql.autoBroadcastJoinThreshold` (10 MB by default) compares against these estimates. AQE corrects many mistakes at run time, but accurate statistics still help the first plan.
 

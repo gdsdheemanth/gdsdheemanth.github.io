@@ -49,7 +49,7 @@ Three limits bound a broadcast, and they fail differently:
 
 | Limit | Value | How it fails |
 |---|---|---|
-| Hard cap on one broadcast | 8 GB (rows plus hash table) | Job fails with a message that the table is larger than 8 GB |
+| Cap on one broadcast | `spark.sql.maxBroadcastTableSize`, 8 GB by default (since 4.1.0; before that a fixed 8 GB), plus a row cap of 512 million rows (about 341 million for keys that are not a single long) | Job fails with a message that the table is larger than the cap |
 | Collection to the driver | Driver heap, and `spark.driver.maxResultSize` for the collected bytes | Driver OOM or a result-size error before any executor starts joining |
 | Build time | `spark.sql.broadcastTimeout`, 300 s | Timeout error while waiting for the broadcast future |
 | Per-executor copy | Execution memory of each executor | Executor OOM, often only on the nodes hosting several tasks at once |
@@ -76,7 +76,7 @@ On Spark 4.3.0 a hint on the wrong side is silently dropped and the plan falls b
 
 **Failure shapes in the UI.** A broadcast that is too big usually shows as a long-running first job before the join stage, with the driver heap climbing in GC logs. A broadcast timeout shows as a job whose SQL-tab node `BroadcastExchange` has a data size and build time metric that dwarfs everything else: the build side was itself an expensive subquery. Raise the timeout only after you know why the build is slow.
 
-> **Interview:** "Why would you not just set the threshold to 2 GB?" A strong answer: the threshold governs estimated bytes, but the cost is paid in the hashed form, which is several times larger, on the driver (collect, build, serialize) and on every executor (deserialize, hold during the whole stage). Beyond memory there is the 8 GB hard cap, the 300-second build timeout and extra GC pressure on executors that also need execution memory for the large side. I would filter and project the dimension, check the estimate with `explain("cost")`, hint broadcast for a specific query rather than raise it globally, and rely on AQE for runtime conversion.
+> **Interview:** "Why would you not just set the threshold to 2 GB?" A strong answer: the threshold governs estimated bytes, but the cost is paid in the hashed form, which is several times larger, on the driver (collect, build, serialize) and on every executor (deserialize, hold during the whole stage). Beyond memory there is the 8 GB default cap (`spark.sql.maxBroadcastTableSize`), the 300-second build timeout and extra GC pressure on executors that also need execution memory for the large side. I would filter and project the dimension, check the estimate with `explain("cost")`, hint broadcast for a specific query rather than raise it globally, and rely on AQE for runtime conversion.
 :::
 
 ::: check
@@ -87,7 +87,7 @@ The large side is neither shuffled nor sorted. Each task probes an in-memory has
 Only the left side. A hint on the preserved right side is ignored and Spark plans a sort-merge join instead.
 
 ?? Name two limits that apply even when the threshold is raised.
-The 8 GB cap on a single broadcast, and the driver and executor memory needed to hold the hashed relation. The 300-second `spark.sql.broadcastTimeout` also applies to building it.
+The cap on a single broadcast (8 GB by default), and the driver and executor memory needed to hold the hashed relation. The 300-second `spark.sql.broadcastTimeout` also applies to building it.
 :::
 
 ::: resources
@@ -134,7 +134,7 @@ ShuffledHashJoin [id#0L], [k#3L], Inner, BuildRight      SortMergeJoin [id#0L], 
 ::: deeper
 **Why the build side matters.** Sort-merge treats both sides symmetrically. Shuffle hash join does not: it hashes the build side and streams the other, so choosing the smaller side as build is the difference between a modest hash table and an OOM. The planner picks build side by estimated size, honouring join-type rules (a left outer join builds the right side, since the left must be streamed to preserve its rows). Hints name the build side directly.
 
-**Reading skew.** In a sort-merge join the Spark UI shows the tail: one task of the join stage with a shuffle read size and spill far larger than the median. Skewed-join handling in AQE splits such a partition on one side and replicates the other side's matching rows (the shuffle reader in the final plan is marked as skew-handling). It applies to sort-merge joins and, by default, not to shuffle hash join. The full treatment is in [Adaptive Query Execution](#aqe).
+**Reading skew.** In a sort-merge join the Spark UI shows the tail: one task of the join stage with a shuffle read size and spill far larger than the median. Skewed-join handling in AQE splits such a partition on one side and replicates the other side's matching rows (the shuffle reader in the final plan is marked as skew-handling). On Spark 4.3.0 the rule (`OptimizeSkewedJoin`) matches sort-merge joins and shuffle hash joins, and also the streamed side of a broadcast hash join when the local shuffle reader is disabled. The full treatment is in [Adaptive Query Execution](#aqe).
 
 **Memory accounting.** The hash table of a shuffle hash join and the sorter of a sort-merge join both draw from execution memory under the unified model in [Memory management](#memory), and they compete with other consumers in the same executor. Spilled bytes appear on the stage page as "Spill (memory)" and "Spill (disk)".
 
@@ -211,7 +211,7 @@ Add a coarse bucket key to both sides, explode intervals across the buckets they
 - Repo: [CartesianProductExec.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/joins/CartesianProductExec.scala) · pairwise partition combination
 - Docs: [SQL reference: JOIN](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html) · join types and syntax
 - Book: [The Internals of Spark SQL: JoinSelection](https://books.japila.pl/spark-sql-internals/execution-planning-strategies/JoinSelection/) · the strategy that picks BNLJ or Cartesian as the last resort
-- Blog: [Spark Internals stories: Join without pain](https://vinodkc.github.io/sparklearning/joins/join_optimization_patterns.html) · join optimisation patterns including range-style joins
+- Blog: [Spark Internals stories: Join without pain](https://vinodkc.github.io/sparklearning/joins/join_optimization_patterns.html) · join optimisation patterns: broadcast, shuffled hash, bucketing, AQE conversion, skew, partition pruning
 :::
 
 ## Choosing and avoiding the shuffle
@@ -412,7 +412,7 @@ It reduces the rows the join must shuffle and process to the join grain, so a bi
 
 ::: resources
 - Book: [The Internals of Spark SQL: dynamic partition pruning](https://books.japila.pl/spark-sql-internals/dynamic-partition-pruning/) · the DPP rule and its subquery
-- Blog: [Spark Internals stories: Join without pain](https://vinodkc.github.io/sparklearning/joins/join_optimization_patterns.html) · patterns such as pre-aggregation and key shaping
+- Blog: [Spark Internals stories: Join without pain](https://vinodkc.github.io/sparklearning/joins/join_optimization_patterns.html) · join patterns including bucketing, AQE conversion, skew handling and partition pruning
 - Docs: [Spark SQL performance tuning](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · adaptive execution and join settings
 - Repo: [InjectRuntimeFilter.scala](https://github.com/apache/spark/blob/master/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/optimizer/InjectRuntimeFilter.scala) · where bloom filters are injected
 - Docs: [SPARK-11150: Dynamic partition pruning](https://issues.apache.org/jira/browse/SPARK-11150) · the original design discussion
@@ -427,7 +427,7 @@ It reduces the rows the join must shuffle and process to the join grain, so a bi
 |---|---|
 | Large table joined to small dimension | Broadcast hash join; filter and project the dimension first |
 | Auto-broadcast limit | `spark.sql.autoBroadcastJoinThreshold`, 10 MB; estimate, not hashed size |
-| Hard limits of a broadcast | 8 GB, driver and executor memory, 300 s `broadcastTimeout` |
+| Limits of a broadcast | 8 GB default cap, driver and executor memory, 300 s `broadcastTimeout` |
 | Left outer join | Only the right side can be broadcast |
 | Right outer join | Only the left side can be broadcast |
 | Full outer join | No broadcast; sort-merge or shuffle hash |

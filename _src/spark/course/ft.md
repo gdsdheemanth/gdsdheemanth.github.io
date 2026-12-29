@@ -61,7 +61,7 @@ The checkpoint, not the source, is the system of record for progress. The Kafka 
 
 **Reading the files.** `offsets/N` is plain text, so `cat` shows the offset range of any batch. A common debugging move is to compare the end offsets of the last `offsets/` file with the topic's end offsets to measure lag by hand, or to find which batch contained a bad record.
 
-**Async progress tracking.** The Structured Streaming guide documents an option `asyncProgressTrackingEnabled` that writes the offset and commit entries asynchronously to cut per-batch latency. It trades away the exactly-once guarantee, and the guide lists restrictions, so treat it as a latency tool for use cases that tolerate duplicates.
+**Async progress tracking.** The Structured Streaming performance tips page documents an option `asyncProgressTrackingEnabled` (default false, with `asyncProgressTrackingCheckpointIntervalMs`, default 1000) that checkpoints progress asynchronously to cut per-batch latency. Its documented limitations are that it supports only stateless queries with a Kafka sink and that it does not give end-to-end exactly-once, so treat it as a latency tool for use cases that tolerate duplicates.
 
 > **Interview:** "What is in a checkpoint?" A good answer: the query id, a write-ahead offset log with one file per batch, a commit log with one marker per finished batch, source logs for sources that need them, and versioned state store files per operator and partition. Then add the key point: offsets are written before the batch and commits after, and the gap between them is what recovery uses.
 :::
@@ -79,7 +79,8 @@ In the checkpoint's `offsets/` files, not in Kafka consumer-group commits.
 
 ::: resources
 - Book: [The Internals of Spark Structured Streaming: offsets and metadata checkpointing](https://books.japila.pl/spark-structured-streaming-internals/offsets-and-metadata-checkpointing/) · how the offset and commit logs are written
-- Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/streaming/index.html) · checkpointing, triggers and async progress tracking
+- Docs: [Structured Streaming performance tips](https://spark.apache.org/docs/latest/streaming/performance-tips.html) · asynchronous progress tracking, its options and limitations
+- Docs: [Miscellaneous notes](https://spark.apache.org/docs/latest/streaming/additional-information.html) · configs such as `spark.sql.shuffle.partitions` that cannot change after a query has run
 - Repo: [MicroBatchExecution.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/runtime/MicroBatchExecution.scala) · the driver loop that writes the logs
 - Repo: [HDFSMetadataLog.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/checkpointing/HDFSMetadataLog.scala) · atomic rename of each log entry
 :::
@@ -169,8 +170,8 @@ Queries change: a bug is fixed, a column is added, a threshold moves. The rule o
 |---|---|
 | Adding or changing filters, projections and other stateless transformations | Changing stateful operators, their grouping keys, aggregate functions or state schema |
 | Changing the trigger interval | Changing `spark.sql.shuffle.partitions` for a stateful query (state is laid out per partition) |
-| Changing sink options (within limits) | Changing the sink type in incompatible ways, for example file output to Kafka |
-| Changing `maxOffsetsPerTrigger` and other rate limits | Changing the number or type of sources in some cases |
+| Changing sink options (within limits) | Changing the sink type in some directions, for example Kafka output to a file sink (the reverse, file sink to Kafka sink, is allowed and Kafka sees only the new data) |
+| Changing `maxOffsetsPerTrigger` and other rate limits | Changing the number or type of input sources, or the topics or files a source subscribes to |
 
 The guide marks many of these "depends on the exact change", so the safe habit is to test a change on a copy of the checkpoint (copy the folder, start the new code against the copy) before touching production. A mismatch surfaces at start as an error about the state schema, the number of partitions or the sink, not as silent wrong output. The dangerous ones are the *semantic* changes that compile and start fine: a changed filter on a stateful query keeps old state built under the old filter, and a changed UDF body is invisible to Spark.
 
@@ -209,7 +210,7 @@ Each batch writes several small files through a temp file and a rename, and rena
 
 ::: resources
 - Docs: [Recovery semantics after changes in a streaming query](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#recovery-semantics-after-changes-in-a-streaming-query) · which edits are allowed
-- Docs: [Structured Streaming programming guide](https://spark.apache.org/docs/latest/streaming/index.html) · start here for checkpoint options and async progress tracking
+- Docs: [Miscellaneous notes](https://spark.apache.org/docs/latest/streaming/additional-information.html) · `spark.sql.shuffle.partitions` and the state store provider class cannot change after the query has run
 - Book: [Streaming state store internals](https://books.japila.pl/spark-structured-streaming-internals/) · state layout and providers
 - Repo: [CheckpointFileManager.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/streaming/checkpointing/CheckpointFileManager.scala) · atomic file writes and the pluggable manager
 :::

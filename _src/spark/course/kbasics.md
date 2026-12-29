@@ -24,7 +24,7 @@ Picture a ledger book where entries are only ever added at the bottom and each l
 
 [[fig:kLog]]
 
-**Why a log.** A log has the simplest possible write path: append at the end. Appends are sequential disk writes, which are fast on both spinning disks and SSDs, and the operating system page cache turns reads of recent data into memory reads. A log is also immutable, so any number of readers can read the same data at different positions without locks or copies. Jay Kreps' essay on the log (linked below) and the original 2011 Kafka paper both start from this argument: a log is a universal integration primitive, the point where many systems agree on one ordered history of events.
+**Why a log.** A log has the simplest possible write path: append at the end. Appends are sequential disk writes, which are fast on both spinning disks and SSDs, and the operating system page cache turns reads of recent data into memory reads. A log is also immutable, so any number of readers can read the same data at different positions without locks or copies. Jay Kreps' essay on the log (linked below) makes this argument: a log is a universal integration primitive, the point where many systems agree on one ordered history of events. The original 2011 Kafka paper (also linked) describes the log-per-partition design that Kafka built on it.
 
 **The vocabulary.**
 
@@ -316,9 +316,9 @@ No. Retention is independent of consumption; data stays until time or size limit
 ::: resources
 - Docs: [Kafka design: log compaction](https://kafka.apache.org/43/design/design/) · guarantees, tombstones, lag settings
 - Docs: [Topic configs](https://kafka.apache.org/43/configuration/topic-configs/) · retention, segment and cleaner settings with defaults
-- Blog: [Kafka in a Nutshell](https://sookocheff.com/post/kafka/kafka-in-a-nutshell/) · retention and log structure
+- Blog: [Kafka in a Nutshell](https://sookocheff.com/post/kafka/kafka-in-a-nutshell/) · topics, partitions and replication overview (does not cover retention or compaction)
 - Book: [I Heart Logs](https://www.oreilly.com/library/view/i-heart-logs/9781491909379/) · Jay Kreps, logs and tables
-- Docs: Lakehouse tables for long-term history: [Data Engineering course, Lakehouse](index.html#lakehouse) · when to land Kafka data in Iceberg or Delta instead of keeping it in topics
+- Course: [Data Engineering course, Lakehouse](index.html#lakehouse) · lakehouse tables for long-term history: when to land Kafka data in Iceberg or Delta instead of keeping it in topics
 :::
 
 ### Kafka compared with queues, Pulsar and Kinesis

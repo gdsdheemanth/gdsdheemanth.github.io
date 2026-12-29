@@ -103,7 +103,7 @@ Each commit costs coordinator round trips and a marker write to every partition 
 - Blog: [Exactly-once semantics in Kafka](https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/) · idempotence plus transactions, and what "exactly-once" claims
 - Spec: [KIP-98](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · design doc: APIs, the log format, the state machine
 - Docs: [The Internals of Apache Kafka: transactions](https://books.japila.pl/kafka-internals/transactions/) · documents Kafka 3.6; good for the class-level view
-- Docs: [Kafka broker configuration](https://kafka.apache.org/documentation/#brokerconfigs) · the `transaction.*` settings above
+- Docs: [Kafka broker configuration](https://kafka.apache.org/43/configuration/broker-configs/) · the `transaction.*` settings above
 - Repo: [apache/kafka transaction-coordinator](https://github.com/apache/kafka/tree/trunk/transaction-coordinator) · config classes and coordinator code
 :::
 
@@ -163,7 +163,7 @@ Delayed writes from an earlier transaction could land in the next one or create 
 - Spec: [KIP-890: Transactions Server-Side Defense](https://cwiki.apache.org/confluence/display/KAFKA/KIP-890%3A+Transactions+Server-Side+Defense) · hanging transactions, verification, epoch bump per transaction, transaction versions
 - Blog: [Transactions in Apache Kafka](https://www.confluent.io/blog/transactions-apache-kafka/) · zombie fencing as first described
 - Repo: [TransactionVersion.java](https://github.com/apache/kafka/blob/trunk/server-common/src/main/java/org/apache/kafka/server/common/TransactionVersion.java) · the `transaction.version` feature levels
-- Docs: [Kafka producer configuration](https://kafka.apache.org/documentation/#producerconfigs) · `transactional.id`, `transaction.timeout.ms`
+- Docs: [Kafka producer configuration](https://kafka.apache.org/43/configuration/producer-configs/) · `transactional.id`, `transaction.timeout.ms`
 :::
 
 ### Control markers, the LSO and read_committed
@@ -230,7 +230,7 @@ It sits behind an open transaction's first offset, which is above the LSO, so it
 ::: resources
 - Blog: [Transactions in Apache Kafka](https://www.confluent.io/blog/transactions-apache-kafka/) · how readers filter with the transaction index
 - Spec: [KIP-98](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · control batches, LSO and the aborted-transactions index
-- Docs: [Kafka consumer configuration](https://kafka.apache.org/documentation/#consumerconfigs) · `isolation.level`
+- Docs: [Kafka consumer configuration](https://kafka.apache.org/43/configuration/consumer-configs/) · `isolation.level`
 - Docs: [The Internals of Apache Kafka: transactions](https://books.japila.pl/kafka-internals/transactions/) · markers and producer state
 - Repo: [ProducerStateManager.java](https://github.com/apache/kafka/blob/trunk/storage/src/main/java/org/apache/kafka/storage/internals/log/ProducerStateManager.java) · per-PID transaction state on the leader
 :::
@@ -274,7 +274,7 @@ Where does the loop go wrong? Three rules:
 
 [[fig:ktxn_boundary]]
 
-**Kafka Streams** does all of this for you. Setting `processing.guarantee=exactly_once_v2` makes each stream thread use one transactional producer for all the tasks it owns, and commit consumed offsets, state-store changelog writes and output records in a single transaction at every commit interval (`commit.interval.ms`, which drops to 100 ms when exactly-once is on, against 30 s for at-least-once). Local state (RocksDB) is rebuilt from the changelog topic, which is part of the same transaction, so a failed attempt's changelog writes are aborted and the store is consistent after restart. `exactly_once_v2` depends on KIP-447 and replaced the earlier one-producer-per-task mode (`exactly_once`, `exactly_once_beta`). Brokers must support it, and Streams reads its inputs with `read_committed` under this setting. The wider Streams story is in [Kafka Streams, Connect and the ecosystem](#kstreams); end-to-end failure handling in [Fault tolerance in streaming](#ft).
+**Kafka Streams** does all of this for you. Setting `processing.guarantee=exactly_once_v2` makes each stream thread use one transactional producer for all the tasks it owns, and commit consumed offsets, state-store changelog writes and output records in a single transaction at every commit interval (`commit.interval.ms`, which drops to 100 ms when exactly-once is on, against 30 s for at-least-once). Local state (RocksDB) is rebuilt from the changelog topic, which is part of the same transaction, so a failed attempt's changelog writes are aborted and the store is consistent after restart. `exactly_once_v2` depends on KIP-447 and replaced the earlier one-producer-per-task modes (`exactly_once`, `exactly_once_beta`); current `StreamsConfig` accepts only `at_least_once` and `exactly_once_v2`. Brokers must support it, and Streams reads its inputs with `read_committed` under this setting. The wider Streams story is in [Kafka Streams, Connect and the ecosystem](#kstreams); end-to-end failure handling in [Fault tolerance in streaming](#ft).
 
 > **Pitfall:** The throughput cost is real. A transaction every 100 ms means up to ten commit round trips per second per thread, and all output is delayed by up to the commit interval for `read_committed` consumers. Raising `commit.interval.ms` in a Streams app trades latency for fewer commits.
 
@@ -305,10 +305,10 @@ Seek the consumer back to the last committed offsets, otherwise the aborted batc
 
 ::: resources
 - Spec: [KIP-447: Producer scalability for exactly once semantics](https://cwiki.apache.org/confluence/display/KAFKA/KIP-447%3A+Producer+scalability+for+exactly+once+semantics) · group metadata and `exactly_once_v2`
-- Docs: [Kafka Streams: processing guarantees](https://kafka.apache.org/documentation/streams/developer-guide/config-streams.html#processing-guarantee) · `exactly_once_v2` and related settings
+- Docs: [Kafka Streams: processing guarantees](https://kafka.apache.org/43/streams/developer-guide/config-streams/#processing-guarantee) · `exactly_once_v2` and related settings
 - Blog: [Exactly-once semantics in Kafka](https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/) · the consume-transform-produce argument
 - Spec: [KIP-618: Exactly-once support for source connectors](https://cwiki.apache.org/confluence/display/KAFKA/KIP-618%3A+Exactly-Once+Support+for+Source+Connectors) · Connect source offsets in a transaction
-- Docs: [Kafka design: message delivery semantics](https://kafka.apache.org/documentation/#semantics) · the official statement of the guarantees
+- Docs: [Kafka design: message delivery semantics](https://kafka.apache.org/43/design/design/#message-delivery-semantics) · the official statement of the guarantees
 :::
 
 ### Handling transaction errors
@@ -369,7 +369,7 @@ The commit may already have been decided by the coordinator; the right reaction 
 ::: resources
 - Spec: [KIP-1050: Consistent error handling for Transactions](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1050%3A+Consistent+error+handling+for+Transactions) · the categories and exception classes
 - Spec: [KIP-890: Transactions Server-Side Defense](https://cwiki.apache.org/confluence/display/KAFKA/KIP-890%3A+Transactions+Server-Side+Defense) · why some errors became fatal
-- Docs: [KafkaProducer Javadoc](https://kafka.apache.org/documentation/#producerapi) · the documented exception behaviour of transactional methods
+- Docs: [KafkaProducer Javadoc](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html) · the documented exception behaviour of transactional methods
 - Docs: [confluent-kafka Producer API](https://docs.confluent.io/platform/current/clients/confluent-kafka-python/html/index.html#confluent_kafka.Producer) · `init_transactions` and friends in Python
 :::
 
@@ -396,7 +396,7 @@ The lakehouse formats give you the second pattern almost for free: an Iceberg or
 
 **Spark Structured Streaming** shows the boundary clearly. Its Kafka *source* does not commit offsets to Kafka: it stores them in its own checkpoint, and on restart replays from the checkpoint, so each micro-batch is exactly-once with respect to *its own state* provided the sink is idempotent or transactional. Its Kafka *sink* does not use Kafka transactions: a retried task can write the same records again, so the sink is **at-least-once**, and the standard remedy is a unique id in the record for downstream deduplication. Spark's file and Delta sinks reach exactly-once because they commit per batch id.
 
-Kafka itself is moving to cover more of the boundary. **KIP-939** ("Support Participation in 2PC") adds a transaction mode in which an external system acts as coordinator: the producer prepares a Kafka transaction and an external coordinator decides to complete or abort it, so a database and Kafka can commit together. In the Kafka source this is the producer setting `transaction.two.phase.commit.enable` and the broker setting of the same name, default `false`, and with it the client-side `transaction.timeout.ms` is not used. Treat it as the building block for connectors that need to commit with an external database, not as a general replacement for idempotent sinks.
+Kafka itself is moving to cover more of the boundary. **KIP-939** ("Support Participation in 2PC") adds a transaction mode in which an external system acts as coordinator: the producer prepares a Kafka transaction and an external coordinator decides to complete or abort it, so a database and Kafka can commit together. In the Kafka source this is the producer setting `transaction.two.phase.commit.enable` and the broker setting of the same name, default `false`; with it enabled, transactions started by that client never expire, and the client rejects an explicitly configured `transaction.timeout.ms`. Treat it as the building block for connectors that need to commit with an external database, not as a general replacement for idempotent sinks.
 
 > **Pitfall:** Calling a pipeline "exactly-once" without naming the boundary. The honest claim is "exactly-once from topic to topic" or "exactly-once effect in table X because writes are keyed upserts". An interviewer will probe for it.
 

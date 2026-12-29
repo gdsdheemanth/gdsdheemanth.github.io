@@ -200,7 +200,7 @@ The guarantees that follow, and that you should be able to recite:
 ::: deeper
 **The cleaner thread can die.** If it hits an unexpected error, for example a corrupt batch or a record too large for the I/O buffer, the thread stops and the log is marked uncleanable; compaction on other partitions may continue but this one silently stops shrinking. The symptom is disk usage growing on a compacted topic and a nonzero `uncleanable-partitions-count` metric. Check broker logs for `kafka-log-cleaner-thread` errors.
 
-**Source map.** `kafka.log.LogCleaner` and its inner `CleanerThread` drive the loop; `Cleaner` does the copy; `LogCleanerManager` chooses what to clean and keeps the checkpoint; the key-hash map is `SkimpyOffsetMap`, named for its lossy simplicity: it stores a hash only, so two keys with the same 16-byte hash would be confused, which is considered negligible.
+**Source map.** In current trunk these are Java classes in the `storage` module (package `org.apache.kafka.storage.internals.log`): `LogCleaner` and its inner `CleanerThread` drive the loop, a `Cleaner` does the copy, `LogCleanerManager` chooses what to clean and keeps the checkpoint, and the key-hash map is `SkimpyOffsetMap`, named for its lossy simplicity: it stores a hash only, so two keys with the same 16-byte hash would be confused, which is considered negligible.
 
 
 **Not supported with tiered storage.** Topics with `cleanup.policy=compact` cannot enable remote storage; see the next topic.

@@ -24,7 +24,7 @@ Two collections cover current Spark in depth: Jacek Laskowski's class-by-class b
 Think of a street atlas for a city you already live in. It does not tell you a story about the city; it tells you the name of every street, what joins to what and where each one starts. You do not read an atlas from page one. You look up the street you are standing on. The Japila books are an atlas of Spark's code: one page per class, each saying what the class is for, what it holds and who calls it.
 :::
 
-**What it is.** *The Internals of Spark* is a series of online books at books.japila.pl, written and maintained by Jacek Laskowski and published as static sites. The main books are *The Internals of Spark Core*, *The Internals of Spark SQL* and *The Internals of Spark Structured Streaming*. Smaller books in the same style cover PySpark, Spark Connect, Delta Lake and Apache Kafka (a Unity Catalog book exists in the series too). The series home, with the full list, is the "All books in the series" link below. As of November 2026 the Core book documents Spark 4.2; the SQL book also documents 4.2; the Structured Streaming book documents 4.2 as a preview; the Spark Connect book documents 4.1; the PySpark book stays at 3.5; and the Kafka book documents 3.6, the ZooKeeper era.
+**What it is.** *The Internals of Spark* is a series of online books at books.japila.pl, written and maintained by Jacek Laskowski and published as static sites. The main books are *The Internals of Spark Core*, *The Internals of Spark SQL* and *The Internals of Spark Structured Streaming*. Smaller books in the same style cover PySpark, Spark Connect, Delta Lake and Apache Kafka (a Unity Catalog book exists in the series too). The series home, with the full list, is the "All books in the series" link below. As of November 2026 the Core book documents Spark 4.2; the SQL book documents 4.3; the Structured Streaming book documents 4.2 as a preview; the Spark Connect book documents 4.1; the PySpark book stays at 3.5; and the Kafka book documents 3.6, the ZooKeeper era.
 
 **Why it is the top pick.** It is the only long-form resource kept in step with Spark releases, and its organization follows the code: nearly every page is named after a class or a configuration property. That makes it the closest thing to reading the source with a guide beside you. The right way to use it is as a reference. When this course says "the `DAGScheduler` registers the shuffle with the `MapOutputTrackerMaster`", the Japila page for each of those classes lists the fields, the methods and the call sites that make the sentence true.
 
@@ -63,7 +63,7 @@ The pairing with this course is direct: scheduling pages go with [Execution mode
 
 ::: check
 ?? Which of the Japila books is closest to current for Spark 4.x, and which are pinned to older versions?
-The Core and SQL books document Spark 4.2, Structured Streaming 4.2 (as a preview) and Spark Connect 4.1. The PySpark book is at 3.5 and the Kafka book at 3.6, so both predate changes such as Arrow-by-default `toPandas` and KRaft-only Kafka 4.0.
+The Core book documents Spark 4.2, the SQL book 4.3, Structured Streaming 4.2 (as a preview) and Spark Connect 4.1. The PySpark book is at 3.5 and the Kafka book at 3.6, so both predate changes such as Arrow-by-default `toPandas` and KRaft-only Kafka 4.0.
 
 ?? You want to know which shuffle writer Spark picks for a `reduceByKey` on an RDD. Which book and which pages?
 The Spark Core book: `SortShuffleManager` (where the writer is chosen) and then the page for the chosen writer, which is `SortShuffleWriter` because map-side combine rules out the other two.
@@ -183,7 +183,7 @@ Imagine the exploded diagram in a repair manual for a 2014 engine. The newer eng
 | Hash-based shuffle, one file per map task per reducer; `spark.shuffle.consolidateFiles` | Sort-based shuffle (default since 1.2) with one data and one index file per map task; hash shuffle removed in 2.0 |
 | `HttpBroadcast` served from the driver | `TorrentBroadcast` only (default since 1.1; `HttpBroadcast` removed in 2.0) |
 | Akka actors and `spark.akka.frameSize` | Netty-based `RpcEnv` (default since 1.6; Akka removed in 2.0); `spark.rpc.message.maxSize` |
-| `CacheManager` reads and stores cached partitions | `BlockManager.getOrElseUpdate` (since 2.0) |
+| `CacheManager` reads and stores cached partitions | `BlockManager.getOrElseUpdate` since 2.0 (SPARK-12817), now named `getOrElseUpdateRDDBlock` and called from `RDD.getOrCompute` |
 | Static memory split: `spark.storage.memoryFraction`, `spark.shuffle.memoryFraction` | `UnifiedMemoryManager` (since 1.6) with `spark.memory.fraction`; the legacy static mode was removed in 3.0 |
 | `SparkContext` as entry point, RDDs as main API | `SparkSession` (2.0), DataFrames and Spark SQL; Spark Connect clients have no RDD API at all |
 | `spark.yarn.executor.memoryOverhead` | `spark.executor.memoryOverhead` (2.3) |
@@ -206,7 +206,7 @@ Imagine the exploded diagram in a repair manual for a 2014 engine. The newer eng
 The dependency model (narrow versus shuffle), stage construction at shuffle boundaries, the flow from submission to task result, and the cache-then-checkpoint reasoning. Class names and the shuffle write path have changed.
 
 ?? What replaced `HttpBroadcast`, Akka and `CacheManager`?
-`TorrentBroadcast` (default since 1.1; `HttpBroadcast` removed in 2.0), the Netty-based `RpcEnv` (default since 1.6; Akka removed in 2.0) and `BlockManager.getOrElseUpdate` (since 2.0).
+`TorrentBroadcast` (default since 1.1; `HttpBroadcast` removed in 2.0), the Netty-based `RpcEnv` (default since 1.6; Akka removed in 2.0) and `BlockManager.getOrElseUpdate` (since 2.0, now `getOrElseUpdateRDDBlock`).
 
 ?? Why does `checkpoint()` run a second job?
 It writes the RDD to reliable storage after the first action has finished, by running a job that recomputes it, which is why you cache before checkpointing.
@@ -236,8 +236,8 @@ This is the cheat card you read in the corridor before the interview, not the te
 
 | Level | What the answer should contain |
 |---|---|
-| Senior | The execution model (driver, executors, stages, tasks), how Catalyst plans a query, what a shuffle costs, and at least one skew fix backed by evidence from the Spark UI |
-| Staff | Everything above plus sizing a cluster per workload, comparing Spark with Flink, DuckDB or a warehouse for the problem at hand, reasoning about speculation, object-store commit protocols and cost trade-offs |
+| Senior | The execution model (driver, executors, stages, tasks), the role of Catalyst, why shuffles are expensive, and at least one skew mitigation; real debugging examples from the Spark UI are valued |
+| Staff | Everything above plus designing cluster configurations per workload, comparing Spark with Flink, DuckDB or Snowflake for the problem at hand, discussing speculative execution, dynamic allocation, S3 commit protocols and cost |
 
 Use the table as a self-test. After finishing a topic, ask whether you can give the senior answer without notes and whether you can add the staff layer, which [Tuning methodology and resource sizing](#method), [Data system design](#design) and [Technology comparison questions](#compare) work on.
 
@@ -245,7 +245,7 @@ Use the table as a self-test. After finishing a topic, ask whether you can give 
 
 **The sibling pages.** The Kafka deep dive covers partitioning, consumer groups, offsets, exactly-once and leveled expectations. The Airflow deep dive covers components, executors and TaskFlow. Both are public. The Kafka page pairs with [Kafka architecture fundamentals](#kbasics) and [Transactions and exactly-once semantics](#ktxn); the Airflow page with the orchestration material in the Data Engineering course (`index.html#design`).
 
-**Caveats.** The page is a summary, so treat its numbers as illustrations: "10 to 100 times faster" figures are rough. The default `spark.sql.autoBroadcastJoinThreshold` is 10 MB; raising it to hundreds of MB works only if the driver and executors have memory to hold the table, and Spark refuses to broadcast a table above 8 GB. The Kafka page never mentions KRaft and shows replication factor 3 with `min.insync.replicas=2` as recommended settings; they are good production choices, not defaults. The Airflow page describes Airflow 2, so assets, DAG versioning and the API server that arrived in Airflow 3 are absent. Use this course's [Physical join strategies](#joinphys) and [Data skew: detection and fixes](#skew) for depth.
+**Caveats.** The page is a summary, so treat its numbers as illustrations: "10 to 100 times faster" figures are rough. The default `spark.sql.autoBroadcastJoinThreshold` is 10 MB; raising it to hundreds of MB works only if the driver and executors have memory to hold the table, and by default Spark refuses to broadcast a table above 8 GB (`spark.sql.maxBroadcastTableSize`). The Kafka page never mentions KRaft and shows replication factor 3 with `min.insync.replicas=2` as recommended settings; they are good production choices, not defaults. The Airflow page describes Airflow 2, so assets, DAG versioning and the API server that arrived in Airflow 3 are absent. Use this course's [Physical join strategies](#joinphys) and [Data skew: detection and fixes](#skew) for depth.
 
 ::: deeper
 **What "evidence from the Spark UI" means in a senior answer.** A skew claim is credible only with numbers: the task-duration distribution on the stage page (median versus max), shuffle read size per task and the number of tasks that spilled. "One task read 4 GB while the median read 40 MB" is evidence; "I think the key is skewed" is a guess. [Data skew: detection and fixes](#skew) and [Spark UI mastery](#ui) show how to read it.
@@ -259,7 +259,7 @@ Use the table as a self-test. After finishing a topic, ask whether you can give 
 
 ::: check
 ?? What does DataVidhya say separates a senior answer from a staff answer?
-Senior: execution model, Catalyst, shuffle cost and one skew fix with UI evidence. Staff: also sizing per workload, comparing Spark with Flink, DuckDB or a warehouse, and reasoning about speculation, object-store commit protocols and cost.
+Senior: execution model, Catalyst, shuffle cost and one skew mitigation, with Spark UI debugging examples valued. Staff: also cluster design per workload, comparing Spark with Flink, DuckDB or Snowflake, and speculation, dynamic allocation, S3 commit protocols and cost.
 
 ?? Which DataVidhya deep dives are public?
 Spark, Kafka and Airflow. The Flink, Delta Lake, Iceberg, Debezium, dbt, Snowflake and orchestrator pages are premium.
@@ -290,7 +290,7 @@ A first-year textbook from a few editions ago. It explains the basics gently and
 | Statement or style in the book | Correct for Spark 4.x |
 |---|---|
 | Pair RDDs cannot spill to disk | Wrong even in 2015: aggregations have spilled since Spark 0.9 through `ExternalAppendOnlyMap` |
-| `OFF_HEAP` storage is experimental | No longer experimental |
+| `OFF_HEAP` storage is experimental | The RDD programming guide still labels `OFF_HEAP` "(experimental)" today; it also needs `spark.memory.offHeap.enabled` and a size |
 | One `cache()` default | RDD `cache()` defaults to `MEMORY_ONLY`, but DataFrame `cache()` defaults to `MEMORY_AND_DISK` |
 | `SparkContext` and RDDs as the entry point | `SparkSession`, DataFrames and Spark SQL; Spark Connect clients have no RDD API |
 | Java listings | Several save results through the wrong variables, so do not copy them |
@@ -417,7 +417,7 @@ The DataVidhya Spark page, to rehearse what a senior answer covers and what a st
 
 | Need | Source |
 |---|---|
-| Current class-by-class detail | Japila books: Core and SQL (4.2), Streaming (4.2 preview), Connect (4.1) |
+| Current class-by-class detail | Japila books: Core (4.2), SQL (4.3), Streaming (4.2 preview), Connect (4.1) |
 | PySpark or Kafka internals | Japila PySpark (3.5) and Kafka (3.6), with corrections for Arrow and KRaft |
 | A narrative second explanation | Vinod KC stories (62 articles), after checking the corrections table |
 | The design shape of a job | JerryLead chapters 2 to 4, 7 (Spark 1.0.2) |
@@ -447,7 +447,7 @@ Python UDFs are deterministic by default and `asNondeterministic()` opts out. Th
 :::
 
 ?? A solution to 2
-`BlockManager.getOrElseUpdate` (since 2.0); the Netty-based `RpcEnv` (default since 1.6, Akka removed in 2.0); `TorrentBroadcast` (default since 1.1, `HttpBroadcast` removed in 2.0).
+`BlockManager.getOrElseUpdate` (since 2.0, now `getOrElseUpdateRDDBlock`); the Netty-based `RpcEnv` (default since 1.6, Akka removed in 2.0); `TorrentBroadcast` (default since 1.1, `HttpBroadcast` removed in 2.0).
 
 ::: try
 **3. Build a path.** You have two weeks before an interview and know the DataFrame API but not scheduling or shuffle. Choose six readings in order and give one reason for each.

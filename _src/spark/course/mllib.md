@@ -88,7 +88,7 @@ The scaler's mean and standard deviation were computed using test rows, which le
 - Docs: [Feature extraction, transformation and selection](https://spark.apache.org/docs/latest/ml-features.html) · every built-in feature transformer with examples
 - Docs: [Model selection and tuning](https://spark.apache.org/docs/latest/ml-tuning.html) · `CrossValidator`, `TrainValidationSplit` and parallelism
 - Paper: [MLlib: Machine Learning in Apache Spark](https://arxiv.org/abs/1505.06807) · the design paper for the library
-- Source: [pyspark/ml/pipeline.py](https://github.com/apache/spark/blob/master/python/pyspark/ml/pipeline.py) · how `fit` and `transform` walk the stages
+- Repo: [pyspark/ml/pipeline.py](https://github.com/apache/spark/blob/master/python/pyspark/ml/pipeline.py) · how `fit` and `transform` walk the stages
 :::
 
 ### Feature transformers, persistence and tracking
@@ -150,7 +150,7 @@ A scoring job may be reading the old path; overwriting it changes results mid-ru
 - Docs: [ML persistence](https://spark.apache.org/docs/latest/ml-pipeline.html#ml-persistence-saving-and-loading-pipelines) · saving and loading pipelines and the compatibility rules
 - Docs: [MLflow tracking](https://mlflow.org/docs/latest/ml/tracking/) · runs, parameters, metrics and artefacts
 - Docs: [MLflow Model Registry](https://mlflow.org/docs/latest/ml/model-registry/) · versions, aliases and stage promotion
-- Source: [StringIndexer.scala](https://github.com/apache/spark/blob/master/mllib/src/main/scala/org/apache/spark/ml/feature/StringIndexer.scala) · ordering and `handleInvalid` logic
+- Repo: [StringIndexer.scala](https://github.com/apache/spark/blob/master/mllib/src/main/scala/org/apache/spark/ml/feature/StringIndexer.scala) · ordering and `handleInvalid` logic
 :::
 
 ## Training and scoring at scale
@@ -226,9 +226,9 @@ The training processes run on the driver machine, using its GPUs, instead of bei
 ::: resources
 - Docs: [TorchDistributor API](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.torch.distributor.TorchDistributor.html) · parameters, local and distributed mode
 - Docs: [DeepspeedTorchDistributor API](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.deepspeed.deepspeed_distributor.DeepspeedTorchDistributor.html) · parameters for DeepSpeed training
-- Docs: [Barrier execution mode](https://spark.apache.org/docs/latest/rdd-programming-guide.html#barrier-execution-mode) · scheduling rules for barrier stages
+- Docs: [Barrier execution mode settings](https://spark.apache.org/docs/latest/configuration.html#barrier-execution-mode) · `spark.barrier.sync.timeout` for `barrier()` calls (the scheduling rules are in the SPARK-24374 SPIP below)
 - Docs: [Stage level scheduling](https://spark.apache.org/docs/latest/configuration.html#stage-level-scheduling-overview) · CPU stages and GPU stages in one application
-- JIRA: [SPARK-24374 Barrier execution](https://issues.apache.org/jira/browse/SPARK-24374) · the SPIP behind `TorchDistributor`
+- Docs: [SPARK-24374 Barrier execution](https://issues.apache.org/jira/browse/SPARK-24374) · the SPIP behind `TorchDistributor`
 - Docs: [MLlib guide](https://spark.apache.org/docs/latest/ml-guide.html) · algorithms available in `pyspark.ml`
 :::
 
@@ -282,7 +282,7 @@ Steps to build a reliable scoring job:
 ::: deeper
 **What `predict_batch_udf` builds.** It wraps your function in a pandas UDF of the iterator-of-series kind, so the loader runs once when the first batch arrives in a worker and the Python worker is reused across tasks by default (`spark.python.worker.reuse` is true). If worker reuse is turned off, the model reloads for every task.
 
-**Python worker memory.** Where the cluster manager enforces container limits (YARN or Kubernetes), a Python worker above `spark.executor.pyspark.memory` plus overhead gets killed with exit code 137 or "container killed by YARN". The Spark UI shows the task as failed and executor-lost; the root cause is Python memory, not JVM heap.
+**Python worker memory.** Where the cluster manager enforces container limits (YARN or Kubernetes), Python memory is the usual suspect when containers die. If `spark.executor.pyspark.memory` is set, Spark limits each worker with Python's `resource` module (not enforced on Windows or macOS), so the model load fails with a `MemoryError` in the worker. If it is not set, Python shares the `spark.executor.memoryOverhead` space, and growth beyond it gets the container killed by YARN or Kubernetes (exit code 137 on Kubernetes). In both cases the root cause is Python memory, not JVM heap.
 
 > **Interview:** "Score 500 million rows with a scikit-learn model: how?" A strong answer: ship the model as a versioned artefact, use `predict_batch_udf` or `mapInPandas` so the model loads once per Python worker, feed it Arrow batches, size partitions and `spark.executor.pyspark.memory` for the number of model copies per executor, write the output as an overwrite of a keyed partition, and log the model version into the output so any prediction can be traced.
 :::
@@ -302,7 +302,7 @@ A single `array` column was passed, which Spark treats as a tensor input. Pass o
 - Docs: [predict_batch_udf](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.functions.predict_batch_udf.html) · signature, batch size and tensor shapes
 - Docs: [Pandas UDFs](https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html) · Arrow batching and the UDF types
 - Docs: [Python UDF performance and memory](https://spark.apache.org/docs/latest/configuration.html#runtime-environment) · `spark.executor.pyspark.memory` and worker reuse
-- JIRA: [SPARK-40264 predict_batch_udf](https://issues.apache.org/jira/browse/SPARK-40264) · the change that added it
+- Docs: [SPARK-40264 predict_batch_udf](https://issues.apache.org/jira/browse/SPARK-40264) · the change that added it
 - Docs: [mapInPandas](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrame.mapInPandas.html) · batch iterator control when `predict_batch_udf` is too rigid
 :::
 

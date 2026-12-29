@@ -36,13 +36,13 @@ Think of two offices in the same building that speak different languages. The JV
 | Option | Transfer format | Function called | Plan node | Typical use |
 |---|---|---|---|---|
 | Classic `@udf(useArrow=False)` | pickled rows, 100 per batch | once per row | `BatchEvalPython` | legacy code |
-| Arrow-optimized `@udf` | Arrow batches | once per row | `ArrowEvalPython` | default for plain `@udf` on Spark 4.3.0 |
+| Arrow-optimized `@udf` | Arrow batches | once per row | `ArrowEvalPython` | default for plain `@udf` since Spark 4.2 (SPARK-54555) |
 | `@pandas_udf` or Arrow UDF | Arrow batches, 10,000 rows | once per batch, on a `Series` or Arrow array | `ArrowEvalPython` | vectorised numeric or library work |
 | Built-in function or SQL expression | none | none, runs in the JVM | no Python node | everything that can be expressed |
 
 **Why pickle is slow.** For every row the JVM must convert an internal `UnsafeRow` into a Java object, pickle it, write it to the socket, and the worker unpickles it into Python objects, calls the function, pickles the result, and the JVM reads and converts it back. The number of Python objects created is proportional to rows times columns, and the interpreter pays reference counting and allocation for each. The batch size for this path is `spark.sql.execution.python.udf.maxRecordsPerBatch`, 100 by default. Small batches mean many socket round trips and per-batch overhead dominates.
 
-**Why Arrow is cheaper.** Arrow is a columnar, in-memory format with a defined byte layout. The JVM writes a batch of columns with the Arrow Java library; the worker reads it with PyArrow with no per-value parsing. For a pandas UDF the Arrow array becomes a pandas `Series` with little or no copying for numeric types, and the function runs once for the whole batch, so interpreter overhead per row disappears and NumPy or vectorised pandas code does the work. The batch size is `spark.sql.execution.arrow.maxRecordsPerBatch` (10,000 by default). Arrow-optimized `@udf` gets the cheaper transfer but still calls your Python function per row inside the worker, so its gain is smaller than a true vectorised function. On Spark 4.3.0, `spark.sql.execution.pythonUDF.arrow.enabled` is `true`, and `useArrow=False` on the decorator restores pickle for one function.
+**Why Arrow is cheaper.** Arrow is a columnar, in-memory format with a defined byte layout. The JVM writes a batch of columns with the Arrow Java library; the worker reads it with PyArrow with no per-value parsing. For a pandas UDF the Arrow array becomes a pandas `Series` with little or no copying for numeric types, and the function runs once for the whole batch, so interpreter overhead per row disappears and NumPy or vectorised pandas code does the work. The batch size is `spark.sql.execution.arrow.maxRecordsPerBatch` (10,000 by default). Arrow-optimized `@udf` gets the cheaper transfer but still calls your Python function per row inside the worker, so its gain is smaller than a true vectorised function. The configuration `spark.sql.execution.pythonUDF.arrow.enabled` defaults to `true` since Spark 4.2 (SPARK-54555; it was `false` before), and `useArrow=False` on the decorator restores pickle for one function.
 
 ```python
 f_pickle = udf(lambda v: v + 1, "long", useArrow=False)
@@ -276,7 +276,7 @@ When the object is not a table (a model, compiled regex), loaded once per task i
 
 ::: resources
 - Docs: [RDD programming guide: broadcast variables](https://spark.apache.org/docs/latest/rdd-programming-guide.html#broadcast-variables) · the Python `sc.broadcast` API and its caveats
-- Docs: [SQL performance tuning: join strategy hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints-for-sql-queries) · `BROADCAST` hints and the auto-broadcast threshold
+- Docs: [SQL performance tuning: join strategy hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints) · `BROADCAST` hints and the auto-broadcast threshold
 - Docs: [Spark SQL performance tuning](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · `spark.sql.autoBroadcastJoinThreshold` and AQE
 - Repo: [TorrentBroadcast.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/broadcast/TorrentBroadcast.scala) · how broadcast blocks are distributed
 - Book: [The Internals of Spark SQL: broadcast joins](https://books.japila.pl/spark-sql-internals/) · physical operators for broadcast hash joins

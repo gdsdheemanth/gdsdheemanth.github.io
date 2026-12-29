@@ -28,7 +28,7 @@ Imagine a moving company sending eight movers to empty eight rooms. Seven rooms 
 
 [[fig:uiStage]]
 
-1. **Summary Metrics for Completed Tasks** (stage detail page). It lists the minimum, 25th percentile, median, 75th percentile and maximum of task duration, GC time, shuffle read size and spill. Skew shows as a maximum hundreds of times the median while the 75th percentile is normal:
+1. **Summary Metrics for Completed Tasks** (stage detail page). It lists the minimum, 25th percentile, median, 75th percentile and maximum of task duration, GC time, shuffle read size and spill. Skew shows as a maximum far above the median while the 75th percentile is normal (illustrative values):
 
 | Metric | Min | 25th | Median | 75th | Max |
 |---|---|---|---|---|---|
@@ -215,7 +215,7 @@ Skewed `groupBy` or window functions (a key must stay whole), and full outer joi
 
 ::: resources
 - Docs: [Optimizing skew join (AQE)](https://spark.apache.org/docs/latest/sql-performance-tuning.html#optimizing-skew-join) · the skewJoin settings and defaults
-- Docs: [Join strategy hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints-for-sql-queries) · BROADCAST and other hints
+- Docs: [Join strategy hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html#join-strategy-hints) · BROADCAST and other hints
 - Repo: [OptimizeSkewedJoin.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/adaptive/OptimizeSkewedJoin.scala) · the rule that creates the partial reducer specs
 - Docs: [Spark internals deep dive: skew and AQE](https://datavidhya.com/learn/de-system-design/technology-deep-dives/spark-internals/) · DataVidhya, AQE and skew in context
 - Book: [Mastering Spark SQL: Adaptive Query Execution](https://books.japila.pl/spark-sql-internals/adaptive-query-execution/) · Jacek Laskowski, how AQE rules and stages fit together
@@ -363,7 +363,7 @@ Use a `REBALANCE` hint or add a random component to the repartition so several t
 
 ::: resources
 - Docs: [Optimizing skew join (AQE)](https://spark.apache.org/docs/latest/sql-performance-tuning.html#optimizing-skew-join) · confirms what AQE covers and what it does not
-- Docs: [Rebalancing partitions in AQE](https://spark.apache.org/docs/latest/sql-performance-tuning.html#optimizing-skewed-partitions-in-rebalancepartitions) · REBALANCE and optimizeSkewsInRebalancePartitions
+- Docs: [Rebalancing partitions in AQE](https://spark.apache.org/docs/latest/sql-performance-tuning.html#splitting-skewed-shuffle-partitions) · REBALANCE and optimizeSkewsInRebalancePartitions
 - Docs: [Partitioning hints](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-hints.html) · REPARTITION, COALESCE and REBALANCE hints
 - Repo: [HashAggregateExec.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/aggregate/HashAggregateExec.scala) · the partial and final aggregate operators
 - Blog: [Spark Internals stories: The data skew story](https://vinodkc.github.io/sparklearning/partitioning/data_skew_story.html) · Vinod KC
@@ -389,7 +389,7 @@ raw = (spark.readStream.format("kafka")
        .option("minPartitions", 48).option("maxOffsetsPerTrigger", 5_000_000).load())
 ```
 
-This snippet needs the `spark-sql-kafka-0-10` package on the classpath; it compiles as Python but was not run against a broker. The trade-off of `minPartitions` is that splitting a range breaks the one-consumer-per-partition reuse of Kafka consumers inside executors, so enable it only when skew is measured. Splitting by offset also means a task no longer sees all records of a Kafka partition in order, which matters only if the downstream logic relies on within-partition order without a key-based shuffle.
+This snippet needs the `spark-sql-kafka-0-10` package on the classpath; it compiles as Python but was not run against a broker. The Kafka guide describes `minPartitions` as a hint (the task count is only approximately that value), so enable it only when skew is measured. Splitting by offset also means a task no longer sees all records of a Kafka partition in order, which matters only if the downstream logic relies on within-partition order without a key-based shuffle.
 
 **Skewed state.** In a stateful operator (`groupBy` with a streaming aggregation, `dropDuplicates`, stream-stream joins, `flatMapGroupsWithState`) the state is partitioned by the grouping key with `spark.sql.shuffle.partitions` partitions, and each partition has its own state store instance in one task. A hot key makes one state store partition big: more memory, a bigger RocksDB instance, bigger checkpoint deltas and a slower commit. The signals are a micro-batch duration dominated by one task, uneven `numRowsTotal` and memory per state partition in `StreamingQueryProgress` (`stateOperators`), and long state commit times. The number of state partitions is fixed in the checkpoint for the life of the query, so changing `spark.sql.shuffle.partitions` needs a new checkpoint. Mitigate by reducing what a key holds: aggregate with bounded state, add a watermark and time bucket to the key so old state is cleared, pre-aggregate upstream, or split a hot key with a salt and merge periodically downstream. State internals are in [State store internals](#statestore) and the operators in [Stateful processing](#stateful).
 

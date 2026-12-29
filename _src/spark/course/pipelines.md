@@ -70,7 +70,7 @@ The snippet needs the `spark-sql-kafka-0-10` package and a Delta or Iceberg cata
 ::: deeper
 **Why one query per layer, not one giant query.** A single query that reads Kafka and writes bronze, silver and gold in one `foreachBatch` is tempting, but it ties three failure domains to one checkpoint. A schema bug in the silver logic fails the whole batch, bronze receives nothing, and Kafka offsets stop advancing. Bronze as its own query means consumption always continues. The cost is that silver reads bronze as a streaming *table* source, so its latency is the sum of two commit intervals.
 
-**Streaming reads from Iceberg and Delta.** Silver reads bronze with `spark.readStream.table("bronze.orders_raw")`. Both table formats expose append-only commits as a stream of micro-batches. Iceberg's streaming read follows snapshots and, by default, fails if it meets a snapshot that is not an append (an overwrite or delete), unless you set options to skip them; Delta behaves the same with `ignoreDeletes` and `ignoreChanges`. This matters for compaction: a maintenance job that rewrites data files produces replace-type snapshots, which Iceberg's streaming reader skips by design, but a deliberate bronze overwrite must be handled by recreating the downstream checkpoint.
+**Streaming reads from Iceberg and Delta.** Silver reads bronze with `spark.readStream.table("bronze.orders_raw")`. Both table formats expose append-only commits as a stream of micro-batches. Iceberg's streaming read follows snapshots and, by default, fails if it meets an overwrite or delete snapshot, unless you set `streaming-skip-overwrite-snapshots` or `streaming-skip-delete-snapshots` to `true`; Delta behaves the same with `ignoreDeletes` and `ignoreChanges`. This matters for compaction: a maintenance job that rewrites data files produces replace-type snapshots, which Iceberg's streaming reader skips by design, but a deliberate bronze overwrite must be handled by recreating the downstream checkpoint.
 
 **Small files.** A one-minute trigger writing to an object store creates one file per write task per batch. With 24 write tasks that is 24 files a minute, about 35,000 files a day per table. Query planning time, metadata size and `LIST` calls on MinIO all grow with file count. Compact on a schedule (Iceberg `CALL catalog.system.rewrite_data_files`, Delta `OPTIMIZE`) and expire old snapshots; schedule them as batch jobs on a different cluster slice so they do not compete with the stream. The longer discussion is in [lakehouse formats](index.html#lakehouse).
 
@@ -94,7 +94,7 @@ When one sink is slow or flaky and must not delay the others. Separate queries r
 
 ::: resources
 - Blog: [Uber's Big Data Platform](https://www.uber.com/blog/uber-big-data-platform/) · Uber's description of ingestion, a data lake and layered tables at scale
-- Blog: [Real-time exactly-once ad event processing](https://www.uber.com/blog/real-time-exactly-once-ad-event-processing/) · Uber's end-to-end exactly-once design from Kafka through Spark to the serving store
+- Blog: [Real-time exactly-once ad event processing](https://www.uber.com/blog/real-time-exactly-once-ad-event-processing/) · Uber's end-to-end exactly-once design with Kafka, Flink and Pinot (a different engine from Spark, useful for the idempotent-sink and replay ideas)
 - Docs: [What is the medallion lakehouse architecture](https://www.databricks.com/glossary/medallion-architecture) · bronze, silver and gold definitions
 - Docs: [Iceberg Spark structured streaming](https://iceberg.apache.org/docs/latest/spark-structured-streaming/) · streaming reads and writes, fanout, commit behaviour
 - Docs: [Trino Iceberg connector](https://trino.io/docs/current/connector/iceberg.html) · querying the tables directly
@@ -418,7 +418,7 @@ A pipeline is a set of pipes joined end to end, and water flows only as fast as 
 | Records per batch | 20,000 x 60 s | 1.2 million records, about 1.2 GB |
 | Kafka partitions | target 2 MB/s per partition on the consumer side, 20 / 2 | at least 10; choose 24 for growth and a divisible task count |
 | Spark read tasks | one per partition, or more with `minPartitions` | 24 |
-| Shuffle partitions (silver MERGE or aggregation) | 1.2 GB per batch, aim for 100 to 200 MB per task | 8 to 12 (not the default 200) |
+| Shuffle partitions (silver MERGE or aggregation) | 1.2 GB per batch, aim for 100 to 200 MB per task | 6 to 12 (not the default 200) |
 | Bronze Parquet per batch | 1.2 GB / 5 | about 240 MB, about 10 MB per file over 24 tasks |
 | Files per day, bronze | 1,440 batches x 24 files | about 35,000, compacted to about 1,400 files of 256 MB |
 | Bronze growth | 240 MB x 1,440 | about 345 GB a day, about 10 TB a month |
@@ -520,7 +520,7 @@ latest = batch.withColumn("rn", F.row_number().over(w)).filter("rn = 1").drop("r
 :::
 
 ?? Answer to 2
-Ingress is 10 MB/s, so at 2 MB/s per partition use at least 5, choose 12. A one-minute batch is 300,000 records or about 600 MB, so 4 to 6 shuffle partitions at 100 to 200 MB each. With 12 write tasks per batch there are 17,280 files a day before compaction (1,440 x 12); compact to roughly 128 to 256 MB files.
+Ingress is 10 MB/s, so at 2 MB/s per partition use at least 5, choose 12. A one-minute batch is 300,000 records or about 600 MB, so 3 to 6 shuffle partitions at 100 to 200 MB each. With 12 write tasks per batch there are 17,280 files a day before compaction (1,440 x 12); compact to roughly 128 to 256 MB files.
 
 ::: try
 **3. Replay under retention.** Kafka keeps 7 days. A silver bug dropped orders with a null coupon code for 10 days. Write the plan to repair silver and gold.

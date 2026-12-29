@@ -296,7 +296,7 @@ Sometimes the files exist and nobody can change them yet: a vendor feed, a legac
 A delivery van that is allowed to carry a fixed load will not make one trip per envelope. A dispatcher bundles envelopes until the van is reasonably full, and counts each envelope as a little heavier than it looks, because picking it up takes time. Spark's file reader is that dispatcher: it bundles small files into one task and pretends each file is a few megabytes heavier than its real size.
 :::
 
-For file sources (Parquet, ORC, JSON, CSV and others) Spark does not create one task per file. It lists the files, splits each splittable file into chunks and then packs chunks into read partitions with a **first-fit** approach in the file-scan planning code (`FilePartition`). Three settings decide the packing:
+For file sources (Parquet, ORC, JSON, CSV and others) Spark does not create one task per file. It lists the files, splits each splittable file into chunks and then packs chunks into read partitions with a greedy "Next Fit Decreasing" approach (files sorted largest first, a partition closed when the next file would overflow it) in `FilePartition`. Three settings decide the packing:
 
 | Setting | Default | Meaning |
 |---|---|---|

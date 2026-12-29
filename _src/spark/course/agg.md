@@ -59,7 +59,7 @@ The lower node is the partial phase (`partial_sum`), the upper node the final ph
 
 **Why `collect_list` is not cheap.** Its partial result is the list itself. Partial aggregation shrinks nothing (every row still ends up inside some list), the shuffle moves roughly all values, and the final phase builds one list per key in one task's memory. A skewed key makes one list gigabytes long. Use it only when the output genuinely needs the collection, and keep it off keys with unbounded group size. Compare `groupBy().sum()` (one small value per key per input task) with `groupBy().agg(collect_list(...))` (the whole column).
 
-> **Pitfall:** Under ANSI mode, which is the default from Spark 4.0 (`spark.sql.ansi.enabled`), integer `sum` and `avg` over large data can raise an overflow error instead of silently wrapping around. Use `try_sum` or cast to `decimal`/`double` if values can be huge, and expect division by zero to raise too.
+> **Pitfall:** Under ANSI mode, which is the default from Spark 4.0 (`spark.sql.ansi.enabled`), integer `sum` over large data can raise an overflow error instead of silently wrapping around. Use `try_sum` or cast to `decimal`/`double` if values can be huge, and expect division by zero to raise too.
 
 > **Tip:** `count(*)` counts rows, `count(col)` counts non-null values of `col`, and `count(DISTINCT col)` counts distinct non-null values. When a question says "how many users had a null email", `count(*) - count(email)` is the fast answer.
 
@@ -133,13 +133,13 @@ All three are implemented with an `Expand` operator again: each row is copied on
 
 - The order of elements is **not guaranteed**, because rows reach the final task in whatever order the shuffle fetches blocks arrive. If order matters, sort afterwards (`array_sort`), or aggregate pairs `struct(ts, value)` and sort the array of structs.
 - `collect_set` removes duplicates; `collect_list` keeps them. Both skip nulls.
-- `array_agg` is the SQL-standard spelling of `collect_list`; its plan shows `collect_list`. The syntax `array_agg(x) IGNORE NULLS` runs on Spark 4.3.0, the version these examples were checked on; on older versions check the release notes before relying on it.
+- `array_agg` is the SQL-standard spelling of `collect_list`; its plan shows `collect_list`. The `IGNORE NULLS` and `RESPECT NULLS` modifiers on `array_agg` exist in the current source (`CollectList` has an `ignoreNulls` flag, and the parser accepts `(IGNORE | RESPECT) NULLS` on function calls); this page does not state the release that introduced them, so check the release notes before relying on them on older versions.
 - The whole group must fit in memory in one task, which is the root cause of many `OutOfMemoryError`s in the final stage of an aggregation.
 
 For "the latest value per key" prefer `max_by(value, ts)` over `collect_list` plus sorting: it keeps one value per key (a fixed-size buffer), so it is cheap and decomposable. `min_by`, `any_value` and `mode` (most frequent value) are similar one-value aggregates.
 
 ::: deeper
-**What `RewriteDistinctAggregates` really does.** The rule only fires when there are distinct aggregates. With exactly one distinct column set (even next to a `sum`) the plan I observed has no `Expand` and uses the two-exchange shape described above. With two or more distinct column sets the rule produces `Expand`. The source is in `catalyst/optimizer/RewriteDistinctAggregates.scala`; its header comment has worked examples of exactly the plan shape above and is worth reading before an interview that asks about distinct performance.
+**What `RewriteDistinctAggregates` really does.** The rule only fires when there are distinct aggregates. With exactly one distinct column set (even next to a `sum`) and no `FILTER` clause, the rule leaves the plan alone and the aggregation strategy builds the two-exchange shape described above (the source comment says so: "aggregation strategy can handle queries with a single distinct group without filter clause"). With two or more distinct column sets, or a distinct aggregate with a `FILTER` clause, the rule produces `Expand`. The source is in `catalyst/optimizer/RewriteDistinctAggregates.scala`; its header comment has worked examples of exactly the plan shape above and is worth reading before an interview that asks about distinct performance.
 
 **Reducing the `Expand` cost.** Four practical options, in order of preference. (1) Use `approx_count_distinct` where 1 to 5 percent error is acceptable. (2) Compute each distinct metric in a separate aggregation and join the small results; each runs without `Expand`, and the joins are over one row per key. (3) Pre-aggregate with `groupBy(k, a).agg(...)` yourself when the distinct column has low cardinality per key. (4) For cumulative or windowed distinct counts, store HLL sketches (`hll_sketch_agg`) per bucket and merge them with `hll_union_agg`.
 
@@ -199,7 +199,7 @@ A window function is like a teacher writing next to each pupil's name the pupil'
 
 > **Pitfall:** A window without `orderBy` computes over the **whole partition**, not a running frame. Adding `orderBy` silently changes the meaning of `sum`, `avg`, `first`, `last` and `collect_list` to running versions. Always state the frame explicitly when the result depends on it.
 
-> **Tip:** The cheapest top-N per group is not a full window result. For `row_number() <= N`, `rank() <= N` and `dense_rank() <= N` filters Spark inserts a `WindowGroupLimit` operator before and after the exchange (`spark.sql.optimizer.windowGroupLimitThreshold`, default `1000`, on in the installed 4.3.0), so each partition keeps only the top rows per key before the shuffle. I saw `WindowGroupLimit ... Partial` below the `Exchange` and `Final` above it for `row_number() <= 1`.
+> **Tip:** The cheapest top-N per group is not a full window result. For `row_number() <= N`, `rank() <= N` and `dense_rank() <= N` filters Spark inserts a `WindowGroupLimit` operator before and after the exchange (`spark.sql.optimizer.windowGroupLimitThreshold`, default `1000`, since 3.5.0, SPARK-37099), so each partition keeps only the top rows per key before the shuffle. The plan shows a `WindowGroupLimit` in `Partial` mode below the `Exchange` and one in `Final` mode above it.
 
 ::: deeper
 **Frame implementations.** `WindowExec` chooses a `WindowFunctionFrame` per frame specification: `UnboundedWindowFunctionFrame` (whole partition, computed once per partition and reused for every row), `UnboundedPrecedingWindowFunctionFrame` (frame grows from the first row: running aggregates update incrementally as the frame end advances), `UnboundedFollowingWindowFunctionFrame` (shrinks towards the end), `SlidingWindowFunctionFrame` (both bounds are offsets: a moving window) and `OffsetWindowFunctionFrame` (`lag`, `lead`, `nth_value`-style functions that read one specific row). The practical consequence is that the whole-partition and growing frames are linear in the partition size, while a sliding frame recomputes its aggregate over the frame rows for each output row, so its cost grows with the frame width. A 7-row moving average is fine; a 100,000-row moving frame is not.
@@ -226,7 +226,7 @@ An optimizer-inserted operator that keeps only the top rows per key before and a
 - Docs: [The Internals of Spark SQL: window functions](https://books.japila.pl/spark-sql-internals/window-functions/) · Jacek Laskowski on window specs, frames and `WindowExec`
 - Repo: [WindowExec.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/window/WindowExec.scala) · the operator and its buffer handling
 - Blog: [Introducing Window Functions in Spark SQL](https://www.databricks.com/blog/2015/07/15/introducing-window-functions-in-spark-sql.html) · the original Databricks write-up of the feature
-- Docs: [SPARK-37099](https://issues.apache.org/jira/browse/SPARK-37099) · design discussion of the window group limit optimization
+- Docs: [SPARK-37099](https://issues.apache.org/jira/browse/SPARK-37099) · "Introduce a rank-based filter to optimize top-k computation", fixed in 3.5.0, the `WindowGroupLimit` optimization
 :::
 
 ### Ranking, analytic functions and frames
@@ -337,9 +337,9 @@ The `sum` over `w` uses the default `RANGE` frame, which is fine here because ti
 ::: deeper
 **Pattern costs.** Top-N and latest-per-key shuffle all rows unless `WindowGroupLimit` applies (it applies to `rank`-family filters with a small limit, not to `lag` or running sums); `max_by` avoids the shuffle of whole rows because only the partial (value, ordering) pair moves. Sessionization and islands shuffle everything by user, so they inherit the skew of the busiest user: bots and test accounts are the usual hot keys, so filter or cap them first.
 
-**Median and percentiles at scale.** An exact median needs the values sorted per group, which means keeping them. `percentile(col, p)` is exact but its buffer holds a map from each distinct value to its count, so memory grows with the number of distinct values in the group. `percentile_approx(col, p, accuracy)` (alias `approx_percentile`) uses a quantile sketch of the Greenwald-Khanna family; `accuracy` defaults to `10000` and the relative error is `1/accuracy`. `median(col)` exists in Spark 3.4 and later. On 1 to 1000 split into two groups I got `percentile_approx` 499 and 500 against the exact 500.0 and 501.0 from `median`: the answer lies within the declared error, but not on the exact value, so quote it as approximate. Both are typed aggregates, so they plan as `ObjectHashAggregate`.
+**Median and percentiles at scale.** An exact median needs the values sorted per group, which means keeping them. `percentile(col, p)` is exact but its buffer holds a map from each distinct value to its count, so memory grows with the number of distinct values in the group. `percentile_approx(col, p, accuracy)` (alias `approx_percentile`) uses a quantile sketch of the Greenwald-Khanna family; `accuracy` defaults to `10000` and the relative error is `1/accuracy`. `median(col)` exists in Spark 3.4 and later. The approximate answer lies within the declared error but need not equal the exact value, so quote it as approximate. Both are typed aggregates, so they plan as `ObjectHashAggregate`.
 
-**`QUALIFY`.** SQL lets you filter on a window result without a subquery. It runs on Spark 4.3.0, the version these examples were checked on; on older versions check the release notes. In the DataFrame API you always use the two-step form.
+**`QUALIFY`.** SQL lets you filter on a window result without a subquery. The `QUALIFY` clause is in the current parser grammar; on older versions check the release notes. In the DataFrame API you always use the two-step form.
 
 ```sql
 SELECT * FROM e

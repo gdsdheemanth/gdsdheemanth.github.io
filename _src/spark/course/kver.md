@@ -12,7 +12,7 @@ This section is for engineers who run Kafka today and need to place its features
 
 [[fig:kafkaTimeline]]
 
-**A note on sources.** Every "release X introduced Y" statement here comes from the official upgrade notes on kafka.apache.org (the upgrade guide for each release), the release announcements, or the "released in" field of the KIP on the Kafka wiki. Where a KIP is mentioned, its number is given so you can read the design. The current line at the time of writing is Kafka 4.3 (22 May 2026), with 4.3.x patch releases after it.
+**A note on sources.** Every "release X introduced Y" statement here comes from the official upgrade notes on kafka.apache.org (the upgrade guide for each release), the release announcements, or the "released in" field of the KIP on the Kafka wiki. Where a KIP is mentioned, its number is given so you can read the design. The latest feature release at the time of writing is Kafka 4.4 (22 October 2026), with 4.3.x patch releases (4.3.2 on 23 October 2026) alongside it.
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
@@ -223,10 +223,10 @@ Early access in 3.6, production-ready in 3.9.
 
 Kafka 4.0 is the first major release since 3.0 and the first built on one deliberate idea: finish the migrations that 3.x started, then remove the old paths. ZooKeeper, the oldest message formats and the oldest protocol versions all go, and the new consumer protocol and share groups take over the roles that the 0.9-era design could not fill. The releases after 4.0 are smaller, and mostly move early-access features to production-ready.
 
-### 4.0 to 4.3 and the upgrade path
+### 4.0 to 4.4 and the upgrade path
 
 ::: plain
-Releases 3.x added the new rooms (KRaft, the new rebalance protocol, tiered storage) beside the old ones. Release 4.0 is the day the old rooms are locked: ZooKeeper is gone, ancient clients stop connecting, and the new consumer protocol is switched on. Releases 4.1 to 4.3 then furnish the new rooms: queues, a Streams rebalance protocol and operational polish.
+Releases 3.x added the new rooms (KRaft, the new rebalance protocol, tiered storage) beside the old ones. Release 4.0 is the day the old rooms are locked: ZooKeeper is gone, ancient clients stop connecting, and the new consumer protocol is switched on. Releases 4.1 to 4.4 then furnish the new rooms: queues, a Streams rebalance protocol and operational polish.
 :::
 
 **4.0 (18 March 2025).** The upgrade guide and release announcement list the following headline changes.
@@ -246,12 +246,15 @@ Releases 3.x added the new rooms (KRaft, the new rebalance protocol, tiered stor
 
 **4.3 (22 May 2026).** Operational polish and tiering. Cordoned log directories (KIP-1066) let you stop new partitions being placed on a disk that is being drained. A new dynamic broker config `follower.fetch.last.tiered.offset.enable` (default false) lets a fresh follower of a tiered-storage topic skip to the earliest offset not yet uploaded instead of re-fetching what is already remote (KIP-1023). Share groups get more configs (`share.delivery.count.limit`, `share.partition.max.record.locks`, `share.renew.acknowledge.enable`). Streams adds opt-in headers-aware state stores through `dsl.store.format`. OAuth client assertions are supported. `group.coordinator.rebalance.protocols` is deprecated and will be removed in 5.0, where protocols will be controlled only by feature versions (KIP-1237), and `kafka-streams-scala` is deprecated. Patch releases such as 4.3.2 carry fixes for critical Streams and tiered storage bugs, so run the newest patch of your line.
 
+**4.4 (22 October 2026).** The release announcement counts 25 KIPs. Notable items from it and the 4.4 upgrade guide: dead-letter queues for share groups (KIP-1191, active once the `share.version` feature is upgraded to 2), static membership for the Streams rebalance protocol (KAFKA-20169, which needs brokers and clients on 4.4), delayed upload for tiered storage through `remote.copy.lag.ms` and `remote.copy.lag.bytes` (KIP-1241), unregistering KRaft controllers (KIP-1312), deprecation of `broker.id` in favour of `node.id` (KIP-1232), and `kafka-cluster.sh api-versions` replacing `kafka-broker-api-versions.sh` (KIP-1220). The upgrade rules are unchanged: KRaft only, software and metadata at least 3.3.x, finalize with `kafka-features.sh upgrade --release-version 4.4`.
+
 | Release | Date | Headline |
 |---|---|---|
 | 4.0 | 18 Mar 2025 | KRaft only, KIP-848 GA, share groups early access, KIP-890, `linger.ms=5` |
 | 4.1 | 4 Sep 2025 | Share groups preview, Streams rebalance protocol early access |
 | 4.2 | 17 Feb 2026 | Share groups production-ready, Streams protocol production-ready (core), DLQs |
 | 4.3 | 22 May 2026 | Cordoned log dirs, tiered follower fetch, more share group configs |
+| 4.4 | 22 Oct 2026 | Share group DLQs, Streams protocol static membership, delayed tiered upload, `broker.id` deprecated |
 
 **Upgrade checklist from 3.x.**
 
@@ -288,6 +291,7 @@ Kafka 4.2 (early access in 4.0, preview in 4.1).
 - Blog: [Apache Kafka 4.0.0 release announcement](https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/) · official
 - Blog: [Apache Kafka 4.2.0 release announcement](https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/) · official
 - Blog: [Apache Kafka 4.3.0 release announcement](https://kafka.apache.org/blog/2026/05/22/apache-kafka-4.3.0-release-announcement/) · official
+- Blog: [Apache Kafka 4.4.0 release announcement](https://kafka.apache.org/blog/2026/10/22/apache-kafka-4.4.0-release-announcement/) · official, 25 KIPs
 - Docs: [Kafka upgrade guide](https://kafka.apache.org/documentation/#upgrade) · per-release notes and upgrade steps
 - Spec: [KIP-848: The Next Generation of the Consumer Rebalance Protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol) · broker-side assignment
 - Spec: [KIP-932: Queues for Kafka](https://cwiki.apache.org/confluence/display/KAFKA/KIP-932%3A+Queues+for+Kafka) · share groups
@@ -315,6 +319,7 @@ Kafka 4.2 (early access in 4.0, preview in 4.1).
 | 4.1 | Share groups preview, Streams protocol early access | Queues arrive |
 | 4.2 | Share groups production-ready, Streams protocol GA (core), DLQs | Kafka as a queue |
 | 4.3 | Cordoned log dirs, tiered follower fetch | Operations polish |
+| 4.4 | Share group DLQs, delayed tiered upload, Streams static membership | Queues and tiering mature |
 
 ### Practice
 

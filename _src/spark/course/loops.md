@@ -69,8 +69,8 @@ Inside the onsite, the round types repeat across companies even though the names
 :::
 
 ::: check
-?? Name the four things worth asking the recruiter in the first call.
-Which rounds and how many, which language you may use, whether a take-home or pairing round exists, and the format of the design round (whiteboard, document or drawing tool).
+?? Name the five things worth asking the recruiter in the first call.
+Which rounds and how many, which language you may use, whether a take-home exists, the format of the design round (whiteboard, document or drawing tool), and who you will meet.
 
 ?? Why should you not assume your loop matches a friend's?
 Companies change loops by team and over time, and the same round name can mean different content, so the recruiter's description is the only reliable source.

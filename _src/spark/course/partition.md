@@ -35,7 +35,7 @@ Imagine moving house with a team of removal workers. You do not give each worker
 | `spark.sql.files.minPartitionNum` | unset (default parallelism) | Suggested minimum partition count |
 | `spark.sql.files.maxPartitionNum` | unset | Suggested maximum; if the count would exceed it, the split size is raised |
 
-The split size is `maxSplitBytes = min(maxPartitionBytes, max(openCostInBytes, bytesPerCore))`, where `bytesPerCore = (total file bytes + number of files x openCostInBytes) / minPartitionNum`, and `minPartitionNum` falls back to the default parallelism (the total number of cores of the application). Splittable files are cut at multiples of `maxSplitBytes`. The pieces are then sorted by size, largest first, and packed greedily: a new partition starts when adding the next piece, charged at its size plus `openCostInBytes`, would exceed `maxSplitBytes`.
+The split size is `maxSplitBytes = min(maxPartitionBytes, max(openCostInBytes, bytesPerCore))`, where `bytesPerCore = (total file bytes + number of files x openCostInBytes) / minPartitionNum`, and `minPartitionNum` falls back to the default parallelism (the total number of cores of the application). Splittable files are cut at multiples of `maxSplitBytes`. The pieces are then sorted by size, largest first, and packed greedily: a new partition starts when the bytes already in it (each piece counted with its `openCostInBytes` added) plus the size of the next piece would exceed `maxSplitBytes` (`FilePartition.getFilePartitions`, "Next Fit Decreasing").
 
 Two consequences matter in practice. First, the 128 MB default is only reached when the data is large relative to the cluster. With 10 GB of Parquet and 40 cores, `bytesPerCore` is 250 MB, the limit applies and you get about 80 tasks. With 200 cores, `bytesPerCore` is 51 MB and the scan uses about 200 smaller tasks, because Spark prefers to keep every core busy. Second, small files are cheap to schedule only up to a point: each file counts as at least 4 MB, so a thousand 100 KB files are packed roughly 30 to a partition, not 1,000 to one.
 
@@ -112,7 +112,7 @@ The Spark 4.3.0 plans confirm the details: `repartition(4)` shows `Exchange Roun
 
 > **Pitfall:** `coalesce(1)` (and any small `coalesce(n)` after expensive work) shrinks the parallelism of the work *before* it, not only the write. When you must produce one file, use `repartition(1)`. The plan then has `Exchange SinglePartition`: the aggregation keeps its 200 partitions and only the cheap final copy to a single task is serial.
 
-**Hints in SQL.** The same operations exist as hints, which is useful for SQL-only pipelines, views and code that cannot be changed:
+**Hints in SQL.** The same operations exist as hints (plus `REBALANCE_BY_SIZE(size, ...)`, which takes an advisory partition size), which is useful for SQL-only pipelines, views and code that cannot be changed:
 
 ```sql
 SELECT /*+ REPARTITION(400, event_date) */ * FROM events;
@@ -323,7 +323,7 @@ for i in range(30):
 
 | | `cache()` / `persist()` | `localCheckpoint()` | `checkpoint()` |
 |---|---|---|---|
-| Stored | Executor memory and local disk | Executor storage (local disk by default) | Checkpoint directory on a shared file system |
+| Stored | Executor memory and local disk | Executor storage (`MEMORY_AND_DISK` by default; `localCheckpoint(eager, storageLevel)` lets you choose) | Checkpoint directory on a shared file system |
 | Lineage | Kept | Cut | Cut |
 | Survives executor loss | Yes, by recomputing | No: lost blocks cannot be rebuilt | Yes |
 | Survives application end | No | No | Files remain, but only the application itself can use them |
@@ -340,7 +340,7 @@ for i in range(30):
 > **Tip:** In a loop, checkpoint every N iterations rather than every one. Pick N from the point where plan or analysis time starts to grow noticeably (a few seconds per action is a good threshold), and `cache()` the state before the checkpoint if the same DataFrame is also read elsewhere.
 
 ::: deeper
-**Where it lives in the code.** `Dataset.checkpoint` calls `checkpoint(eager, reliableCheckpoint = true)`, which runs `queryExecution.toRdd`, calls `RDD.checkpoint()` (or `localCheckpoint()`), and if eager forces the job with `count()`. The RDD side is `ReliableRDDCheckpointData`, which writes the partitions through `ReliableCheckpointRDD.writeRDDToCheckpointDirectory`, and `LocalRDDCheckpointData`, which persists with a disk-based storage level and uses `LocalCheckpointRDD` as the new parent. The lineage is replaced by a `CheckpointRDD`, the DAG shrinks to a single `RDD`, and `RDD.isCheckpointed` becomes true. The result is wrapped in a `LogicalRDD`, which is the `Scan ExistingRDD` in the plan, and which also keeps the output partitioning and ordering when known.
+**Where it lives in the code.** `Dataset.checkpoint` calls `checkpoint(eager, reliableCheckpoint = true, storageLevel = None)`, which executes the physical plan to an RDD, calls `RDD.checkpoint()` (or, for the local variant, optionally `persist` with the requested level and then `localCheckpoint()`), and if eager runs `doCheckpoint()` right away, which is the job that writes the data. The RDD side is `ReliableRDDCheckpointData`, which writes the partitions through `ReliableCheckpointRDD.writeRDDToCheckpointDirectory`, and `LocalRDDCheckpointData`, which persists with a disk-backed storage level (`MEMORY_AND_DISK` unless the RDD is already persisted or a level is passed) and uses `LocalCheckpointRDD` as the new parent. The lineage is replaced by a `CheckpointRDD`, the DAG shrinks to a single `RDD`, and `RDD.isCheckpointed` becomes true. The result is wrapped in a `LogicalRDD`, which is the `Scan ExistingRDD` in the plan, and which also keeps the output partitioning and ordering when known.
 
 **Compression.** Reliable checkpoint blocks are compressed with the codec set in `spark.io.compression.codec` when `spark.checkpoint.compress` is true, which is its default on 4.3.0. The files can only be read by a Spark with the same setting, which matters only when moving a checkpoint directory between configurations (do not).
 

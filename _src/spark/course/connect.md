@@ -26,7 +26,7 @@ The third topic zooms out to the operator's view: running the server, how many c
 Classic Spark is like cooking in the restaurant kitchen: you stand next to the stove, you need the same equipment as the chefs, and if you faint the kitchen stops. Spark Connect is ordering from a menu through a hatch. You write down what you want on a ticket (the plan), pass it through, and plates come back. You never touch the stove, you do not need to know which model of oven they have, and several customers can use the same kitchen at once.
 :::
 
-**What the client contains.** Spark Connect was introduced in Spark 3.4 (SPIP SPARK-39375) and is much more complete in 4.x. The Python client is the `pyspark.sql.connect` package. In a full PySpark install it sits next to the classic implementation; in the `pyspark-client` package (Spark 4.0 and later) it is the only implementation, about 1.5 MB, with no JVM and no Spark jars. On Spark 4.3.0 `pyspark-client` requires Python 3.11 or newer. The client depends on `grpcio`, `protobuf`, `pandas` and `pyarrow`, not on Spark itself.
+**What the client contains.** Spark Connect was introduced in Spark 3.4 (SPIP SPARK-39375) and is much more complete in 4.x. The Python client is the `pyspark.sql.connect` package. In a full PySpark install it sits next to the classic implementation; in the `pyspark-client` package (Spark 4.0 and later) it is the only implementation, a package of under 2 MB (the 4.3.0 source package on PyPI is about 1.7 MB), with no JVM and no Spark jars. On Spark 4.3.0 `pyspark-client` requires Python 3.11 or newer. The client depends on `grpcio`, `protobuf`, `pandas` and `pyarrow`, not on Spark itself.
 
 **What a DataFrame is on the client.** A Connect `DataFrame` holds a reference to a plan object and nothing else, no data and no schema. `spark.read.table("sales.orders")` creates a `Read` node, `.filter(...)` wraps it in a `Filter` node whose condition is an expression tree of `UnresolvedAttribute` and literals, and so on. These nodes are messages defined in `.proto` files under `sql/connect/common/src/main/protobuf/spark/connect` in the Spark source (`relations.proto`, `expressions.proto`, `commands.proto`, `base.proto`). The proto definitions, not the Python code, are the real contract: Scala, Java, Go, Rust and Swift clients exist because the same messages can be generated in any language.
 
@@ -42,7 +42,7 @@ Classic Spark is like cooking in the restaurant kitchen: you stand next to the s
 | `ReattachExecute`, `ReleaseExecute` | Resume or free a running operation (next topic) |
 | `ReleaseSession`, `CloneSession` | End a session, or create one that starts as a copy |
 | `FetchErrorDetails` | Pull the server-side stack trace of an earlier error |
-| `GetStatus` | Ask about the state of operations (added in the 4.2 to 4.3 line) |
+| `GetStatus` | Ask about the state of operations (server side added in 4.2; REST endpoints for sessions and operations followed in 4.3) |
 
 **What happens on one action, step by step.**
 
@@ -50,7 +50,7 @@ Classic Spark is like cooking in the restaurant kitchen: you stand next to the s
 2. The gRPC stub sends `ExecutePlan` with the session id, a user id, an operation id and the plan, over one HTTP/2 stream.
 3. On the server `SparkConnectService` finds the `SessionHolder` for that session id (creating it on first use) and an `ExecuteHolder` for the operation, and starts it on a thread.
 4. `SparkConnectPlanner` translates the proto tree into an ordinary Catalyst `LogicalPlan` (still unresolved) and hands it to the session's classic `SparkSession`. From here on it is the standard path: analysis against the catalog, optimization, physical planning, `DAGScheduler`, tasks on executors.
-5. Results go back as a stream of `ExecutePlanResponse` messages. Row results are Arrow IPC batches, sized by `spark.sql.execution.arrow.maxRecordsPerBatch` (10,000 rows by default). Metrics, schema and observed-metric messages travel in the same stream.
+5. Results go back as a stream of `ExecutePlanResponse` messages. Row results are Arrow IPC batches, limited by `spark.sql.execution.arrow.maxRecordsPerBatch` (10,000 rows by default) and by size (`spark.connect.grpc.arrow.maxBatchSize`, 128 MiB by default, of which about 70% is used). Metrics, schema and observed-metric messages travel in the same stream.
 6. The client decodes the Arrow batches into a `pyarrow.Table` and then into a pandas DataFrame, a list of `Row`s, or just a count.
 
 Because plan translation is the only new step, the optimized plan and the physical plan of a Connect query are the same as for classic. `df.explain()` under Connect issues an `AnalyzePlan` call and prints the server's string.
@@ -71,7 +71,7 @@ The connection string `sc://host:port/;key=value` carries options: `use_ssl`, `t
 > **Pitfall:** Connect over plain gRPC is unencrypted and the bearer token is only as safe as the channel. On a shared platform terminate TLS (`use_ssl=true`) or put the server behind a gateway that does, and do not log connection strings with tokens.
 
 ::: deeper
-**Plan size and local data.** A plan is a message, and gRPC messages have limits. The server accepts inbound messages up to `spark.connect.grpc.maxInboundMessageSize` (128 MiB by default on 4.3.0) and refuses plans over `spark.connect.maxPlanSize`. Local data is the usual way to hit this: `spark.createDataFrame(pandas_df)` has to embed the rows in the plan. Spark handles this in layers. Small local relations are embedded inline. When the Arrow-serialized data is bigger than `spark.sql.session.localRelationCacheThreshold` (1,048,576 bytes by default) the client uploads it to the server as cached blocks through the artifact channel and the plan carries only a hash. Large relations are split into chunks of `spark.sql.session.localRelationChunkSizeBytes` (16 MiB) or `spark.sql.session.localRelationChunkSizeRows` (10,000 rows). On 4.3.0 a 300,000-row pandas DataFrame goes through `createDataFrame(...).count()` without trouble. The rule for production is still the same: data that is more than tens of megabytes belongs in storage, not in a client process.
+**Plan size and local data.** A plan is a message, and gRPC messages have limits. The server accepts inbound messages up to `spark.connect.grpc.maxInboundMessageSize` (128 MiB by default on 4.3.0) and refuses decompressed plans over `spark.connect.maxPlanSize` (an internal, static setting added in 4.1.0, 512 MiB by default). Local data is the usual way to hit this: `spark.createDataFrame(pandas_df)` has to embed the rows in the plan. Spark handles this in layers. Small local relations are embedded inline. When the Arrow-serialized data is bigger than `spark.sql.session.localRelationCacheThreshold` (1,048,576 bytes by default) the client uploads it to the server as cached blocks through the artifact channel and the plan carries only a hash. Large relations are split into chunks of `spark.sql.session.localRelationChunkSizeBytes` (16 MiB) or `spark.sql.session.localRelationChunkSizeRows` (10,000 rows). On 4.3.0 a 300,000-row pandas DataFrame goes through `createDataFrame(...).count()` without trouble. The rule for production is still the same: data that is more than tens of megabytes belongs in storage, not in a client process.
 
 **Where the first analysis happens.** Constructing `df.select("x")` on the client performs no analysis. Properties that need a schema (`df.columns`, `df.schema`, `df.dtypes`) call `AnalyzePlan` with a schema request, so each is a round trip, and the client caches nothing across plan changes. Two consequences follow: a loop that asks for `df.columns` after every transformation costs a round trip per step, and errors for a bad plan appear at the first schema or action call, which the behaviour topic returns to.
 
@@ -210,7 +210,7 @@ Managed platforms mostly use the second shape behind the scenes (a gateway alloc
 |---|---|---|
 | `spark.connect.grpc.binding.port` | 15002 | Where clients connect |
 | `spark.connect.grpc.maxInboundMessageSize` | 128 MiB | Largest gRPC message (plan plus embedded data) the server accepts |
-| `spark.connect.maxPlanSize` | a byte limit, see the configuration docs | Maximum size of a decoded plan |
+| `spark.connect.maxPlanSize` | 512 MiB (internal, static, since 4.1.0) | Maximum size of a decompressed plan |
 | `spark.connect.session.manager.defaultSessionTimeout` | 1 hour (3,600,000 ms) | How long an idle session's state is kept |
 | `spark.connect.execute.reattachable.senderMaxStreamDuration` | 2 minutes (120,000 ms) | How long a single result stream stays open before the client must reattach |
 | `spark.sql.session.localRelationCacheThreshold` | 1,048,576 bytes | When a client's local data is cached on the server instead of embedded in each plan |
@@ -357,7 +357,7 @@ Connect is like a standard electrical socket. The plug (client) and the power st
 
 | Package | Contents | When to use |
 |---|---|---|
-| `pyspark-client` | Connect client only, about 1.5 MB, no JVM, no Spark jars (Spark 4.0 and later; 4.3.0 needs Python 3.11 or newer) | Applications, services, notebooks and CI jobs that only talk to a remote server |
+| `pyspark-client` | Connect client only, under 2 MB, no JVM, no Spark jars (Spark 4.0 and later; 4.3.0 needs Python 3.11 or newer) | Applications, services, notebooks and CI jobs that only talk to a remote server |
 | `pyspark[connect]` | Full PySpark plus the extra dependencies for the Connect client (`grpcio`, `protobuf`, `pandas`, `pyarrow`) | Code that must run in both modes, tests, local development with `remote("local")` |
 
 With full PySpark installed, `SparkSession.builder.remote(...)` or the `SPARK_REMOTE` environment variable picks the Connect implementation (`pyspark.sql.connect.session`), while the plain builder gives the classic one (`pyspark.sql.session`). Code written against the public `pyspark.sql.SparkSession` type works with both, which is how libraries stay portable. The `spark.api.mode` setting selects classic or Connect without code changes; check the documentation of your Spark version for how it behaves with a local master before relying on it in tests.
@@ -399,7 +399,7 @@ With full PySpark installed, `SparkSession.builder.remote(...)` or the `SPARK_RE
 The protocol is protobuf: fields are only added, unknown fields are ignored, and new capabilities use new RPCs, so the client and server share the common subset; features beyond the server's version fail or are unavailable.
 
 ?? What is the difference between `pyspark-client` and `pyspark[connect]`?
-`pyspark-client` is the JVM-free Connect client alone (about 1.5 MB). `pyspark[connect]` is the full PySpark (classic and Connect) with the Connect dependencies, suited to code and tests that run in both modes.
+`pyspark-client` is the JVM-free Connect client alone (under 2 MB). `pyspark[connect]` is the full PySpark (classic and Connect) with the Connect dependencies, suited to code and tests that run in both modes.
 
 ?? Why can Spark ML work over Connect when `_java_obj` cannot exist on the client?
 Models and estimators stay on the server and the client holds an id, calling `fit` and `transform` remotely; the server keeps them in a per-session ML cache.

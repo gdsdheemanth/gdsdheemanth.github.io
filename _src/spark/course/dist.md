@@ -196,8 +196,8 @@ In flight, all current events share today's date, so one task gets everything. O
 ::: resources
 - Book: [Designing Data-Intensive Applications](https://dataintensive.net/) · Kleppmann: partitioning, replication, consistency
 - Docs: [Spark SQL performance tuning](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · shuffle partitions, AQE coalescing, join hints
-- Docs: [Kafka design: the producer](https://kafka.apache.org/documentation/#design_producer) · load balancing and partitioning by key
-- Wiki: [KIP-480: Sticky Partitioner](https://cwiki.apache.org/confluence/display/KAFKA/KIP-480%3A+Sticky+Partitioner) · how keyless records are spread
+- Docs: [Kafka design: the producer](https://kafka.apache.org/documentation/#theproducer) · load balancing and partitioning by key
+- Article: [KIP-480: Sticky Partitioner](https://cwiki.apache.org/confluence/display/KAFKA/KIP-480%3A+Sticky+Partitioner) · how keyless records are spread
 - Paper: [Consistent Hashing and Random Trees](https://www.cs.princeton.edu/courses/archive/fall09/cos518/papers/chash.pdf) · Karger et al., the original idea
 - Paper: [Dynamo: Amazon's Highly Available Key-value Store](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) · virtual nodes and replication on a ring
 :::
@@ -227,7 +227,7 @@ Measured locally (100,000 rows, key 0 holding 40%, 4 partitions): `repartition(4
 
 > **Pitfall:** Salting does not help operations that need all values of a key together in one place (`collect_list`, exact `count(distinct)`, window functions per key). For those, change the algorithm (approximate distinct, pre-aggregation) or restructure the work.
 
-**Stragglers and speculative execution.** A straggler is a task slower than its peers for a reason that is not the data: a failing disk, a noisy neighbour, a long garbage collection, a throttled network card. **Speculative execution** (`spark.speculation`, default `false`) lets the scheduler start a second copy of a slow task on another executor and take whichever copy finishes first. Spark checks every `spark.speculation.interval` (100 ms); a stage becomes eligible once `spark.speculation.quantile` (0.9) of its tasks have finished, and a task is a candidate when it has run longer than `spark.speculation.multiplier` (3) times the median task time. Speculation helps for bad machines and does **nothing** for skew, because the backup copy gets the same enormous partition and is just as slow. It also assumes tasks are safe to run twice, so writes must go through a commit protocol that keeps only one copy's output.
+**Stragglers and speculative execution.** A straggler is a task slower than its peers for a reason that is not the data: a failing disk, a noisy neighbour, a long garbage collection, a throttled network card. **Speculative execution** (`spark.speculation`, default `false`) lets the scheduler start a second copy of a slow task on another executor and take whichever copy finishes first. Spark checks every `spark.speculation.interval` (100 ms); a stage becomes eligible once `spark.speculation.quantile` of its tasks have finished, and a task is a candidate when it has run longer than `spark.speculation.multiplier` times the median task time. The defaults are 0.9 and 3 in Spark 4.0 and later (Spark 3.5 used 0.75 and 1.5), so check the page for your version. Speculation helps for bad machines and does **nothing** for skew, because the backup copy gets the same enormous partition and is just as slow. It also assumes tasks are safe to run twice, so writes must go through a commit protocol that keeps only one copy's output.
 
 **Replication versus recomputation.** There are two ways to survive losing data:
 
@@ -320,8 +320,8 @@ CP during a partition (writes are refused when fewer than two replicas are in sy
 ::: resources
 - Book: [Designing Data-Intensive Applications](https://dataintensive.net/) · chapters on replication, transactions and the trouble with distributed systems
 - Docs: [Kafka documentation: message delivery semantics](https://kafka.apache.org/documentation/#semantics) · producer idempotence and transactions
-- Wiki: [KIP-98: Exactly Once Delivery and Transactional Messaging](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · the design of idempotent producers and transactions
-- Docs: [Structured Streaming: fault tolerance semantics](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html#fault-tolerance-semantics) · replayable sources and idempotent sinks
+- Article: [KIP-98: Exactly Once Delivery and Transactional Messaging](https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging) · the design of idempotent producers and transactions
+- Docs: [Structured Streaming: fault tolerance semantics](https://spark.apache.org/docs/latest/streaming/getting-started.html#fault-tolerance-semantics) · replayable sources and idempotent sinks
 - Paper: [Consistency Tradeoffs in Modern Distributed Database System Design](https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf) · Abadi, the PACELC paper
 :::
 
@@ -336,7 +336,7 @@ A caterer does not count every guest; she estimates the number of tables times s
 1. Throughput: 50,000 × 1 KB = 50 MB/s.
 2. Per day: 50 MB/s × 86,400 s ≈ 4.3 TB raw.
 3. Stored as Parquet with 5 to 10 times compression: roughly 430 to 860 GB per day, so about 157 to 315 TB per year.
-4. Scan time for one day: Spark reads on the order of 100 to 200 MB/s per core from Parquet for simple work. To scan 4.3 TB raw in 10 minutes (600 s) needs 4.3 TB / 600 s ≈ 7.2 GB/s, divided by 150 MB/s per core is about 50 cores, before shuffles or heavy computation. Columnar pruning would lower it, as scans read only needed columns.
+4. Scan time for one day: assume Spark reads about 100 to 200 MB/s per core from Parquet for simple work (an assumption for the estimate, not a benchmark). To scan 4.3 TB raw in 10 minutes (600 s) needs 4.3 TB / 600 s ≈ 7.2 GB/s, divided by 150 MB/s per core is about 50 cores, before shuffles or heavy computation. Columnar pruning would lower it, as scans read only needed columns.
 5. Kafka: 7 days at 50 MB/s is about 30 TB, times replication factor 3 is about 90 TB of disk plus headroom. If one partition sustains roughly 10 MB/s, you need at least 5 partitions, and more for consumer parallelism.
 
 The interviewer is checking that you use the units correctly, state assumptions out loud (record size, compression, peak-to-average ratio), account for replication and retention, and finish with a cluster size or partition count. Always ask for the **peak** rate: designing for the average fails at the daily peak, commonly 2 to 5 times the mean.
@@ -363,7 +363,7 @@ spark.sql("select percentile_approx(id, 0.99) p, percentile(id, 0.99) e from ran
 The estimate is off by 7% on the default setting, which is consistent with a 5% standard error, and you pay memory for tighter accuracy. The sketch functions `hll_sketch_agg` (estimate 976680 here), `kll_sketch_agg_bigint` and `theta_sketch_agg` store a **mergeable** summary as a binary column, so you can keep daily sketches in a table and union them for weekly distinct counts, which an exact count cannot do.
 
 ::: deeper
-**Bloom filter sizing.** For n keys and false-positive rate p, the bit array needs `m = -n ln p / (ln 2)^2` bits (about 9.6 bits per key at p = 1%) and the best number of hash functions is `k = (m/n) ln 2` (about 7). In Spark 3.3 and later, **runtime filtering** (`spark.sql.optimizer.runtime.bloomFilter.enabled`, default true in PySpark 4.3.0) builds a Bloom filter from the smaller side of a join and applies it to the large side's scan, so most non-matching rows are dropped before the shuffle. Parquet can also store Bloom filters per column chunk so point lookups skip row groups that min/max statistics cannot exclude. In PySpark the DataFrame `stat.bloomFilter` and `stat.countMinSketch` helpers are Scala and Java only (confirmed missing in 4.3.0).
+**Bloom filter sizing.** For n keys and false-positive rate p, the bit array needs `m = -n ln p / (ln 2)^2` bits (about 9.6 bits per key at p = 1%) and the best number of hash functions is `k = (m/n) ln 2` (about 7). From Spark 3.3 (`.version("3.3.0")` on the config), **runtime filtering** (`spark.sql.optimizer.runtime.bloomFilter.enabled`, default true in PySpark 4.3.0) builds a Bloom filter from the smaller side of a join and applies it to the large side's scan, so most non-matching rows are dropped before the shuffle. Parquet can also store Bloom filters per column chunk so point lookups skip row groups that min/max statistics cannot exclude. In PySpark the DataFrame `stat.bloomFilter` and `stat.countMinSketch` helpers are Scala and Java only (confirmed missing in 4.3.0).
 
 > **Interview:** "Count daily unique users over 100 billion events without a huge shuffle." A senior answer: "An exact distinct count needs to shuffle and deduplicate every id. I would use HyperLogLog: `approx_count_distinct` gives about 1 to 5% error, and the HLL sketch functions let me store one mergeable sketch per day (a few KB) and union them for a week or month with no rescanning. I would confirm the accuracy requirement first, and keep exact counting for billing."
 :::

@@ -407,7 +407,7 @@ Summary and impact, timeline, root cause and contributing factors, detection, wh
 - Docs: [Spark configuration: scheduling](https://spark.apache.org/docs/latest/configuration.html#scheduling) · task failure, speculation and exclusion settings with defaults.
 - Docs: [Spark on YARN: application attempts](https://spark.apache.org/docs/latest/running-on-yarn.html#spark-properties) · `spark.yarn.maxAppAttempts` and related.
 - Docs: [Airflow: task retries and callbacks](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html) · retries, backoff, timeouts and failure callbacks.
-- Source: [DAGScheduler.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/scheduler/DAGScheduler.scala) · stage resubmission after fetch failures.
+- Repo: [DAGScheduler.scala](https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/scheduler/DAGScheduler.scala) · stage resubmission after fetch failures.
 - Book: [Google SRE book: postmortem culture](https://sre.google/sre-book/postmortem-culture/) · the blameless post-mortem practice.
 - Book: [The Internals of Apache Spark: TaskSetManager](https://books.japila.pl/apache-spark-internals/scheduler/TaskSetManager/) · where task failure counts are tracked.
 :::

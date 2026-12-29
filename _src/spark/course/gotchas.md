@@ -222,7 +222,7 @@ A union is stapling two stacks of forms together by page position, not by what t
 
 The rule: you may broadcast only the side that is *not* preserved. If the hinted side is the preserved one, the hint is ignored and the join falls back to sort-merge, silently. A hint on a non-equi join produced `BroadcastNestedLoopJoin`, which has its own cost problem. A hint also overrides `spark.sql.autoBroadcastJoinThreshold`: with the threshold at -1 an inner join with a hint still broadcast.
 
-**Trick: "What is the size limit?"** Two different numbers. The automatic threshold `spark.sql.autoBroadcastJoinThreshold` defaults to 10 MB (10485760 bytes) and applies to *estimated* statistics. A hint ignores that threshold, but a broadcast relation has a hard cap of 8 GB, beyond which the query fails with a "cannot broadcast the table that is larger than 8 GB" error. And the driver must collect the table first, so a hinted 2 GB table can fail on driver memory long before 8 GB. With AQE the threshold is re-checked against the real size after the shuffle stage.
+**Trick: "What is the size limit?"** Two different numbers. The automatic threshold `spark.sql.autoBroadcastJoinThreshold` defaults to 10 MB (10485760 bytes) and applies to *estimated* statistics. A hint ignores that threshold, but a broadcast relation has a size cap of 8 GB by default (a fixed limit in earlier releases, configurable as `spark.sql.maxBroadcastTableSize` since 4.1.0), beyond which the query fails with a "cannot broadcast the table that is larger than 8 GB" error. And the driver must collect the table first, so a hinted 2 GB table can fail on driver memory long before 8 GB. With AQE the threshold is re-checked against the real size after the shuffle stage.
 
 > **Pitfall:** Broadcasting the "small" table that is small only after filtering. If statistics are stale, the planner sees the unfiltered size and picks a sort-merge join; the hint, or `ANALYZE TABLE`, fixes it. AQE often rescues the case at run time.
 
@@ -249,7 +249,7 @@ Only the right side. Hinting the preserved left side is ignored.
 - Docs: [Join hints](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-hints.html) · `BROADCAST`, `MERGE`, `SHUFFLE_HASH` and when each applies
 - Docs: [Performance tuning: join strategy hints](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · broadcast threshold and AQE
 - Book: [The Internals of Spark SQL: JoinSelection](https://books.japila.pl/spark-sql-internals/execution-planning-strategies/JoinSelection/) · the strategy order
-- Repo: [BroadcastExchangeExec.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/exchange/BroadcastExchangeExec.scala) · the 8 GB cap and driver collection
+- Repo: [BroadcastExchangeExec.scala](https://github.com/apache/spark/blob/master/sql/core/src/main/scala/org/apache/spark/sql/execution/exchange/BroadcastExchangeExec.scala) · the broadcast size cap check and driver collection
 - Docs: [DataFrame.unionByName](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrame.unionByName.html) · `allowMissingColumns`
 :::
 
@@ -301,7 +301,7 @@ It combines on the map side, shrinking the shuffle, and never needs all values o
 ::: resources
 - Docs: [Performance tuning: coalescing post-shuffle partitions](https://spark.apache.org/docs/latest/sql-performance-tuning.html) · AQE partition settings
 - Docs: [RDD programming guide: shuffle operations](https://spark.apache.org/docs/latest/rdd-programming-guide.html) · why `reduceByKey` and `groupByKey` differ
-- Docs: [Parquet and generic file source options](https://spark.apache.org/docs/latest/sql-data-sources-generic-options.html) · `maxPartitionBytes` and related settings
+- Docs: [Performance tuning: tuning partitions](https://spark.apache.org/docs/latest/sql-performance-tuning.html#tuning-partitions) · `spark.sql.files.maxPartitionBytes` and related settings
 - Book: [High Performance Spark: Working with key/value data](https://www.oreilly.com/library/view/high-performance-spark/9781491943199/) · the `groupByKey` memory argument
 :::
 

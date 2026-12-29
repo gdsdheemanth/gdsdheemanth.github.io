@@ -193,7 +193,7 @@ perCustomer.toStream().to("order-counts");
 ```
 
 ::: deeper
-**Restore and consistency.** On restart a task compares local checkpoint offsets (the changelog position written to a checkpoint file) with the end of the changelog. If the local state is intact it replays only the gap. With exactly-once, state is not trusted after an unclean shutdown, so the store is wiped and rebuilt. KIP-1035 (Kafka 4.3 upgrade notes) persists changelog offsets inside each state store, a building block for later improvements to recovery.
+**Restore and consistency.** On restart a task compares local checkpoint offsets (the changelog position written to a checkpoint file) with the end of the changelog. If the local state is intact it replays only the gap. With exactly-once, state is not trusted after an unclean shutdown, so the store is wiped and rebuilt. KIP-1035 ("StateStore managed changelog offsets") stores changelog offsets inside each state store instead of in a separate checkpoint file; the Kafka 4.3.x upgrade notes mention it only in a bug-fix entry, so check the release you run for its status.
 
 **Interactive queries.** Local stores can be read directly. `KafkaStreams#store(StoreQueryParameters.fromNameAndType(...))` returns a read-only view; `queryMetadataForKey` tells you which instance holds a key so your own RPC or REST layer can forward the request. Streams provides the lookup, not the transport. Because stores are sharded, a query for one key goes to the instance that owns its partition, and during a rebalance a store can be briefly unavailable or stale (it can also serve from standbys if you allow stale reads).
 
@@ -270,7 +270,7 @@ Since Kafka 4.2 (KIP-1034, per the upgrade guide) these handlers can send the of
 > **Pitfall:** Choosing `CONTINUE` without a DLQ is silent data loss. Choosing `FAIL` on a poison record makes the application crash-loop on the same offset after every restart.
 
 ::: deeper
-**Why EOS v2 scales.** The first design (`exactly_once`, now deprecated) used one producer per task, so thousands of tasks meant thousands of producers and transactions. Version 2 (KIP-447) uses one transactional producer per stream thread; zombie fencing relies on the consumer group metadata passed to `sendOffsetsToTransaction`. It needs brokers 2.5 or newer. The commit interval falls to 100 ms because each commit is a transaction boundary: shorter interval means lower end-to-end latency for `read_committed` readers but more transaction overhead.
+**Why EOS v2 scales.** The first design (`exactly_once` and `exactly_once_beta`, no longer accepted by current `StreamsConfig`) used one producer per task, so thousands of tasks meant thousands of producers and transactions. Version 2 (KIP-447) uses one transactional producer per stream thread; zombie fencing relies on the consumer group metadata passed to `sendOffsetsToTransaction`. It needs brokers 2.5 or newer. The commit interval falls to 100 ms because each commit is a transaction boundary: shorter interval means lower end-to-end latency for `read_committed` readers but more transaction overhead.
 
 **Out-of-order and stream time.** Because stream time is per task, a partition that receives no data never advances, and windows on it stay open. Combined with suppression this is a common cause of "results stop arriving at night". Fixes include a heartbeat record, or wall-clock punctuation if some approximation is acceptable.
 

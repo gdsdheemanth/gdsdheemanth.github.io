@@ -34,7 +34,7 @@ Imagine a bakery adds a new loaf. "Is it a success?" has no answer until you say
 | Data awareness | Says what must be logged and what table grain computes the metric |
 | Skepticism | Names how the metric could be gamed, mis-measured or move for the wrong reason |
 
-Meta-style loops make this a named round (often called product sense or analytical execution), but the same questions appear in any company where metrics drive decisions.
+Some companies make this a named round (often called product sense or analytical execution), but the same questions appear in any company where metrics drive decisions.
 
 **The metric roles.** A good answer separates metrics by the job they do:
 
