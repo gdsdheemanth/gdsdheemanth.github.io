@@ -470,14 +470,14 @@ The request carries `inference_geo: "us"` and the prompt without the address. Wi
 **Compliance evidence.** An enterprise questionnaire usually asks for a document, not an architecture. What the primary sources let this course say:
 
 - **SOC 2.** The AICPA pages read describe the SOC suite as service offerings CPAs provide on system-level controls of a service organisation, and name the SOC 2 categories as Security, Availability, Processing Integrity, Confidentiality and Privacy. They do not explain report types, so those are not verified here. Ask the vendor for its report and read which systems and criteria it covers.
-- **ISO/IEC 42001.** The ISO page returned an access error (403) and could not be read, so what the standard requires is not verified against a primary source here. Ask the vendor for the certificate and its scope.
+- **ISO/IEC 42001.** ISO's own page (read on 2026-12-29) describes ISO/IEC 42001:2023, edition 1 of December 2023, as an international standard that specifies requirements for establishing, implementing, maintaining and continually improving an artificial intelligence management system in organizations that provide or use AI-based products or services. The standard's text is sold, so what each clause requires is not verified here. Ask the vendor for the certificate and its scope.
 - **GDPR.** Article 44 (read on gdpr-info.eu) sets the general principle that a transfer of personal data to a third country or international organisation happens only if the chapter's conditions are met, including onward transfers; Articles 45 and 46 are titled adequacy decisions and appropriate safeguards. Whether a deployment involves such a transfer is a legal decision. The [Responsible AI](#production) topic has the engineer's map.
 
 The engineer's contribution is evidence on demand: a data-flow diagram with the residency settings, an access model, an audit log (who, what, when, which tool, approved by whom, with hashes not raw personal data), a retention rule, and test results for the controls. [Production engineering, security and cost](#production) shows a tamper-evident log.
 
 > **Pitfall:** Pinning inference to one geography and forgetting that tools, vector stores, logs and other providers also move data. Draw the whole data path, including each tool's destination and the transcripts you store.
 
-> **Tip:** Checked against the official documentation on 2026-12-29: the Claude API data residency page, Anthropic's confidential inference post, the Microsoft Fabric data agent and tenant-settings pages, the Snowflake Cortex Agents page, GDPR Article 44 on gdpr-info.eu, and AICPA landing pages. The code was run on Python 3.12 with `anthropic` 2.25.0 against the local scripted server; the SDK accepted `inference_geo`, but no response from the real API was seen. Not verified: ISO/IEC 42001 content (page returned 403), SOC 2 report types, the OWASP Agentic Top 10 item list (the page lists the document but not its items).
+> **Tip:** Checked against the official documentation on 2026-12-29: the Claude API data residency page, Anthropic's confidential inference post, the Microsoft Fabric data agent and tenant-settings pages, the Snowflake Cortex Agents page, GDPR Article 44 on gdpr-info.eu, and AICPA landing pages. The code was run on Python 3.12 with `anthropic` 2.25.0 against the local scripted server; the SDK accepted `inference_geo`, but no response from the real API was seen. ISO/IEC 42001 was read on ISO's page for scope only. Not verified: the clauses of ISO/IEC 42001 (the standard is paid), SOC 2 report types, the OWASP Agentic Top 10 item list (the page lists the document but not its items).
 
 ::: deeper
 **Egress for residency.** Residency settings on the model call do nothing for a tool that posts data to another region; the egress rules from the first topic control that too.
@@ -507,6 +507,7 @@ A research sketch and design. The authors say it is too early to forecast which 
 - Docs: [Fabric data agent: governance and security](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) · Purview, outbound access protection, limits
 - Docs: [Snowflake Cortex Agents](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents) · roles, secure agents, cross-region inference
 - Spec: [GDPR Article 44](https://gdpr-info.eu/art-44-gdpr/) · general principle for transfers (a reference site, not the official journal)
+- Spec: [ISO/IEC 42001:2023](https://committee.iso.org/standard/42001) · scope and publication details on ISO's page
 - Docs: [AICPA SOC suite of services](https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services) · the SOC reports as the AICPA describes them
 :::
 

@@ -113,6 +113,8 @@ The docs recommend the agent as the client-facing tool for governed data, and wa
 - Docs: [Cortex Agent evaluations](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-evaluations) · metrics and datasets
 - Docs: [Cortex Agents for Slack](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-slack-integration) · install, identity, limits
 - Docs: [Snowflake-managed MCP server](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp) · setup and privileges
+- Video: [Getting Started With Cortex Agents](https://www.youtube.com/watch?v=SDqyB-yWaAE) · Snowflake Developers, getting started with Cortex Agents
+- Video: [Building Cortex Agents On Snowflake: Why It Matters And Best Practices](https://www.youtube.com/watch?v=WP3OtjzeheE) · Snowflake Developers, building Cortex Agents and best practices
 :::
 
 ### Databricks Agent Bricks, Genie and Unity governance
@@ -190,6 +192,9 @@ Knowledge Assistant and Supervisor Agent; the pages recommend Genie Agents for n
 - Docs: [Unity Gateway](https://docs.databricks.com/aws/en/ai-gateway/) · governing models, MCP servers and tools
 - Docs: [MLflow Tracing on Databricks](https://docs.databricks.com/aws/en/mlflow3/genai/tracing/) · spans, cost, Unity Catalog storage
 - Docs: [Knowledge Assistant](https://docs.databricks.com/aws/en/generative-ai/agent-bricks/knowledge-assistant) · Legacy status and limits
+- Video: [Building Enterprise-Ready Agents using Agent Bricks](https://www.youtube.com/watch?v=sjXgUdovOdM) · Databricks, building enterprise agents with Agent Bricks
+- Video: [Building Production-Ready AI Agents on Databricks | Agent Bricks Demo](https://www.youtube.com/watch?v=etraUMrmXzE) · Databricks, production AI agents on Databricks, Agent Bricks demo
+- Video: [Curating a Genie Space](https://www.youtube.com/watch?v=DkbvI81fHp4) · Databricks, curating a Genie space
 :::
 
 ### Microsoft Fabric data agents and Purview
@@ -248,6 +253,9 @@ No. The page says unstructured data such as PDF, DOCX and TXT is not supported.
 - Docs: [Fabric data agent tenant settings](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-tenant-settings) · cross-geo AI settings
 - Docs: [Configure semantic model sources](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-semantic-model-sources) · example queries preview
 - Docs: [Data loss prevention for Fabric and Power BI](https://learn.microsoft.com/en-us/purview/dlp-powerbi-get-started) · DLP policies
+- Video: [Fabric Data Agents 101](https://www.youtube.com/watch?v=ul16PjHNiVs) · Microsoft Fabric, introduction to Fabric data agents
+- Video: [Build a Microsoft Fabric Data Agent (Step by Step)](https://www.youtube.com/watch?v=mFoSVcj6tLw) · Guy in a Cube, step-by-step Fabric data agent build
+- Video: [AI and Agent Data Security Controls in Microsoft Purview](https://www.youtube.com/watch?v=4BcVWkSTZ3I) · Microsoft Mechanics, Purview security controls for AI and agent data
 :::
 
 ## Data science and streaming agents
@@ -550,6 +558,8 @@ Only the second and third refunds from one customer and the order over 300 EUR; 
 - Docs: [Spark Structured Streaming guide](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html) · foreachBatch, triggers
 - Course: [PySpark, Streaming and Kafka](pyspark-streaming-kafka-topic-map.html) · the engine side of this topic
 - Docs: [Fabric data agent concept](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) · Eventhouse KQL sources
+- Video: [Flink Agents: The Agentic AI Framework based on Apache Flink](https://www.youtube.com/watch?v=iEA3Slzo74w) · Flink Forward, Flink Agents framework on Apache Flink
+- Video: [What are Streaming Agents on Apache Flink?](https://www.youtube.com/watch?v=YN0UzvSwcaM) · Confluent Developer, streaming agents on Apache Flink
 :::
 
 ## Wrap-up

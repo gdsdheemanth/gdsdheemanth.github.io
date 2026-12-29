@@ -358,6 +358,8 @@ On enterprise workflows with very wide schemas, dialects and dbt projects, an o1
 - Paper: [CHESS: Contextual Harnessing for Efficient SQL Synthesis](https://arxiv.org/abs/2405.16755) · value retrieval, schema pruning, candidates and unit tests
 - Paper: [DIN-SQL: Decomposed In-Context Learning of Text-to-SQL with Self-Correction](https://arxiv.org/abs/2304.11015) · decomposition and self-correction
 - Repo: [sqlglot](https://github.com/tobymao/sqlglot) · SQL parser, optimizer and transpiler for validation
+- Video: [Text to SQL Agent for Data Visualization](https://www.youtube.com/watch?v=LRcjlXL9hPA) · LangChain, text-to-SQL agent producing data visualizations
+- Video: [Build a Text-to-SQL Agent for Smarter Database Queries](https://www.youtube.com/watch?v=U2TP0pTsSlw) · IBM Technology, building a text-to-SQL agent for database queries
 :::
 
 ### Semantic layers and metadata for agents
@@ -1363,6 +1365,7 @@ So results change only when the agent changes. Gold answers computed on live dat
 - Blog: [Your AI product needs evals](https://hamel.dev/blog/posts/evals/) · Hamel Husain on building evaluation from real failures
 - Docs: [Vega-Lite](https://vega.github.io/vega-lite/) · the chart grammar the chart tool emits
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · when a workflow is enough and when an agent loop helps
+- Video: [AI Data Agent with Gemini API | Build with Google AI](https://www.youtube.com/watch?v=pj5mRDy9lG8) · Google for Developers, a data agent built on the Gemini API
 :::
 
 ## Agents that run data platforms

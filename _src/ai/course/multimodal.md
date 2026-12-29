@@ -355,6 +355,8 @@ A pause after a connecting word usually means the sentence is not finished. Wait
 - Docs: [LiveKit: turn detection and interruptions](https://docs.livekit.io/agents/logic/turns) · modes, endpointing and interruption options
 - Docs: [Pipecat: speech input and turn detection](https://docs.pipecat.ai/pipecat/learn/speech-input) · VAD parameters and turn strategies
 - Docs: [Pipecat: interruptions](https://docs.pipecat.ai/pipecat/fundamentals/interruptions) · what is cancelled and what is committed
+- Video: [Building AI Voice Agents for Production](https://www.youtube.com/watch?v=mwL5Yzg6UJE) · DeepLearningAI, building voice agents for production
+- Video: [Engineering voice agents: Latency, quality, and scale - Rishabh Bhargava, Together AI](https://www.youtube.com/watch?v=N7b1PJc7SFc) · AI Engineer, voice agent latency, quality and scale
 :::
 
 ### Realtime APIs and voice frameworks
@@ -601,6 +603,9 @@ The documented defaults differ from the models the vendors list today, so relyin
 - Docs: [LiveKit: Anthropic plug-in](https://docs.livekit.io/agents/models/llm/anthropic) · Claude as the LLM step
 - Docs: [Pipecat](https://docs.pipecat.ai/) · framework overview, BSD-2
 - Docs: [Pipecat: Anthropic LLM service](https://docs.pipecat.ai/api-reference/server/services/llm/anthropic) · `AnthropicLLMService`
+- Video: [Building voice agents with OpenAI - Dominik Kundel, OpenAI](https://www.youtube.com/watch?v=iXhba366fQc) · AI Engineer, building voice agents with OpenAI
+- Video: [Build a real-time voice AI agent with Gemini Live API](https://www.youtube.com/watch?v=pFc-HcUgFgY) · Google Cloud Tech, a real-time voice agent with the Gemini Live API
+- Video: [Master Voice AI Agents with LiveKit: Full Course](https://www.youtube.com/watch?v=n-hCOsVQQgA) · LiveKit, a full course on voice agents with LiveKit
 :::
 
 ### Testing and operating voice agents
@@ -752,6 +757,7 @@ A notice spoken before recording starts, and a per-call recording switch that de
 - Docs: [Pipecat: metrics](https://docs.pipecat.ai/pipecat/fundamentals/metrics) · TTFB, usage, `UserBotLatencyObserver`
 - Docs: [Pipecat: telephony overview](https://docs.pipecat.ai/pipecat/telephony/overview) · providers, warm and cold transfer
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · Anthropic, evaluating agent loops
+- Video: [5 Voice Agent Failure Modes You'll Hit in Week One - Venky B, Plivo](https://www.youtube.com/watch?v=vblnYHzBgS4) · AI Engineer, voice agent failure modes in the first week
 :::
 
 ## Vision and documents
@@ -1650,6 +1656,8 @@ Field accuracy was 97.4 percent, yet one document in five needed fixing. A singl
 - Docs: [Gemini video understanding](https://ai.google.dev/gemini-api/docs/video-understanding) · sampling, clipping, token cost
 - Docs: [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) · free tier and paid rates
 - Docs: [Claude: define success and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests) · test cases and grading
+- Video: [Multimodal AI agent architecture: Voice, vision, tools & memory](https://www.youtube.com/watch?v=gg-gXO0tIUY) · Google Cloud Tech, voice, vision, tools and memory in one agent architecture
+- Video: [Real time vision for AI agents: Snapshots, streams & Gemini Live API](https://www.youtube.com/watch?v=dNGchf4InU0) · Google Cloud Tech, real-time vision for agents with the Gemini Live API
 :::
 
 ## Wrap-up

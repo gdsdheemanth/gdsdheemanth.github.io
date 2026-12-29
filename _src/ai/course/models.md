@@ -172,6 +172,7 @@ The cap includes reasoning tokens, so the response is `incomplete` with reason `
 - Docs: [Web search](https://developers.openai.com/api/docs/guides/tools-web-search) · the built-in tool and its limits
 - Docs: [Models](https://developers.openai.com/api/docs/models) · current ids, context and prices
 - Docs: [OpenAI Agents SDK for Python](https://openai.github.io/openai-agents-python/) · agents, runner, tools, handoffs
+- Video: [Build Hour: Responses API](https://www.youtube.com/watch?v=hNr5EebepYs) · OpenAI, OpenAI Build Hour on the Responses API
 :::
 
 ### OpenAI Realtime and Codex
@@ -306,6 +307,7 @@ Any two of: repositories, install script, network settings, environment variable
 - Docs: [Codex configuration basics](https://developers.openai.com/codex/config-file/config-basic) · config.toml keys and profiles
 - Docs: [Codex cloud](https://learn.chatgpt.com/docs/cloud) · environments and network access
 - Spec: [AGENTS.md](https://agents.md/) · the open instruction-file convention
+- Video: [Build Hour: GPT-Realtime-2](https://www.youtube.com/watch?v=qGS9Ghnq1RU) · OpenAI, OpenAI Build Hour on GPT-Realtime-2
 :::
 
 ### Google Gemini API
@@ -418,6 +420,8 @@ The task is written into the text itself, for example `task: search result | que
 - Docs: [Pricing](https://aistudio.google.com/docs/pricing) · free tier and paid tiers
 - Docs: [Rate limits](https://aistudio.google.com/docs/rate-limits) · limits per tier
 - Docs: [Agent Development Kit](https://adk.dev/) · Gemini-first agent framework
+- Video: [Function calling with the Gemini API](https://www.youtube.com/watch?v=mVXrdvXplj0) · Google Cloud Tech, function calling with the Gemini API
+- Video: [Build agents with Gemini API](https://www.youtube.com/watch?v=OdrOmc_RX8A) · Google for Developers, building agents with the Gemini API
 :::
 
 ### Comparing tool calling across providers
@@ -658,6 +662,9 @@ Llama 4 uses a custom community licence with a 700 million monthly-active-user t
 - Docs: [Qwen4-35B-A3B model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) · thinking toggle and context
 - Docs: [Gemma 4 31B model card](https://huggingface.co/google/gemma-4-31B-it) · thinking and tool use
 - Docs: [Llama 4 Scout model card](https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E-Instruct) · licence terms
+- Video: [Gemma, DeepMind's Family of Open Models - Omar Sanseviero, Google DeepMind](https://www.youtube.com/watch?v=_gVFUEdhCyI) · AI Engineer, the Gemma family of open models
+- Video: [Understand the Gemma 4 model family](https://www.youtube.com/watch?v=4oxA9o_OmWo) · Google for Developers, overview of the Gemma 4 model family
+- Video: [Llama: The Open-Weight AI Model that's Changing How We Think About AI](https://www.youtube.com/watch?v=8c2LnKNoSmg) · IBM Technology, Llama as an open-weight model
 :::
 
 
@@ -986,6 +993,8 @@ They form one group, and the router load-balances calls among them (default `sim
 - Docs: [OpenRouter quickstart](https://openrouter.ai/docs/quickstart) · base URL, headers, model slugs
 - Docs: [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-routing) · the `provider` object
 - Docs: [OpenRouter data collection](https://openrouter.ai/docs/guides/privacy/data-collection) · logging and ZDR
+- Video: [What is LiteLLM and Why it is the Leading Open Source LLM Gateway?](https://www.youtube.com/watch?v=KKM2MjznzYk) · LiteLLM AI Gateway, LiteLLM as an open-source LLM gateway
+- Video: [Fun stories from building OpenRouter and where all this is going - Alex Atallah, OpenRouter](https://www.youtube.com/watch?v=84Vtz2IL1Ug) · AI Engineer, building OpenRouter and where it is going
 :::
 
 
@@ -1201,6 +1210,9 @@ Its documentation says it is in maintenance mode and recommends vLLM, SGLang and
 - Docs: [SGLang structured outputs](https://docs.sglang.io/advanced_features/structured_outputs.html) · grammar backends
 - Docs: [Text Generation Inference](https://huggingface.co/docs/text-generation-inference/index) · maintenance mode notice
 - Docs: [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) · native chat loop
+- Video: [What Is Llama.cpp? The LLM Inference Engine for Local AI](https://www.youtube.com/watch?v=P8m5eHAyrFM) · IBM Technology, what llama.cpp is
+- Video: [Llama.cpp vs vLLM: Which Local LLM Engine Actually Scales?](https://www.youtube.com/watch?v=0ujh7hfutq0) · IBM Technology, llama.cpp compared with vLLM
+- Video: [LM Studio Full Tutorial - The BEST Way to Run Local Models](https://www.youtube.com/watch?v=XpPtfB2pdio) · Tech With Tim, a full LM Studio tutorial for local models
 :::
 
 

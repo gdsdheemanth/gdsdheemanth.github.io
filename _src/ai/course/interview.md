@@ -1103,6 +1103,7 @@ If the agent system or its model servers are down, tickets and alerts go to the 
 - Spec: [Agent2Agent protocol](https://a2a-protocol.org/latest/) · Agent Cards and tasks for agents owned by other teams
 - Docs: [OpenLineage](https://openlineage.io/docs/) · lineage events that make alert grouping possible
 - Docs: [Presidio](https://microsoft.github.io/presidio/) · detecting and redacting personal data in logs and tickets
+- Video: [AI System Design Mock Interview: Design Claude Code](https://www.youtube.com/watch?v=20pf1nnpXnM) · Aced (formerly Exponent), a mock AI system design interview
 :::
 
 ### Presenting your data engineering + AI experience
@@ -1530,6 +1531,7 @@ PagedAttention for the KV cache, continuous batching, and prefix caching.
 - Spec: [MCP specification 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) · for version-sensitive MCP questions
 - Docs: [vLLM documentation](https://docs.vllm.ai/en/latest/) · serving, tool calling and metrics
 - Article: [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) · the standard list of LLM security risks
+- Video: [20 Agentic AI System Design Interview Questions & Solutions](https://www.youtube.com/watch?v=I4sGn8Z1vpI) · Keerti Purswani, agentic AI system design interview questions and solutions
 :::
 
 ## Wrap-up

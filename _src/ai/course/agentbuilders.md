@@ -174,6 +174,8 @@ Memory needs a storage provider such as `@mastra/libsql`. The default storage is
 - Docs: [Mastra workflows](https://mastra.ai/docs/workflows/overview) · createStep, createWorkflow, suspend and resume
 - Docs: [Mastra memory](https://mastra.ai/docs/memory/overview) · memory types and storage
 - Docs: [Mastra evals](https://mastra.ai/docs/evals/overview) · scorers and sampling
+- Video: [Vercel Ship 2025 workshop: Building agents with the AI SDK (Nico Albanese)](https://www.youtube.com/watch?v=1bx-eosOOkE) · Vercel, a workshop on building agents with the AI SDK
+- Video: [Build Your First AI Agent With TypeScript and Mastra - Full Course (2026)](https://www.youtube.com/watch?v=lCmf_qrGfGA) · Mastra, a full course on building a TypeScript agent with Mastra
 :::
 
 ### smolagents, Haystack and Agno
@@ -365,6 +367,7 @@ smolagents sends `tool_choice="required"`, current Claude models return a 400 fo
 - Docs: [AnthropicChatGenerator](https://docs.haystack.deepset.ai/docs/anthropicchatgenerator) · install, key, tools
 - Docs: [Agno introduction](https://docs.agno.com/introduction) · agents, teams, AgentOS
 - Docs: [Agno with Claude](https://docs.agno.com/models/providers/native/anthropic/overview) · install and the Claude class
+- Video: [Building Agents with Smolagents](https://www.youtube.com/watch?v=dSGS6-iGhyo) · Hugging Face, building agents with smolagents
 :::
 
 ### Typed-output libraries: Instructor, Outlines and Guidance
@@ -480,6 +483,7 @@ Decoding runs on the provider's servers. You can only ask for the constraints th
 - Docs: [Outlines with vLLM](https://dottxt-ai.github.io/outlines/latest/features/models/vllm/) · from_vllm
 - Repo: [Guidance](https://github.com/guidance-ai/guidance) · select, gen, json, Mock model
 - Docs: [Structured outputs on the Claude platform](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · the provider-native option
+- Video: [Pydantic is STILL all you need: Jason Liu](https://www.youtube.com/watch?v=pZ4DIH2BVqg) · AI Engineer, Jason Liu on Pydantic-based structured output
 :::
 
 ### Memory frameworks: Letta, Mem0 and Zep
@@ -590,6 +594,7 @@ When each fact became valid or invalid, so a changed fact keeps its history inst
 - Paper: [Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory](https://arxiv.org/abs/2504.19413) · the design and its evaluation
 - Docs: [Zep quickstart](https://help.getzep.com/v4/quick-start-guide.md) · users, threads, context
 - Paper: [Zep: A Temporal Knowledge Graph Architecture for Agent Memory](https://arxiv.org/abs/2501.13956) · the graph design
+- Video: [Working with Agents that Build Memory (Letta Code desktop app)](https://www.youtube.com/watch?v=eLcS6Mei68U) · Letta, working with agents that build memory in Letta
 :::
 
 ## Cloud and vendor agent platforms
@@ -708,6 +713,9 @@ No. Bedrock Agents Classic is closed to accounts without activity in the last 12
 - Docs: [Amazon Bedrock Agents](https://docs.aws.amazon.com/bedrock/latest/userguide/agents.html) · Agents Classic availability note
 - Docs: [Claude by Anthropic - Models in Amazon Bedrock](https://aws.amazon.com/bedrock/anthropic/) · AWS page for Claude
 - Docs: [Supported foundation models in Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html) · model and region list
+- Video: [Amazon Bedrock AgentCore: Deploy & Operate AI Agents in Minutes | Amazon Web Services](https://www.youtube.com/watch?v=usFIb9aEd1U) · Amazon Web Services, Bedrock AgentCore overview
+- Video: [Building Intelligent Agents with Strands: A Hands-On Guide](https://www.youtube.com/watch?v=TD2ihEBkdkY) · AWS Developers, a hands-on guide to building agents with Strands
+- Video: [Deploy ANY AI Agent to Production in Minutes | Amazon Bedrock AgentCore Tutorial](https://www.youtube.com/watch?v=N7FGbBq1mI4) · AWS Developers, deploying an agent with Bedrock AgentCore
 :::
 
 ### Microsoft: Copilot Studio and Microsoft Foundry
@@ -811,6 +819,8 @@ A prompt agent is declarative (model, instructions, tools) and Foundry runs it. 
 - Docs: [Deploy and use Claude models in Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-claude) · Anthropic models on Foundry
 - Repo: [microsoft/agent-framework](https://github.com/microsoft/agent-framework) · source, samples, releases
 - Repo: [azure-ai-projects](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/ai/azure-ai-projects) · the Foundry project SDK
+- Video: [Foundry Agent Service + Microsoft Agent Framework Explained](https://www.youtube.com/watch?v=iR7_57lJOz8) · Microsoft Mechanics, Foundry Agent Service with Microsoft Agent Framework
+- Video: [Advanced Agent Development with Copilot Studio | BRK1742](https://www.youtube.com/watch?v=FQfjBTR7nsQ) · Microsoft Events, Copilot Studio agent development session
 :::
 
 ### Google: Genkit and the agent platform in practice
@@ -904,6 +914,7 @@ ADK, with `adk deploy agent_engine`. The Genkit pages read list Firebase, Cloud 
 - Docs: [Deploy ADK to Agent Runtime](https://adk.dev/deploy/agent-runtime/deploy/) · adk deploy agent_engine
 - Docs: [Gemini platform overview](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-builder/overview) · Google Cloud agent platform docs
 - Docs: [Anthropic's Claude on Google Cloud models](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude) · Claude on Google Cloud
+- Video: [Getting started with Genkit 1.0 for Node.js](https://www.youtube.com/watch?v=3p1P5grjXIQ) · Firebase, getting started with Genkit 1.0 for Node.js
 :::
 
 ## Low-code and workflow builders
@@ -1026,6 +1037,8 @@ Only a reference: the credential's id and name. The key is in a separate encrypt
 - Docs: [Langflow API: run a flow](https://docs.langflow.org/api-flows-run) · /api/v1/run
 - Docs: [Zapier MCP](https://docs.zapier.com/mcp/home) · hosted actions as MCP tools
 - Repo: [Flowise](https://github.com/FlowiseAI/Flowise) · archived, with the end-of-life notice
+- Video: [Getting started with Langflow in under 3 minutes](https://www.youtube.com/watch?v=knPg4KdKU6w) · Langflow, a short Langflow getting-started video
+- Video: [Dify Quickstart Guide: Build Your First AI Workflow](https://www.youtube.com/watch?v=dJ34OU_JY7Y) · Dify, a Dify quickstart for a first workflow
 :::
 
 ### Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow
@@ -1161,6 +1174,8 @@ A retry would call the model again and could repeat the side effect. Retry read-
 - Docs: [Temporal documentation](https://docs.temporal.io/) · workflows and activities
 - Repo: [PrefectHQ/prefect](https://github.com/PrefectHQ/prefect) · source and releases
 - Repo: [dagster-io/dagster](https://github.com/dagster-io/dagster) · source and releases
+- Video: [Temporal in 7 Minutes - the TL;DR Intro](https://www.youtube.com/watch?v=2HjnQlnA5eY) · Temporal, a short introduction to Temporal
+- Video: [Dagster Data Orchestration 10 min walkthrough](https://www.youtube.com/watch?v=L5kTxCM-tOk) · Dagster, a Dagster walkthrough
 :::
 
 ## Enterprise SaaS agent platforms
@@ -1225,13 +1240,13 @@ Publishing checks that the script compiles, then creates or updates `Bot`, `BotV
 
 [[fig:agentbuilders_agentforce_lifecycle]]
 
-**Trust and external tools.** The Architect agentic-patterns article describes guardrails as configurable rules and runtime checks that can intercept prompts, validate proposed actions and filter final responses. The Einstein Trust Layer help article would not load (it returned a loading notice), so its controls are **not verified** and not described. For external MCP servers, a Salesforce blog describes an Agentforce agent connecting to a server registered in the Agentforce Registry (OAuth 2.0 required, per-user consent or a service account, tools chosen in Agent Builder). Its cautions fit any platform: per-user access inherits that user's permissions in the other system, a service account is all or nothing, and stale tokens stay live after offboarding unless revoked. **ServiceNow** was **not verified**: its AI agents page returned HTTP 403.
+**Trust and external tools.** The Architect agentic-patterns article describes guardrails as configurable rules and runtime checks that can intercept prompts, validate proposed actions and filter final responses. The Einstein Trust Layer help article would not load (it returned a loading notice) and the developer docs page returned HTTP 403, so the detailed settings are **not verified** and not described. Salesforce's own Trusted AI page (read on 2026-12-29) does describe the Trust Layer at a high level: dynamic grounding in the customer's data, zero data retention (prompts and responses are not stored by or used to train the third-party model), data masking of sensitive values before the prompt is sent, and toxicity detection that can filter, block or flag output. Which of these apply to a given agent, and how to configure them, is not confirmed. For external MCP servers, a Salesforce blog describes an Agentforce agent connecting to a server registered in the Agentforce Registry (OAuth 2.0 required, per-user consent or a service account, tools chosen in Agent Builder). Its cautions fit any platform: per-user access inherits that user's permissions in the other system, a service account is all or nothing, and stale tokens stay live after offboarding unless revoked. **ServiceNow** is still **not verified**: its AI agents and AI Control Tower pages and newsroom returned HTTP 403 or a bot check on 2026-12-29.
 
 **When to build in code instead.** Use the platform when the data and automations already live in it, administrators own the agent, and the host system's audit and permission model is the point. Build in code (the Claude tool loop or a framework from [Agent frameworks](#frameworks)) when the job spans many systems, needs a model or loop you control, needs evaluation beyond routing and action checks, must be portable, or must be tested on a laptop. A middle path is common: keep the agent on the platform and call your own service through an action or an MCP server.
 
 > **Pitfall:** Trusting a prompt for a rule that must hold. Salesforce's guidance moves limits, entitlements and ordering into deterministic script logic and gates.
 
-> **Tip:** Checked against the official documentation on 2026-12-29 (Agentforce page, Trailhead "Agent Script basics", the Architect guides, the `plugin-agent` README 2.6.2, a Salesforce blog on MCP). Docs only: all script and CLI material above. Not verified: the Trust Layer and Testing Center help pages, Salesforce developer docs (HTTP 403) and ServiceNow.
+> **Tip:** Checked against the official documentation on 2026-12-29 (Agentforce page, Trailhead "Agent Script basics", the Architect guides, the `plugin-agent` README 2.6.2, a Salesforce blog on MCP). Docs only: all script and CLI material above. Not verified: the Trust Layer help page (its high-level features come from Salesforce's Trusted AI page) and Testing Center help pages, Salesforce developer docs (HTTP 403) and ServiceNow.
 
 ::: deeper
 **Preview versus test.** Preview is a person typing into a draft agent. A test run is a stored list of cases that reruns after every change. Treat instruction changes like code: edit the script in version control, validate, publish to a sandbox, run the tests, then promote.
@@ -1257,7 +1272,9 @@ Publishing checks that the script compiles, then creates or updates `Bot`, `BotV
 - Docs: [Hybrid reasoning with Agentforce Builder and Agent Script](https://architect.salesforce.com/docs/architect/fundamentals/guide/hybrid-reasoning-agentforce-builder-agent-script) · Atlas, Agent Graph, gating
 - Docs: [Agentic patterns and implementation with Agentforce](https://architect.salesforce.com/fundamentals/agentic-patterns) · agent types, topics, actions, guardrails
 - Repo: [salesforcecli/plugin-agent](https://github.com/salesforcecli/plugin-agent) · `sf agent` commands, publish and test
+- Docs: [Salesforce Trusted AI](https://www.salesforce.com/artificial-intelligence/trusted-ai/) · Trust Layer: grounding, zero retention, masking, toxicity detection
 - Docs: [Agentforce and external MCP servers](https://www.salesforce.com/blog/connect-agentforce-external-mcp-servers/) · three patterns
+- Video: [Introducing Agentforce 2.0 with Marc Benioff | Salesforce](https://www.youtube.com/watch?v=vwgmBsMSwmo) · Salesforce, Salesforce introduction of Agentforce 2.0
 :::
 
 ## Wrap-up

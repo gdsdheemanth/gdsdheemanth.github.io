@@ -658,6 +658,8 @@ Memory needs a storage provider such as `@mastra/libsql`. The default storage is
 - Docs: [Mastra workflows](https://mastra.ai/docs/workflows/overview) · createStep, createWorkflow, suspend and resume
 - Docs: [Mastra memory](https://mastra.ai/docs/memory/overview) · memory types and storage
 - Docs: [Mastra evals](https://mastra.ai/docs/evals/overview) · scorers and sampling
+- Video: [Vercel Ship 2025 workshop: Building agents with the AI SDK (Nico Albanese)](https://www.youtube.com/watch?v=1bx-eosOOkE) · Vercel, a workshop on building agents with the AI SDK
+- Video: [Build Your First AI Agent With TypeScript and Mastra - Full Course (2026)](https://www.youtube.com/watch?v=lCmf_qrGfGA) · Mastra, a full course on building a TypeScript agent with Mastra
 :::
 
 ### smolagents, Haystack and Agno
@@ -849,6 +851,7 @@ smolagents sends `tool_choice="required"`, current Claude models return a 400 fo
 - Docs: [AnthropicChatGenerator](https://docs.haystack.deepset.ai/docs/anthropicchatgenerator) · install, key, tools
 - Docs: [Agno introduction](https://docs.agno.com/introduction) · agents, teams, AgentOS
 - Docs: [Agno with Claude](https://docs.agno.com/models/providers/native/anthropic/overview) · install and the Claude class
+- Video: [Building Agents with Smolagents](https://www.youtube.com/watch?v=dSGS6-iGhyo) · Hugging Face, building agents with smolagents
 :::
 
 ### Typed-output libraries: Instructor, Outlines and Guidance
@@ -964,6 +967,7 @@ Decoding runs on the provider's servers. You can only ask for the constraints th
 - Docs: [Outlines with vLLM](https://dottxt-ai.github.io/outlines/latest/features/models/vllm/) · from_vllm
 - Repo: [Guidance](https://github.com/guidance-ai/guidance) · select, gen, json, Mock model
 - Docs: [Structured outputs on the Claude platform](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · the provider-native option
+- Video: [Pydantic is STILL all you need: Jason Liu](https://www.youtube.com/watch?v=pZ4DIH2BVqg) · AI Engineer, Jason Liu on Pydantic-based structured output
 :::
 
 ### Memory frameworks: Letta, Mem0 and Zep
@@ -1074,6 +1078,7 @@ When each fact became valid or invalid, so a changed fact keeps its history inst
 - Paper: [Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory](https://arxiv.org/abs/2504.19413) · the design and its evaluation
 - Docs: [Zep quickstart](https://help.getzep.com/v4/quick-start-guide.md) · users, threads, context
 - Paper: [Zep: A Temporal Knowledge Graph Architecture for Agent Memory](https://arxiv.org/abs/2501.13956) · the graph design
+- Video: [Working with Agents that Build Memory (Letta Code desktop app)](https://www.youtube.com/watch?v=eLcS6Mei68U) · Letta, working with agents that build memory in Letta
 :::
 
 ## Cloud and vendor agent platforms
@@ -1192,6 +1197,9 @@ No. Bedrock Agents Classic is closed to accounts without activity in the last 12
 - Docs: [Amazon Bedrock Agents](https://docs.aws.amazon.com/bedrock/latest/userguide/agents.html) · Agents Classic availability note
 - Docs: [Claude by Anthropic - Models in Amazon Bedrock](https://aws.amazon.com/bedrock/anthropic/) · AWS page for Claude
 - Docs: [Supported foundation models in Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html) · model and region list
+- Video: [Amazon Bedrock AgentCore: Deploy & Operate AI Agents in Minutes | Amazon Web Services](https://www.youtube.com/watch?v=usFIb9aEd1U) · Amazon Web Services, Bedrock AgentCore overview
+- Video: [Building Intelligent Agents with Strands: A Hands-On Guide](https://www.youtube.com/watch?v=TD2ihEBkdkY) · AWS Developers, a hands-on guide to building agents with Strands
+- Video: [Deploy ANY AI Agent to Production in Minutes | Amazon Bedrock AgentCore Tutorial](https://www.youtube.com/watch?v=N7FGbBq1mI4) · AWS Developers, deploying an agent with Bedrock AgentCore
 :::
 
 ### Microsoft: Copilot Studio and Microsoft Foundry
@@ -1295,6 +1303,8 @@ A prompt agent is declarative (model, instructions, tools) and Foundry runs it. 
 - Docs: [Deploy and use Claude models in Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-claude) · Anthropic models on Foundry
 - Repo: [microsoft/agent-framework](https://github.com/microsoft/agent-framework) · source, samples, releases
 - Repo: [azure-ai-projects](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/ai/azure-ai-projects) · the Foundry project SDK
+- Video: [Foundry Agent Service + Microsoft Agent Framework Explained](https://www.youtube.com/watch?v=iR7_57lJOz8) · Microsoft Mechanics, Foundry Agent Service with Microsoft Agent Framework
+- Video: [Advanced Agent Development with Copilot Studio | BRK1742](https://www.youtube.com/watch?v=FQfjBTR7nsQ) · Microsoft Events, Copilot Studio agent development session
 :::
 
 ### Google: Genkit and the agent platform in practice
@@ -1388,6 +1398,7 @@ ADK, with `adk deploy agent_engine`. The Genkit pages read list Firebase, Cloud 
 - Docs: [Deploy ADK to Agent Runtime](https://adk.dev/deploy/agent-runtime/deploy/) · adk deploy agent_engine
 - Docs: [Gemini platform overview](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-builder/overview) · Google Cloud agent platform docs
 - Docs: [Anthropic's Claude on Google Cloud models](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude) · Claude on Google Cloud
+- Video: [Getting started with Genkit 1.0 for Node.js](https://www.youtube.com/watch?v=3p1P5grjXIQ) · Firebase, getting started with Genkit 1.0 for Node.js
 :::
 
 ## Low-code and workflow builders
@@ -1510,6 +1521,8 @@ Only a reference: the credential's id and name. The key is in a separate encrypt
 - Docs: [Langflow API: run a flow](https://docs.langflow.org/api-flows-run) · /api/v1/run
 - Docs: [Zapier MCP](https://docs.zapier.com/mcp/home) · hosted actions as MCP tools
 - Repo: [Flowise](https://github.com/FlowiseAI/Flowise) · archived, with the end-of-life notice
+- Video: [Getting started with Langflow in under 3 minutes](https://www.youtube.com/watch?v=knPg4KdKU6w) · Langflow, a short Langflow getting-started video
+- Video: [Dify Quickstart Guide: Build Your First AI Workflow](https://www.youtube.com/watch?v=dJ34OU_JY7Y) · Dify, a Dify quickstart for a first workflow
 :::
 
 ### Orchestrators for agent jobs: Prefect and Dagster beside Temporal and Airflow
@@ -1645,6 +1658,8 @@ A retry would call the model again and could repeat the side effect. Retry read-
 - Docs: [Temporal documentation](https://docs.temporal.io/) · workflows and activities
 - Repo: [PrefectHQ/prefect](https://github.com/PrefectHQ/prefect) · source and releases
 - Repo: [dagster-io/dagster](https://github.com/dagster-io/dagster) · source and releases
+- Video: [Temporal in 7 Minutes - the TL;DR Intro](https://www.youtube.com/watch?v=2HjnQlnA5eY) · Temporal, a short introduction to Temporal
+- Video: [Dagster Data Orchestration 10 min walkthrough](https://www.youtube.com/watch?v=L5kTxCM-tOk) · Dagster, a Dagster walkthrough
 :::
 
 ## Enterprise SaaS agent platforms
@@ -1709,13 +1724,13 @@ Publishing checks that the script compiles, then creates or updates `Bot`, `BotV
 
 [[fig:agentbuilders_agentforce_lifecycle]]
 
-**Trust and external tools.** The Architect agentic-patterns article describes guardrails as configurable rules and runtime checks that can intercept prompts, validate proposed actions and filter final responses. The Einstein Trust Layer help article would not load (it returned a loading notice), so its controls are **not verified** and not described. For external MCP servers, a Salesforce blog describes an Agentforce agent connecting to a server registered in the Agentforce Registry (OAuth 2.0 required, per-user consent or a service account, tools chosen in Agent Builder). Its cautions fit any platform: per-user access inherits that user's permissions in the other system, a service account is all or nothing, and stale tokens stay live after offboarding unless revoked. **ServiceNow** was **not verified**: its AI agents page returned HTTP 403.
+**Trust and external tools.** The Architect agentic-patterns article describes guardrails as configurable rules and runtime checks that can intercept prompts, validate proposed actions and filter final responses. The Einstein Trust Layer help article would not load (it returned a loading notice) and the developer docs page returned HTTP 403, so the detailed settings are **not verified** and not described. Salesforce's own Trusted AI page (read on 2026-12-29) does describe the Trust Layer at a high level: dynamic grounding in the customer's data, zero data retention (prompts and responses are not stored by or used to train the third-party model), data masking of sensitive values before the prompt is sent, and toxicity detection that can filter, block or flag output. Which of these apply to a given agent, and how to configure them, is not confirmed. For external MCP servers, a Salesforce blog describes an Agentforce agent connecting to a server registered in the Agentforce Registry (OAuth 2.0 required, per-user consent or a service account, tools chosen in Agent Builder). Its cautions fit any platform: per-user access inherits that user's permissions in the other system, a service account is all or nothing, and stale tokens stay live after offboarding unless revoked. **ServiceNow** is still **not verified**: its AI agents and AI Control Tower pages and newsroom returned HTTP 403 or a bot check on 2026-12-29.
 
 **When to build in code instead.** Use the platform when the data and automations already live in it, administrators own the agent, and the host system's audit and permission model is the point. Build in code (the Claude tool loop or a framework from [Agent frameworks](#frameworks)) when the job spans many systems, needs a model or loop you control, needs evaluation beyond routing and action checks, must be portable, or must be tested on a laptop. A middle path is common: keep the agent on the platform and call your own service through an action or an MCP server.
 
 > **Pitfall:** Trusting a prompt for a rule that must hold. Salesforce's guidance moves limits, entitlements and ordering into deterministic script logic and gates.
 
-> **Tip:** Checked against the official documentation on 2026-12-29 (Agentforce page, Trailhead "Agent Script basics", the Architect guides, the `plugin-agent` README 2.6.2, a Salesforce blog on MCP). Docs only: all script and CLI material above. Not verified: the Trust Layer and Testing Center help pages, Salesforce developer docs (HTTP 403) and ServiceNow.
+> **Tip:** Checked against the official documentation on 2026-12-29 (Agentforce page, Trailhead "Agent Script basics", the Architect guides, the `plugin-agent` README 2.6.2, a Salesforce blog on MCP). Docs only: all script and CLI material above. Not verified: the Trust Layer help page (its high-level features come from Salesforce's Trusted AI page) and Testing Center help pages, Salesforce developer docs (HTTP 403) and ServiceNow.
 
 ::: deeper
 **Preview versus test.** Preview is a person typing into a draft agent. A test run is a stored list of cases that reruns after every change. Treat instruction changes like code: edit the script in version control, validate, publish to a sandbox, run the tests, then promote.
@@ -1741,7 +1756,9 @@ Publishing checks that the script compiles, then creates or updates `Bot`, `BotV
 - Docs: [Hybrid reasoning with Agentforce Builder and Agent Script](https://architect.salesforce.com/docs/architect/fundamentals/guide/hybrid-reasoning-agentforce-builder-agent-script) · Atlas, Agent Graph, gating
 - Docs: [Agentic patterns and implementation with Agentforce](https://architect.salesforce.com/fundamentals/agentic-patterns) · agent types, topics, actions, guardrails
 - Repo: [salesforcecli/plugin-agent](https://github.com/salesforcecli/plugin-agent) · `sf agent` commands, publish and test
+- Docs: [Salesforce Trusted AI](https://www.salesforce.com/artificial-intelligence/trusted-ai/) · Trust Layer: grounding, zero retention, masking, toxicity detection
 - Docs: [Agentforce and external MCP servers](https://www.salesforce.com/blog/connect-agentforce-external-mcp-servers/) · three patterns
+- Video: [Introducing Agentforce 2.0 with Marc Benioff | Salesforce](https://www.youtube.com/watch?v=vwgmBsMSwmo) · Salesforce, Salesforce introduction of Agentforce 2.0
 :::
 
 ## Wrap-up
@@ -5249,6 +5266,8 @@ On enterprise workflows with very wide schemas, dialects and dbt projects, an o1
 - Paper: [CHESS: Contextual Harnessing for Efficient SQL Synthesis](https://arxiv.org/abs/2405.16755) · value retrieval, schema pruning, candidates and unit tests
 - Paper: [DIN-SQL: Decomposed In-Context Learning of Text-to-SQL with Self-Correction](https://arxiv.org/abs/2304.11015) · decomposition and self-correction
 - Repo: [sqlglot](https://github.com/tobymao/sqlglot) · SQL parser, optimizer and transpiler for validation
+- Video: [Text to SQL Agent for Data Visualization](https://www.youtube.com/watch?v=LRcjlXL9hPA) · LangChain, text-to-SQL agent producing data visualizations
+- Video: [Build a Text-to-SQL Agent for Smarter Database Queries](https://www.youtube.com/watch?v=U2TP0pTsSlw) · IBM Technology, building a text-to-SQL agent for database queries
 :::
 
 ### Semantic layers and metadata for agents
@@ -6254,6 +6273,7 @@ So results change only when the agent changes. Gold answers computed on live dat
 - Blog: [Your AI product needs evals](https://hamel.dev/blog/posts/evals/) · Hamel Husain on building evaluation from real failures
 - Docs: [Vega-Lite](https://vega.github.io/vega-lite/) · the chart grammar the chart tool emits
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · when a workflow is enough and when an agent loop helps
+- Video: [AI Data Agent with Gemini API | Build with Google AI](https://www.youtube.com/watch?v=pj5mRDy9lG8) · Google for Developers, a data agent built on the Gemini API
 :::
 
 ## Agents that run data platforms
@@ -7514,6 +7534,8 @@ The docs recommend the agent as the client-facing tool for governed data, and wa
 - Docs: [Cortex Agent evaluations](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-evaluations) · metrics and datasets
 - Docs: [Cortex Agents for Slack](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-slack-integration) · install, identity, limits
 - Docs: [Snowflake-managed MCP server](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp) · setup and privileges
+- Video: [Getting Started With Cortex Agents](https://www.youtube.com/watch?v=SDqyB-yWaAE) · Snowflake Developers, getting started with Cortex Agents
+- Video: [Building Cortex Agents On Snowflake: Why It Matters And Best Practices](https://www.youtube.com/watch?v=WP3OtjzeheE) · Snowflake Developers, building Cortex Agents and best practices
 :::
 
 ### Databricks Agent Bricks, Genie and Unity governance
@@ -7591,6 +7613,9 @@ Knowledge Assistant and Supervisor Agent; the pages recommend Genie Agents for n
 - Docs: [Unity Gateway](https://docs.databricks.com/aws/en/ai-gateway/) · governing models, MCP servers and tools
 - Docs: [MLflow Tracing on Databricks](https://docs.databricks.com/aws/en/mlflow3/genai/tracing/) · spans, cost, Unity Catalog storage
 - Docs: [Knowledge Assistant](https://docs.databricks.com/aws/en/generative-ai/agent-bricks/knowledge-assistant) · Legacy status and limits
+- Video: [Building Enterprise-Ready Agents using Agent Bricks](https://www.youtube.com/watch?v=sjXgUdovOdM) · Databricks, building enterprise agents with Agent Bricks
+- Video: [Building Production-Ready AI Agents on Databricks | Agent Bricks Demo](https://www.youtube.com/watch?v=etraUMrmXzE) · Databricks, production AI agents on Databricks, Agent Bricks demo
+- Video: [Curating a Genie Space](https://www.youtube.com/watch?v=DkbvI81fHp4) · Databricks, curating a Genie space
 :::
 
 ### Microsoft Fabric data agents and Purview
@@ -7649,6 +7674,9 @@ No. The page says unstructured data such as PDF, DOCX and TXT is not supported.
 - Docs: [Fabric data agent tenant settings](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-tenant-settings) · cross-geo AI settings
 - Docs: [Configure semantic model sources](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-semantic-model-sources) · example queries preview
 - Docs: [Data loss prevention for Fabric and Power BI](https://learn.microsoft.com/en-us/purview/dlp-powerbi-get-started) · DLP policies
+- Video: [Fabric Data Agents 101](https://www.youtube.com/watch?v=ul16PjHNiVs) · Microsoft Fabric, introduction to Fabric data agents
+- Video: [Build a Microsoft Fabric Data Agent (Step by Step)](https://www.youtube.com/watch?v=mFoSVcj6tLw) · Guy in a Cube, step-by-step Fabric data agent build
+- Video: [AI and Agent Data Security Controls in Microsoft Purview](https://www.youtube.com/watch?v=4BcVWkSTZ3I) · Microsoft Mechanics, Purview security controls for AI and agent data
 :::
 
 ## Data science and streaming agents
@@ -7951,6 +7979,8 @@ Only the second and third refunds from one customer and the order over 300 EUR; 
 - Docs: [Spark Structured Streaming guide](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html) · foreachBatch, triggers
 - Course: [PySpark, Streaming and Kafka](pyspark-streaming-kafka-topic-map.html) · the engine side of this topic
 - Docs: [Fabric data agent concept](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) · Eventhouse KQL sources
+- Video: [Flink Agents: The Agentic AI Framework based on Apache Flink](https://www.youtube.com/watch?v=iEA3Slzo74w) · Flink Forward, Flink Agents framework on Apache Flink
+- Video: [What are Streaming Agents on Apache Flink?](https://www.youtube.com/watch?v=YN0UzvSwcaM) · Confluent Developer, streaming agents on Apache Flink
 :::
 
 ## Wrap-up
@@ -15232,6 +15262,8 @@ So a client cannot make the server run a call it never proposed, and so the paus
 - Docs: [OpenAI ChatKit](https://developers.openai.com/api/docs/guides/chatkit) · embedding, server requirements, Agent Builder shutdown
 - Docs: [assistant-ui](https://www.assistant-ui.com/docs) · runtimes and surfaces
 - Docs: [AI SDK introduction](https://ai-sdk.dev/docs/introduction) · AI SDK Core and AI SDK UI
+- Video: [Generative UI: Specs, Patterns, and the Protocols Behind Them (MCP Apps, A2UI, AG-UI)](https://www.youtube.com/watch?v=Z4aSGCs_O5A) · CopilotKit, generative UI specs, patterns and protocols (MCP Apps, A2UI, AG-UI)
+- Video: [Agentic UX: Three Ways to Let an Agent Build Its Own UI - Tyler Slaton, CopilotKit](https://www.youtube.com/watch?v=mGyyTVk8Ggw) · Mastra, three ways to let an agent build its own UI
 :::
 
 ### Chat platform and telephony agents: Slack, Teams, WhatsApp, SMS, email and phone
@@ -15244,7 +15276,7 @@ Most people will not open a new website to talk to your agent. They are already 
 
 **Who sent it.** Anyone can POST to a public URL, so verify first. The Slack docs give the steps: read the `X-Slack-Signature` and `X-Slack-Request-Timestamp` headers, reject a timestamp more than five minutes off your clock (a replay), build the base string `v0:<timestamp>:<raw body>` from the raw bytes before any JSON parsing, compute an HMAC SHA-256 with your signing secret, prefix `v0=`, and compare in constant time. The Slack SDKs (Bolt) do this for you when you give them the signing secret. Twilio, which delivers SMS and WhatsApp messages to your webhook, signs requests too: the `X-Twilio-Signature` header holds an HMAC-SHA1 of the exact URL plus all parameters keyed with your auth token, and the docs say to use the SDK's validation function and not to write your own. After the signature, the platform gives you a user id. Map it to your own permissions; do not let the message text say who the user is.
 
-**Threads.** In Slack a thread is a parent message and its replies. A reply carries `thread_ts`, the `ts` of the parent, and you post into the thread by passing the parent's `ts` as `thread_ts` to `chat.postMessage` (not a reply's own `ts`). So the key for conversation state is the channel plus the thread's `ts`: for a top-level message, its own `ts`. `chat.postMessage` has its own limit: generally about one message per second to a given channel, and a `ratelimited` error comes with a `Retry-After` header. Teams has the same idea with different words: the docs describe a bot scope of personal chat, group chat or channel, an activity handler that processes each event, and a conversation that carries history and state. This topic did not verify how Teams identifies a channel thread, so check that page before you design the key.
+**Threads.** In Slack a thread is a parent message and its replies. A reply carries `thread_ts`, the `ts` of the parent, and you post into the thread by passing the parent's `ts` as `thread_ts` to `chat.postMessage` (not a reply's own `ts`). So the key for conversation state is the channel plus the thread's `ts`: for a top-level message, its own `ts`. `chat.postMessage` has its own limit: generally about one message per second to a given channel, and a `ratelimited` error comes with a `Retry-After` header. Teams has the same idea with different words: the docs describe a bot scope of personal chat, group chat or channel, an activity handler that processes each event, and a conversation that carries history and state. Microsoft's page on threads (in preview, read on 2026-12-29) says every reply in a thread shares the same root message and that an in-thread reply cannot start a nested thread. It tells you to take the chat or channel id from `channelData.chat.id` or `channelData.channel.id` and the root message id from `channelData.replyChain.id`, and to store both for later proactive replies. It warns against using a channel message's `conversation.id` that ends in `;messageid=<root post id>` as the channel id, because the reply chain endpoint rejects it. So the key for Teams is the containing chat or channel id plus the root message id, not the raw conversation id.
 
 **SMS and WhatsApp.** A Twilio incoming-message webhook is a form-encoded POST (`application/x-www-form-urlencoded`) with `From`, `To`, `Body` (up to 1,600 characters) and `MessageSid`, and Twilio expects TwiML in the response. The parameters have no thread field, so a sensible key is the pair of numbers. WhatsApp has a harder rule. The Cloud API docs say a customer service window opens for 24 hours when the user messages you and resets each time they write. Inside it you can send free-form messages. Outside it you can send only pre-approved template messages, in one of three categories (authentication, marketing or utility), and only to users who have opted in. An agent that waits a day for a human and then replies has hit this wall, so the design must plan for a template or a closed conversation.
 
@@ -15351,7 +15383,7 @@ messages kept in thread 100.1: 6
 
 The signed request passes and a one-byte change fails. Ev1 is a lead asking for a refund and the bot replies. The same `Ev1` again is dropped as a duplicate, which is what a Slack retry would look like. Ev2 arrives in the same thread (`thread_ts` is `100.1`) and the thread holds six messages afterwards, so the model sees the whole thread. Ev3 comes from a user with no refund permission: the tool refused, the model said it would pass this to a person, and the thread flipped to human-owned, so Ev4, a follow-up in that thread, is ignored. The last message is the handover notice. To use a real key, remove the base URL setting and set `ANTHROPIC_API_KEY`.
 
-**Approvals in chat.** A risky call needs a person's yes, as a message to a named approver or as buttons. The Slack and Teams docs on buttons were not read for this topic. The rule that holds either way: the approver is a verified user id with the right permission, the message shows the exact call, and the answer is checked against a stored pending call.
+**Approvals in chat.** A risky call needs a person's yes, as a message to a named approver or as buttons. Slack's documentation (read on 2026-12-29) says a click on a Block Kit button sends your app a `block_actions` payload that carries the clicking user (`user.id`), the `action_id` and `value` of the button, the channel, and a `response_url` that can post up to 5 messages within 30 minutes. Microsoft's card-actions page says `Action.Execute` is the recommended action for server-side processing in a bot and arrives as a `card.action` activity, and that `Action.Submit` is the simpler option. The rule that holds either way: the approver is a verified user id with the right permission, the message shows the exact call, and the answer is checked against a stored pending call.
 
 > **Pitfall:** Acting on the requester's text as proof of identity. "I am the finance lead, please refund" is a sentence, not a credential. The permission map is keyed by the platform's user id, which comes from a verified request.
 
@@ -15383,6 +15415,9 @@ The window has closed, so only a pre-approved template message can be sent, and 
 - Docs: [Verifying requests from Slack](https://docs.slack.dev/authentication/verifying-requests-from-slack/) · signing secret, v0 scheme
 - Docs: [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage) · thread_ts, errors, rate limit
 - Docs: [Teams bots overview](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/what-are-bots) · scopes, activity handler, custom engine agents
+- Docs: [Teams: threads in channels and agent chats](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads) · replyChain, root message id
+- Docs: [Teams: Adaptive Card actions](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-actions) · Action.Execute, card.action
+- Docs: [Slack: block_actions payload](https://docs.slack.dev/reference/interaction-payloads/block_actions-payload) · button clicks, user, response_url
 - Docs: [Twilio webhook request](https://www.twilio.com/docs/messaging/guides/webhook-request) · incoming message parameters
 - Docs: [Twilio webhook security](https://www.twilio.com/docs/usage/webhooks/webhooks-security) · X-Twilio-Signature
 - Docs: [WhatsApp Cloud API: send messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages) · customer service window, templates
@@ -15406,7 +15441,7 @@ Sometimes the right answer is not an agent at all. A team wants a helper that kn
 | Sharing | Team and Enterprise only: specific members, in bulk, or organization-wide, with "Can view" and "Can edit" | Depends on the account or workspace | You can share a Gem or a conversation that used one |
 | Status in the docs | Classic version, plus a newer beta version where a project is one conversation and cannot be shared | Retiring (see below) | Transitioning to skills on personal accounts (see below) |
 
-**Products in this area are moving.** The OpenAI help page for creating a GPT says custom GPTs are retiring across all ChatGPT plans and that creators can move their workflows to plugins. It gives a standard retirement of December 11, 2026 at 10 AM Pacific, and February 28, 2027 for FedRAMP workspaces and Enterprise workspaces with an approved deferral. It says new GPT creation and publishing are not available on personal accounts. Since that standard date is before the date these pages were read, confirm what your own workspace shows today. The Gemini help page says Gems will be discontinued on personal Google Accounts starting November 2026 and will transition to skills; it gives no detail on what skills are, so this topic does not describe them. The Claude Projects page describes a newer version of Projects rolling out in stages, where a project is one conversation and Claude runs parallel threads in the cloud, and says projects in the new version cannot be shared and that deleting an original classic project permanently deletes its chats, including copies moved to the new version. A guide written in one month can be wrong the next, so treat this table as a snapshot.
+**Products in this area are moving.** The OpenAI help page for creating a GPT says custom GPTs are retiring across all ChatGPT plans and that creators can move their workflows to plugins. It gives a standard retirement of December 11, 2026 at 10 AM Pacific, and February 28, 2027 for FedRAMP workspaces and Enterprise workspaces with an approved deferral. It says new GPT creation and publishing are not available on personal accounts. That standard date has now passed. The page, read on 2026-12-29, says that once an account's or workspace's retirement date takes effect its custom GPTs are unavailable while chat history stays available, that voice with custom GPTs ended on December 11, 2026, and that new GPT creation ended on October 26, 2026 for affected Enterprise workspaces other than FedRAMP. Confirm what your own workspace shows, since deferred workspaces run until February 28, 2027. The Gemini help page says Gems will be discontinued on personal Google Accounts starting November 2026 and will transition to skills; it gives no detail on what skills are, so this topic does not describe them. The Claude Projects page describes a newer version of Projects rolling out in stages, where a project is one conversation and Claude runs parallel threads in the cloud, and says projects in the new version cannot be shared and that deleting an original classic project permanently deletes its chats, including copies moved to the new version. A guide written in one month can be wrong the next, so treat this table as a snapshot.
 
 **What knowledge really does.** Attached files are reference material. OpenAI's own page says to use knowledge for reference material, not rules or behaviour, and to put behaviour in the instructions. That matches how retrieval works: the files are searched for text that matches the question and that text is placed in the prompt (see [Context engineering, memory and RAG](#memory)). So a no-code assistant can answer from your documents. It does not know what is not in them, and it can quote a stale file. When the page for Claude says RAG mode starts when knowledge nears the limit, the change is that answers are built from retrieved pieces, not the whole set, so questions that need many documents together are weaker.
 
@@ -15519,6 +15554,9 @@ No. It runs as a Durable Object on Cloudflare's network, near the user but not o
 - Docs: [ML Kit agentic workflows (Android)](https://developers.google.com/ml-kit/genai/agent/android) · maxTurns, sessions, tools, preview status
 - Docs: [Cloudflare Agents](https://developers.cloudflare.com/agents/) · Durable Objects, capabilities, channels
 - Docs: [Cloudflare Agents: schedule tasks](https://developers.cloudflare.com/agents/api-reference/schedule-tasks/) · schedule, scheduleEvery, keepAlive
+- Video: [TLMs: Tiny LLMs and Agents on Edge Devices with LiteRT-LM - Cormac Brick, Google](https://www.youtube.com/watch?v=BKWpYIWvAo4) · AI Engineer, tiny LLMs and agents on edge devices with LiteRT-LM
+- Video: [From 46% to 90%: Fine-Tuning Tiny LLMs for On-Device Agents - Cormac Brick, Google](https://www.youtube.com/watch?v=-TiET_K-E_g) · AI Engineer, fine-tuning tiny LLMs for on-device agents
+- Video: [Inside Gemini Nano and Gemma 4 powering on-device intelligence](https://www.youtube.com/watch?v=ekS4_gV6Ojc) · Android Developers, Gemini Nano and Gemma 4 for on-device intelligence
 :::
 
 ### Agents for IoT and physical systems
@@ -15527,7 +15565,7 @@ No. It runs as a Durable Object on Cloudflare's network, near the user but not o
 An IoT agent reads sensors, such as temperature, door state and power use, and can switch things, such as a heater, a light or a valve. The model is good at reading the situation and choosing, but it can also be wrong, tricked or confused about units. So you never give it the switch. You give it a tool, and the tool has rules that the model cannot argue with: a safe range, a speed limit on changes, a practice mode and a way for a person to stop everything.
 :::
 
-**An honest note on sources.** The sources for this topic are thin. No official vendor page on IoT agents was read for it, so everything below is the course's own design advice built on the tool-safety ideas already taught in [Tool use and function calling](#tools), [Agent safety, containment and oversight](#safety) and [Production engineering, security and cost](#production). It makes no claim about a product, a standard or a statistic. The course's smart-building project, "Capstone: smart-building desk" in [Agent project blueprints across domains](#projects), applies these ideas end to end with MCP, A2A and an evaluation gate.
+**An honest note on sources.** No vendor page on IoT *agents* was found, so the design advice below is the course's own, built on the tool-safety ideas already taught in [Tool use and function calling](#tools), [Agent safety, containment and oversight](#safety) and [Production engineering, security and cost](#production). Three points do match official IoT documentation read on 2026-12-29. AWS IoT Core's security best practices say to use a single identity per device and to give each its own authorization policy, so one device cannot publish to another's topics. The AWS IoT Device Shadow page describes a change as a request: an app updates the shadow, the device applies it and publishes its updated state, and the shadow reflects that state, which is the read-back habit taught below. Azure's guide to securing IoT solutions divides security into asset, connection, edge and cloud areas. None of these pages mentions language-model agents, so nothing here claims a product or standard covers agents. The course's smart-building project, "Capstone: smart-building desk" in [Agent project blueprints across domains](#projects), applies these ideas end to end with MCP, A2A and an evaluation gate.
 
 **Sensor tools and actuator tools.** Split the tool list in two. A **sensor tool** reads: `get_temperature(zone)`. It changes nothing, so it is low risk, though what it returns can be stale or wrong. An **actuator tool** changes the world: `set_setpoint(zone, celsius)`. Give actuator tools narrow, typed arguments with units in the name, an enum where a list of choices exists, and one action per tool. A tool called `run_command(text)` is a hole in every safety rule below.
 
@@ -15635,7 +15673,7 @@ In dry-run mode the first request is refused for its value, the second is accept
 
 > **Pitfall:** Putting the limit in the system prompt. A prompt is a request, not a guarantee, and a long conversation or an injected text can talk the model past it. Limits live in code the model cannot edit.
 
-> **Tip:** Checked on 2026-12-29: no official source was read for this topic, as explained above; the design advice is the course's own and makes no product or standards claim. The code ran on Python 3.12.13 with `anthropic` 2.25.0 against the scripted server in the `examples/rosetta` folder of this site's GitHub repository, with a scenario added for this section. It controls a simulated heater class and no real hardware.
+> **Tip:** Checked against the official documentation on 2026-12-29: AWS IoT Core security best practices, the AWS IoT Device Shadow page and Azure's "Secure your IoT solutions" page, which cover IoT in general and not agents; the agent design advice is the course's own and makes no product or standards claim. The code ran on Python 3.12.13 with `anthropic` 2.25.0 against the scripted server in the `examples/rosetta` folder of this site's GitHub repository, with a scenario added for this section. It controls a simulated heater class and no real hardware.
 
 ::: deeper
 **Dry run as a rollout tool.** Run the agent in dry-run mode in the real environment first. The audit log then shows what it would have done against real sensor data, and you compare that with what operators actually did. Only when the two agree, move one low-risk action to live with approval.
@@ -15664,6 +15702,9 @@ Clipping hides the limit from the model and the operator, and may do something n
 - Course: [Tool use and function calling](#tools) · typed tools, errors and approvals
 - Docs: [Claude: handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) · tool_result and is_error, used for refusals
 - Docs: [Android: Gemini Nano on device](https://developer.android.com/ai/gemini-nano) · hybrid inference for the device side
+- Docs: [AWS IoT Core security best practices](https://docs.aws.amazon.com/iot/latest/developerguide/security-best-practices.html) · one identity per device
+- Docs: [AWS IoT Device Shadow service](https://docs.aws.amazon.com/iot/latest/developerguide/iot-device-shadows.html) · desired and reported state
+- Docs: [Azure: secure your IoT solutions](https://learn.microsoft.com/en-us/azure/iot/iot-overview-security) · asset, connection, edge, cloud
 :::
 
 ## Wrap-up
@@ -16829,6 +16870,7 @@ If the agent system or its model servers are down, tickets and alerts go to the 
 - Spec: [Agent2Agent protocol](https://a2a-protocol.org/latest/) · Agent Cards and tasks for agents owned by other teams
 - Docs: [OpenLineage](https://openlineage.io/docs/) · lineage events that make alert grouping possible
 - Docs: [Presidio](https://microsoft.github.io/presidio/) · detecting and redacting personal data in logs and tickets
+- Video: [AI System Design Mock Interview: Design Claude Code](https://www.youtube.com/watch?v=20pf1nnpXnM) · Aced (formerly Exponent), a mock AI system design interview
 :::
 
 ### Presenting your data engineering + AI experience
@@ -17256,6 +17298,7 @@ PagedAttention for the KV cache, continuous batching, and prefix caching.
 - Spec: [MCP specification 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) · for version-sensitive MCP questions
 - Docs: [vLLM documentation](https://docs.vllm.ai/en/latest/) · serving, tool calling and metrics
 - Article: [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) · the standard list of LLM security risks
+- Video: [20 Agentic AI System Design Interview Questions & Solutions](https://www.youtube.com/watch?v=I4sGn8Z1vpI) · Keerti Purswani, agentic AI system design interview questions and solutions
 :::
 
 ## Wrap-up
@@ -20256,7 +20299,7 @@ Buying online hides four questions: what is for sale, what is in the basket and 
 
 **Universal Commerce Protocol (UCP).** The site ucp.dev describes UCP as an open standard (Apache 2.0) with building blocks for catalog, cart, checkout, identity linking and order management. A business publishes a profile at `/.well-known/ucp`; the agent sends its own profile URI in a `UCP-Agent` header. Capabilities have reverse-domain names such as `dev.ucp.shopping.checkout`, versions are dates, and the transports are `rest`, `mcp`, `a2a` and `embedded`. Payment handlers say how credentials move, and the page says UCP builds on AP2. Stripe documents a UCP payment handler. UCP and ACP overlap in purpose, so a platform may support both.
 
-**Card-network programs.** Visa's **Trusted Agent Protocol** is about identity, not payment: an approved agent signs each request (RFC 9421, HTTP message signatures), and the merchant rebuilds the `signature_base` string and checks it against the agent's public key. In Visa's sample repository the signature is bound to the merchant's domain and to an operation, browsing or payment. The pages state no release stage. **Mastercard Agent Pay**: its pages returned HTTP 403 or 404, so it is **not verified against a primary source**; the only mention read is Stripe's note above.
+**Card-network programs.** Visa's **Trusted Agent Protocol** is about identity, not payment: an approved agent signs each request (RFC 9421, HTTP message signatures), and the merchant rebuilds the `signature_base` string and checks it against the agent's public key. In Visa's sample repository the signature is bound to the merchant's domain and to an operation, browsing or payment. The pages state no release stage. **Mastercard Agent Pay**: its pages returned HTTP 403 or 404, so it is **not verified against a primary source**; the only mention read is Stripe's note above. A search on 2026-12-29 listed a Mastercard press release dated April 29, 2025 announcing Agent Pay, but the page itself still returned HTTP 403 and was not read.
 
 **x402 (HTTP 402 payments).** x402.org calls it an open, neutral standard for internet-native payments: a server answers an unpaid request with `402 Payment Required`, the client pays and retries. The documentation names three Base64 JSON headers, `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE` and `PAYMENT-RESPONSE`, and a facilitator with `/verify` and `/settle`. The site names stablecoins as the main use case and calls x402 production-ready (its claim, not tested here). It suits per-call API payments with no cart.
 
@@ -26275,6 +26318,7 @@ The cap includes reasoning tokens, so the response is `incomplete` with reason `
 - Docs: [Web search](https://developers.openai.com/api/docs/guides/tools-web-search) · the built-in tool and its limits
 - Docs: [Models](https://developers.openai.com/api/docs/models) · current ids, context and prices
 - Docs: [OpenAI Agents SDK for Python](https://openai.github.io/openai-agents-python/) · agents, runner, tools, handoffs
+- Video: [Build Hour: Responses API](https://www.youtube.com/watch?v=hNr5EebepYs) · OpenAI, OpenAI Build Hour on the Responses API
 :::
 
 ### OpenAI Realtime and Codex
@@ -26409,6 +26453,7 @@ Any two of: repositories, install script, network settings, environment variable
 - Docs: [Codex configuration basics](https://developers.openai.com/codex/config-file/config-basic) · config.toml keys and profiles
 - Docs: [Codex cloud](https://learn.chatgpt.com/docs/cloud) · environments and network access
 - Spec: [AGENTS.md](https://agents.md/) · the open instruction-file convention
+- Video: [Build Hour: GPT-Realtime-2](https://www.youtube.com/watch?v=qGS9Ghnq1RU) · OpenAI, OpenAI Build Hour on GPT-Realtime-2
 :::
 
 ### Google Gemini API
@@ -26521,6 +26566,8 @@ The task is written into the text itself, for example `task: search result | que
 - Docs: [Pricing](https://aistudio.google.com/docs/pricing) · free tier and paid tiers
 - Docs: [Rate limits](https://aistudio.google.com/docs/rate-limits) · limits per tier
 - Docs: [Agent Development Kit](https://adk.dev/) · Gemini-first agent framework
+- Video: [Function calling with the Gemini API](https://www.youtube.com/watch?v=mVXrdvXplj0) · Google Cloud Tech, function calling with the Gemini API
+- Video: [Build agents with Gemini API](https://www.youtube.com/watch?v=OdrOmc_RX8A) · Google for Developers, building agents with the Gemini API
 :::
 
 ### Comparing tool calling across providers
@@ -26761,6 +26808,9 @@ Llama 4 uses a custom community licence with a 700 million monthly-active-user t
 - Docs: [Qwen4-35B-A3B model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) · thinking toggle and context
 - Docs: [Gemma 4 31B model card](https://huggingface.co/google/gemma-4-31B-it) · thinking and tool use
 - Docs: [Llama 4 Scout model card](https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E-Instruct) · licence terms
+- Video: [Gemma, DeepMind's Family of Open Models - Omar Sanseviero, Google DeepMind](https://www.youtube.com/watch?v=_gVFUEdhCyI) · AI Engineer, the Gemma family of open models
+- Video: [Understand the Gemma 4 model family](https://www.youtube.com/watch?v=4oxA9o_OmWo) · Google for Developers, overview of the Gemma 4 model family
+- Video: [Llama: The Open-Weight AI Model that's Changing How We Think About AI](https://www.youtube.com/watch?v=8c2LnKNoSmg) · IBM Technology, Llama as an open-weight model
 :::
 
 
@@ -27089,6 +27139,8 @@ They form one group, and the router load-balances calls among them (default `sim
 - Docs: [OpenRouter quickstart](https://openrouter.ai/docs/quickstart) · base URL, headers, model slugs
 - Docs: [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-routing) · the `provider` object
 - Docs: [OpenRouter data collection](https://openrouter.ai/docs/guides/privacy/data-collection) · logging and ZDR
+- Video: [What is LiteLLM and Why it is the Leading Open Source LLM Gateway?](https://www.youtube.com/watch?v=KKM2MjznzYk) · LiteLLM AI Gateway, LiteLLM as an open-source LLM gateway
+- Video: [Fun stories from building OpenRouter and where all this is going - Alex Atallah, OpenRouter](https://www.youtube.com/watch?v=84Vtz2IL1Ug) · AI Engineer, building OpenRouter and where it is going
 :::
 
 
@@ -27304,6 +27356,9 @@ Its documentation says it is in maintenance mode and recommends vLLM, SGLang and
 - Docs: [SGLang structured outputs](https://docs.sglang.io/advanced_features/structured_outputs.html) · grammar backends
 - Docs: [Text Generation Inference](https://huggingface.co/docs/text-generation-inference/index) · maintenance mode notice
 - Docs: [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) · native chat loop
+- Video: [What Is Llama.cpp? The LLM Inference Engine for Local AI](https://www.youtube.com/watch?v=P8m5eHAyrFM) · IBM Technology, what llama.cpp is
+- Video: [Llama.cpp vs vLLM: Which Local LLM Engine Actually Scales?](https://www.youtube.com/watch?v=0ujh7hfutq0) · IBM Technology, llama.cpp compared with vLLM
+- Video: [LM Studio Full Tutorial - The BEST Way to Run Local Models](https://www.youtube.com/watch?v=XpPtfB2pdio) · Tech With Tim, a full LM Studio tutorial for local models
 :::
 
 
@@ -30634,6 +30689,8 @@ A pause after a connecting word usually means the sentence is not finished. Wait
 - Docs: [LiveKit: turn detection and interruptions](https://docs.livekit.io/agents/logic/turns) · modes, endpointing and interruption options
 - Docs: [Pipecat: speech input and turn detection](https://docs.pipecat.ai/pipecat/learn/speech-input) · VAD parameters and turn strategies
 - Docs: [Pipecat: interruptions](https://docs.pipecat.ai/pipecat/fundamentals/interruptions) · what is cancelled and what is committed
+- Video: [Building AI Voice Agents for Production](https://www.youtube.com/watch?v=mwL5Yzg6UJE) · DeepLearningAI, building voice agents for production
+- Video: [Engineering voice agents: Latency, quality, and scale - Rishabh Bhargava, Together AI](https://www.youtube.com/watch?v=N7b1PJc7SFc) · AI Engineer, voice agent latency, quality and scale
 :::
 
 ### Realtime APIs and voice frameworks
@@ -30880,6 +30937,9 @@ The documented defaults differ from the models the vendors list today, so relyin
 - Docs: [LiveKit: Anthropic plug-in](https://docs.livekit.io/agents/models/llm/anthropic) · Claude as the LLM step
 - Docs: [Pipecat](https://docs.pipecat.ai/) · framework overview, BSD-2
 - Docs: [Pipecat: Anthropic LLM service](https://docs.pipecat.ai/api-reference/server/services/llm/anthropic) · `AnthropicLLMService`
+- Video: [Building voice agents with OpenAI - Dominik Kundel, OpenAI](https://www.youtube.com/watch?v=iXhba366fQc) · AI Engineer, building voice agents with OpenAI
+- Video: [Build a real-time voice AI agent with Gemini Live API](https://www.youtube.com/watch?v=pFc-HcUgFgY) · Google Cloud Tech, a real-time voice agent with the Gemini Live API
+- Video: [Master Voice AI Agents with LiveKit: Full Course](https://www.youtube.com/watch?v=n-hCOsVQQgA) · LiveKit, a full course on voice agents with LiveKit
 :::
 
 ### Testing and operating voice agents
@@ -31031,6 +31091,7 @@ A notice spoken before recording starts, and a per-call recording switch that de
 - Docs: [Pipecat: metrics](https://docs.pipecat.ai/pipecat/fundamentals/metrics) · TTFB, usage, `UserBotLatencyObserver`
 - Docs: [Pipecat: telephony overview](https://docs.pipecat.ai/pipecat/telephony/overview) · providers, warm and cold transfer
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · Anthropic, evaluating agent loops
+- Video: [5 Voice Agent Failure Modes You'll Hit in Week One - Venky B, Plivo](https://www.youtube.com/watch?v=vblnYHzBgS4) · AI Engineer, voice agent failure modes in the first week
 :::
 
 ## Vision and documents
@@ -31929,6 +31990,8 @@ Field accuracy was 97.4 percent, yet one document in five needed fixing. A singl
 - Docs: [Gemini video understanding](https://ai.google.dev/gemini-api/docs/video-understanding) · sampling, clipping, token cost
 - Docs: [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) · free tier and paid rates
 - Docs: [Claude: define success and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests) · test cases and grading
+- Video: [Multimodal AI agent architecture: Voice, vision, tools & memory](https://www.youtube.com/watch?v=gg-gXO0tIUY) · Google Cloud Tech, voice, vision, tools and memory in one agent architecture
+- Video: [Real time vision for AI agents: Snapshots, streams & Gemini Live API](https://www.youtube.com/watch?v=dNGchf4InU0) · Google Cloud Tech, real-time vision for agents with the Gemini Live API
 :::
 
 ## Wrap-up
@@ -50290,6 +50353,7 @@ Each loop turn re-sends the whole conversation as input, so input tokens grow ev
 - Docs: [Ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility) · endpoints and tool support
 - Docs: [vLLM OpenAI-compatible server](https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html) · serving open-weight models
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · Anthropic's guidance on loops and tools
+- Video: [Build an AI Agent with Gemini 3](https://www.youtube.com/watch?v=9EGtawwvlNs) · Google for Developers, building an agent with Gemini 3
 :::
 
 ### A tool-using agent with the Claude API
@@ -50605,6 +50669,7 @@ The node runs again from the start on resume, so anything before the interrupt c
 - Docs: [LangChain human-in-the-loop](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) · `HumanInTheLoopMiddleware` decisions
 - Docs: [Chat models in LangChain](https://docs.langchain.com/oss/python/integrations/chat) · providers and `init_chat_model`
 - Repo: [langgraph](https://github.com/langchain-ai/langgraph) · source and examples
+- Video: [Building Effective Agents with LangGraph](https://www.youtube.com/watch?v=aHCDrAbH_go) · LangChain, building agents with LangGraph
 :::
 
 ### The same agent in Google ADK and the Claude Agent SDK
@@ -50969,6 +51034,8 @@ A decision in code per call, with the tool name and arguments, so you can allow,
 - Docs: [Agent SDK custom tools](https://platform.claude.com/docs/en/agent-sdk/custom-tools) · `@tool` and in-process MCP servers
 - Docs: [Agent SDK permissions](https://platform.claude.com/docs/en/agent-sdk/permissions) · modes, `can_use_tool`, hooks
 - Docs: [LiteLLM providers](https://docs.litellm.ai/docs/providers) · model name formats
+- Video: [Getting started with Agent Development Kit](https://www.youtube.com/watch?v=44C8u0CDtSo) · Google for Developers, getting started with the Agent Development Kit
+- Video: [Claude Agent SDK (Full Workshop) - Thariq Shihipar, Anthropic](https://www.youtube.com/watch?v=TqC1qOfiVcQ) · AI Engineer, a full Claude Agent SDK workshop
 :::
 
 ## From prototype to reliable agent
@@ -51125,6 +51192,7 @@ Set `chain = ["local"]`. The `local` entry already points at Ollama's OpenAI-com
 - Docs: [tenacity](https://tenacity.readthedocs.io/) · retry and backoff for Python
 - Docs: [python-dotenv](https://saurabh-kumar.com/python-dotenv/) · loading `.env`
 - Docs: [Claude API errors](https://platform.claude.com/docs/en/api/errors) · status codes and which are retryable
+- Video: [Fully local tool calling with Ollama](https://www.youtube.com/watch?v=Nfk99Fz8H9k) · LangChain, tool calling fully local with Ollama
 :::
 
 ### Testing agents that call real models
@@ -53207,6 +53275,9 @@ The loop belongs to the framework, so the cap does too: `max_turns`, `recursion_
 - Docs: [CrewAI custom tools](https://docs.crewai.com/en/learn/create-custom-tools) · @tool and BaseTool
 - Docs: [PydanticAI with Anthropic](https://pydantic.dev/docs/ai/models/anthropic/) · install extra, model strings, custom client
 - Docs: [Microsoft Agent Framework with Anthropic](https://learn.microsoft.com/en-us/agent-framework/agents/providers/anthropic) · AnthropicClient, tools
+- Video: [I Built the Same AI Agent 3 Times: LangGraph vs OpenAI Agents SDK vs Google ADK](https://www.youtube.com/watch?v=wGOfKbjZiF0) · Raj Kapadia, the same agent built in LangGraph, OpenAI Agents SDK and Google ADK
+- Video: [Which AI Agent Framework Wins? LangGraph vs CrewAI vs AutoGen vs OpenAI Agents SDK](https://www.youtube.com/watch?v=u7L6otd9KgU) · AI Anytime, comparing LangGraph, CrewAI, AutoGen and OpenAI Agents SDK
+- Video: [Build Hour: Agents SDK](https://www.youtube.com/watch?v=tK32trvj_b4) · OpenAI, OpenAI Build Hour on the Agents SDK
 :::
 
 ### Typed, structured results in every framework
@@ -53731,6 +53802,7 @@ The bare class or `ProviderStrategy`, which send `output_config.format`. `ToolSt
 - Docs: [OpenAI Agents SDK agents](https://openai.github.io/openai-agents-python/agents/) · output_type
 - Docs: [CrewAI tasks](https://docs.crewai.com/en/concepts/tasks) · output_pydantic, guardrail
 - Docs: [PydanticAI output](https://pydantic.dev/docs/ai/core-concepts/output/) · output modes, retries, ModelRetry
+- Video: [Build Production-Ready AI Agents in Python with Pydantic AI](https://www.youtube.com/watch?v=-WB0T0XmDrY) · ArjanCodes, building agents with Pydantic AI
 :::
 
 ### Approval before a risky tool in every framework
@@ -55269,6 +55341,7 @@ It is defined in `agents` with a description and prompt, and the `Agent` tool is
 - Docs: [PydanticAI multi-agent applications](https://pydantic.dev/docs/ai/guides/multi-agent-applications/) · delegation and hand-off
 - Docs: [Agent SDK subagents](https://code.claude.com/docs/en/agent-sdk/subagents) · AgentDefinition and the Agent tool
 - Docs: [Microsoft handoff orchestration](https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/handoff) · HandoffBuilder
+- Video: [CrewAI Tutorial: Complete Crash Course for Beginners](https://www.youtube.com/watch?v=sPzc6hMg7So) · aiwithbrandon, a CrewAI crash course
 :::
 
 ### MCP tools in every framework
@@ -58344,14 +58417,14 @@ The request carries `inference_geo: "us"` and the prompt without the address. Wi
 **Compliance evidence.** An enterprise questionnaire usually asks for a document, not an architecture. What the primary sources let this course say:
 
 - **SOC 2.** The AICPA pages read describe the SOC suite as service offerings CPAs provide on system-level controls of a service organisation, and name the SOC 2 categories as Security, Availability, Processing Integrity, Confidentiality and Privacy. They do not explain report types, so those are not verified here. Ask the vendor for its report and read which systems and criteria it covers.
-- **ISO/IEC 42001.** The ISO page returned an access error (403) and could not be read, so what the standard requires is not verified against a primary source here. Ask the vendor for the certificate and its scope.
+- **ISO/IEC 42001.** ISO's own page (read on 2026-12-29) describes ISO/IEC 42001:2023, edition 1 of December 2023, as an international standard that specifies requirements for establishing, implementing, maintaining and continually improving an artificial intelligence management system in organizations that provide or use AI-based products or services. The standard's text is sold, so what each clause requires is not verified here. Ask the vendor for the certificate and its scope.
 - **GDPR.** Article 44 (read on gdpr-info.eu) sets the general principle that a transfer of personal data to a third country or international organisation happens only if the chapter's conditions are met, including onward transfers; Articles 45 and 46 are titled adequacy decisions and appropriate safeguards. Whether a deployment involves such a transfer is a legal decision. The [Responsible AI](#production) topic has the engineer's map.
 
 The engineer's contribution is evidence on demand: a data-flow diagram with the residency settings, an access model, an audit log (who, what, when, which tool, approved by whom, with hashes not raw personal data), a retention rule, and test results for the controls. [Production engineering, security and cost](#production) shows a tamper-evident log.
 
 > **Pitfall:** Pinning inference to one geography and forgetting that tools, vector stores, logs and other providers also move data. Draw the whole data path, including each tool's destination and the transcripts you store.
 
-> **Tip:** Checked against the official documentation on 2026-12-29: the Claude API data residency page, Anthropic's confidential inference post, the Microsoft Fabric data agent and tenant-settings pages, the Snowflake Cortex Agents page, GDPR Article 44 on gdpr-info.eu, and AICPA landing pages. The code was run on Python 3.12 with `anthropic` 2.25.0 against the local scripted server; the SDK accepted `inference_geo`, but no response from the real API was seen. Not verified: ISO/IEC 42001 content (page returned 403), SOC 2 report types, the OWASP Agentic Top 10 item list (the page lists the document but not its items).
+> **Tip:** Checked against the official documentation on 2026-12-29: the Claude API data residency page, Anthropic's confidential inference post, the Microsoft Fabric data agent and tenant-settings pages, the Snowflake Cortex Agents page, GDPR Article 44 on gdpr-info.eu, and AICPA landing pages. The code was run on Python 3.12 with `anthropic` 2.25.0 against the local scripted server; the SDK accepted `inference_geo`, but no response from the real API was seen. ISO/IEC 42001 was read on ISO's page for scope only. Not verified: the clauses of ISO/IEC 42001 (the standard is paid), SOC 2 report types, the OWASP Agentic Top 10 item list (the page lists the document but not its items).
 
 ::: deeper
 **Egress for residency.** Residency settings on the model call do nothing for a tool that posts data to another region; the egress rules from the first topic control that too.
@@ -58381,6 +58454,7 @@ A research sketch and design. The authors say it is too early to forecast which 
 - Docs: [Fabric data agent: governance and security](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) · Purview, outbound access protection, limits
 - Docs: [Snowflake Cortex Agents](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents) · roles, secure agents, cross-region inference
 - Spec: [GDPR Article 44](https://gdpr-info.eu/art-44-gdpr/) · general principle for transfers (a reference site, not the official journal)
+- Spec: [ISO/IEC 42001:2023](https://committee.iso.org/standard/42001) · scope and publication details on ISO's page
 - Docs: [AICPA SOC suite of services](https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services) · the SOC reports as the AICPA describes them
 :::
 

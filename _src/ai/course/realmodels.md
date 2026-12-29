@@ -117,6 +117,7 @@ Each loop turn re-sends the whole conversation as input, so input tokens grow ev
 - Docs: [Ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility) · endpoints and tool support
 - Docs: [vLLM OpenAI-compatible server](https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html) · serving open-weight models
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · Anthropic's guidance on loops and tools
+- Video: [Build an AI Agent with Gemini 3](https://www.youtube.com/watch?v=9EGtawwvlNs) · Google for Developers, building an agent with Gemini 3
 :::
 
 ### A tool-using agent with the Claude API
@@ -432,6 +433,7 @@ The node runs again from the start on resume, so anything before the interrupt c
 - Docs: [LangChain human-in-the-loop](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) · `HumanInTheLoopMiddleware` decisions
 - Docs: [Chat models in LangChain](https://docs.langchain.com/oss/python/integrations/chat) · providers and `init_chat_model`
 - Repo: [langgraph](https://github.com/langchain-ai/langgraph) · source and examples
+- Video: [Building Effective Agents with LangGraph](https://www.youtube.com/watch?v=aHCDrAbH_go) · LangChain, building agents with LangGraph
 :::
 
 ### The same agent in Google ADK and the Claude Agent SDK
@@ -796,6 +798,8 @@ A decision in code per call, with the tool name and arguments, so you can allow,
 - Docs: [Agent SDK custom tools](https://platform.claude.com/docs/en/agent-sdk/custom-tools) · `@tool` and in-process MCP servers
 - Docs: [Agent SDK permissions](https://platform.claude.com/docs/en/agent-sdk/permissions) · modes, `can_use_tool`, hooks
 - Docs: [LiteLLM providers](https://docs.litellm.ai/docs/providers) · model name formats
+- Video: [Getting started with Agent Development Kit](https://www.youtube.com/watch?v=44C8u0CDtSo) · Google for Developers, getting started with the Agent Development Kit
+- Video: [Claude Agent SDK (Full Workshop) - Thariq Shihipar, Anthropic](https://www.youtube.com/watch?v=TqC1qOfiVcQ) · AI Engineer, a full Claude Agent SDK workshop
 :::
 
 ## From prototype to reliable agent
@@ -952,6 +956,7 @@ Set `chain = ["local"]`. The `local` entry already points at Ollama's OpenAI-com
 - Docs: [tenacity](https://tenacity.readthedocs.io/) · retry and backoff for Python
 - Docs: [python-dotenv](https://saurabh-kumar.com/python-dotenv/) · loading `.env`
 - Docs: [Claude API errors](https://platform.claude.com/docs/en/api/errors) · status codes and which are retryable
+- Video: [Fully local tool calling with Ollama](https://www.youtube.com/watch?v=Nfk99Fz8H9k) · LangChain, tool calling fully local with Ollama
 :::
 
 ### Testing agents that call real models

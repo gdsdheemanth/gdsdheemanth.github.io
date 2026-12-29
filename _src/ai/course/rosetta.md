@@ -554,6 +554,9 @@ The loop belongs to the framework, so the cap does too: `max_turns`, `recursion_
 - Docs: [CrewAI custom tools](https://docs.crewai.com/en/learn/create-custom-tools) · @tool and BaseTool
 - Docs: [PydanticAI with Anthropic](https://pydantic.dev/docs/ai/models/anthropic/) · install extra, model strings, custom client
 - Docs: [Microsoft Agent Framework with Anthropic](https://learn.microsoft.com/en-us/agent-framework/agents/providers/anthropic) · AnthropicClient, tools
+- Video: [I Built the Same AI Agent 3 Times: LangGraph vs OpenAI Agents SDK vs Google ADK](https://www.youtube.com/watch?v=wGOfKbjZiF0) · Raj Kapadia, the same agent built in LangGraph, OpenAI Agents SDK and Google ADK
+- Video: [Which AI Agent Framework Wins? LangGraph vs CrewAI vs AutoGen vs OpenAI Agents SDK](https://www.youtube.com/watch?v=u7L6otd9KgU) · AI Anytime, comparing LangGraph, CrewAI, AutoGen and OpenAI Agents SDK
+- Video: [Build Hour: Agents SDK](https://www.youtube.com/watch?v=tK32trvj_b4) · OpenAI, OpenAI Build Hour on the Agents SDK
 :::
 
 ### Typed, structured results in every framework
@@ -1078,6 +1081,7 @@ The bare class or `ProviderStrategy`, which send `output_config.format`. `ToolSt
 - Docs: [OpenAI Agents SDK agents](https://openai.github.io/openai-agents-python/agents/) · output_type
 - Docs: [CrewAI tasks](https://docs.crewai.com/en/concepts/tasks) · output_pydantic, guardrail
 - Docs: [PydanticAI output](https://pydantic.dev/docs/ai/core-concepts/output/) · output modes, retries, ModelRetry
+- Video: [Build Production-Ready AI Agents in Python with Pydantic AI](https://www.youtube.com/watch?v=-WB0T0XmDrY) · ArjanCodes, building agents with Pydantic AI
 :::
 
 ### Approval before a risky tool in every framework
@@ -2616,6 +2620,7 @@ It is defined in `agents` with a description and prompt, and the `Agent` tool is
 - Docs: [PydanticAI multi-agent applications](https://pydantic.dev/docs/ai/guides/multi-agent-applications/) · delegation and hand-off
 - Docs: [Agent SDK subagents](https://code.claude.com/docs/en/agent-sdk/subagents) · AgentDefinition and the Agent tool
 - Docs: [Microsoft handoff orchestration](https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/handoff) · HandoffBuilder
+- Video: [CrewAI Tutorial: Complete Crash Course for Beginners](https://www.youtube.com/watch?v=sPzc6hMg7So) · aiwithbrandon, a CrewAI crash course
 :::
 
 ### MCP tools in every framework
