@@ -39,9 +39,10 @@ Think of a pipeline that tunes its own retry settings. Each night it picks a set
 
 **Exploration versus exploitation.** An agent only learns about actions it tries. Always taking the best-known action (exploiting) can lock in a mediocre choice, because better ones were never tried. Trying other actions (exploring) costs reward now. The usual compromise is **epsilon-greedy**: with probability `epsilon` take a random action, otherwise take the best known one. The Hugging Face course (read 2026-12-29) describes starting with a high epsilon and shrinking it as the estimates improve.
 
-**A hand-written environment.** The code below defines a 4x4 grid world with no libraries beyond `numpy`. The agent starts top left, must reach the goal at the bottom right (+10) and avoid a pit (-10). Every step costs -1, so slow paths are penalised. The step cost makes the shortest path the best, which is a good example of how a reward shapes behaviour. The `GridWorld` class has the two methods that almost every reinforcement learning library expects: `reset()` and `step(action)`.
+**A hand-written environment.** The code below defines a 4x4 grid world with no libraries beyond `numpy`. The agent starts top left, must reach the goal at the bottom right (+10) and avoid a pit (-10). Every step costs -1, so slow paths are penalised. The step cost makes the shortest path the best, which is a good example of how a reward shapes behaviour. The `GridWorld` class has the two methods that almost every reinforcement learning library expects: `reset()` and `step(action)`. Save this listing as `grid.py`: the later listings in this section start with `from grid import *`.
 
 ```python
+# grid.py
 """A 4x4 grid world written by hand: no libraries needed except numpy."""
 import numpy as np
 
