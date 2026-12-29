@@ -543,6 +543,221 @@ The options object built with this callback. Hooks (`HookMatcher`) can also run 
 
 [[fig:realmodels_harness]]
 
+**The model line in every framework.** Each tab keeps the agent the same and changes only the function that returns the model: Claude, or a local Ollama model with the tag `qwen3:8b`.
+
+::: tabs
+@@ Claude SDK
+Claude only. Ollama also serves the Messages API at `/v1/messages`, so the same client works with a local model by changing the base URL and the model name; other vendors need their own SDK.
+
+```python
+import anthropic
+
+def make_client(provider: str):
+    if provider == "claude":
+        return anthropic.Anthropic(), "claude-sonnet-5-6"             # reads ANTHROPIC_API_KEY
+    # Ollama serves the Messages API itself, so only the base URL and the model name change
+    return anthropic.Anthropic(base_url="http://localhost:11434", api_key="ollama"), "qwen3:8b"
+
+for provider in ("claude", "local"):
+    print(provider, "->", make_client(provider)[1])
+
+client, model = make_client("claude")
+reply = client.messages.create(model=model, max_tokens=256, system="You are an ops assistant for a data platform.",
+                               messages=[{"role": "user", "content": "Which jobs failed?"}])
+print(reply.content[0].text)
+# claude -> claude-sonnet-5-6
+# local -> qwen3:8b
+# Four jobs failed: orders, payments, users and events.
+```
+@@ Claude Agent SDK
+No equivalent: the engine is Claude Code, and Anthropic states that routing it to non-Claude models through a gateway is not supported. The closest honest approach is a gateway that serves Claude through an Anthropic-format endpoint, set with `ANTHROPIC_BASE_URL`. The gateway route was constructed, not called.
+
+```python
+import anyio
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+
+def make_options(route: str) -> ClaudeAgentOptions:
+    options = ClaudeAgentOptions(model="claude-sonnet-5-6", tools=[],
+                                 system_prompt="You are an ops assistant for a data platform.")
+    if route == "gateway":      # a gateway that exposes an Anthropic-format endpoint, still serving a Claude model
+        options.env = {"ANTHROPIC_BASE_URL": "https://gateway.example.com"}
+    return options
+
+for route in ("claude", "gateway"):
+    print(route, "->", make_options(route).model)
+
+async def main():
+    async for message in query(prompt="Which jobs failed?", options=make_options("claude")):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, TextBlock):
+                    print(block.text)
+
+anyio.run(main)
+# claude -> claude-sonnet-5-6
+# gateway -> claude-sonnet-5-6
+# Four jobs failed: orders, payments, users and events.
+```
+@@ LangGraph
+`init_chat_model` picks the class from `model_provider`; Ollama needs `pip install langchain-ollama`.
+
+```python
+from langchain.agents import create_agent
+from langchain.chat_models import init_chat_model
+
+def make_model(provider: str):
+    if provider == "claude":
+        return init_chat_model("claude-sonnet-5-6", model_provider="anthropic")
+    return init_chat_model("qwen3:8b", model_provider="ollama")       # needs langchain-ollama and `ollama serve`
+
+for provider in ("claude", "local"):
+    print(provider, "->", type(make_model(provider)).__name__)
+
+agent = create_agent(make_model("claude"), tools=[], system_prompt="You are an ops assistant for a data platform.")
+result = agent.invoke({"messages": [{"role": "user", "content": "Which jobs failed?"}]})
+print(result["messages"][-1].content)
+# claude -> ChatAnthropic
+# local -> ChatOllama
+# Four jobs failed: orders, payments, users and events.
+```
+@@ Google ADK
+Both routes go through `LiteLlm`; only the LiteLLM model string changes. A Gemini model would be a plain string.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+def make_model(provider: str) -> LiteLlm:
+    name = {"claude": "anthropic/claude-sonnet-5-6",        # reads ANTHROPIC_API_KEY
+            "local": "ollama_chat/qwen3:8b"}[provider]      # needs `ollama serve`
+    return LiteLlm(model=name)
+
+for provider in ("claude", "local"):
+    print(provider, "->", make_model(provider).model)
+
+agent = Agent(name="ops_assistant", model=make_model("claude"), instruction="You are an ops assistant for a data platform.")
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="ops")
+    session = await runner.session_service.create_session(app_name="ops", user_id="u1")
+    msg = types.Content(role="user", parts=[types.Part(text="Which jobs failed?")])
+    async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=msg):
+        if event.is_final_response():
+            print(event.content.parts[0].text)
+
+asyncio.run(main())
+# claude -> anthropic/claude-sonnet-5-6
+# local -> ollama_chat/qwen3:8b
+# Four jobs failed: orders, payments, users and events.
+```
+@@ OpenAI Agents SDK
+Claude goes through `LitellmModel`; any OpenAI-compatible server goes through `OpenAIChatCompletionsModel` with an `AsyncOpenAI` client, because most such servers have no Responses API.
+
+```python
+import asyncio
+from agents import Agent, AsyncOpenAI, OpenAIChatCompletionsModel, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+
+def make_model(provider: str):
+    if provider == "claude":
+        return LitellmModel(model="anthropic/claude-sonnet-5-6")            # reads ANTHROPIC_API_KEY
+    client = AsyncOpenAI(base_url="http://localhost:11434/v1", api_key="ollama")   # Ollama's OpenAI-compatible endpoint
+    return OpenAIChatCompletionsModel(model="qwen3:8b", openai_client=client)
+
+for provider in ("claude", "local"):
+    print(provider, "->", type(make_model(provider)).__name__)
+
+agent = Agent(name="Ops assistant", instructions="You are an ops assistant for a data platform.", model=make_model("claude"))
+
+async def main():
+    print((await Runner.run(agent, "Which jobs failed?")).final_output)
+
+asyncio.run(main())
+# claude -> LitellmModel
+# local -> OpenAIChatCompletionsModel
+# Four jobs failed: orders, payments, users and events.
+```
+@@ CrewAI
+One `LLM` class for every route; the `provider/model` string and `base_url` select it.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+
+def make_llm(provider: str) -> LLM:
+    if provider == "claude":
+        return LLM(model="anthropic/claude-sonnet-5-6")                              # reads ANTHROPIC_API_KEY
+    return LLM(model="ollama/qwen3:8b", base_url="http://localhost:11434")          # needs `ollama serve`
+
+for provider in ("claude", "local"):
+    print(provider, "->", make_llm(provider).model)
+
+ops = Agent(role="Ops assistant", goal="Answer questions about the data platform.",
+            backstory="You work on a data platform team.", llm=make_llm("claude"))
+task = Task(description="Which jobs failed?", expected_output="One sentence.", agent=ops)
+print(Crew(agents=[ops], tasks=[task]).kickoff().raw)
+# claude -> claude-sonnet-5-6
+# local -> qwen3:8b
+# Four jobs failed: orders, payments, users and events.
+```
+@@ PydanticAI
+A model string for Claude, an `OllamaModel` with `OllamaProvider` for Ollama; `Agent("ollama:qwen3")` also works with `OLLAMA_BASE_URL` set.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.models.ollama import OllamaModel
+from pydantic_ai.providers.ollama import OllamaProvider
+
+def make_model(provider: str):
+    if provider == "claude":
+        return "anthropic:claude-sonnet-5-6"                                         # reads ANTHROPIC_API_KEY
+    return OllamaModel("qwen3:8b", provider=OllamaProvider(base_url="http://localhost:11434/v1"))
+
+for provider in ("claude", "local"):
+    model = make_model(provider)
+    print(provider, "->", model if isinstance(model, str) else type(model).__name__)
+
+agent = Agent(make_model("claude"), instructions="You are an ops assistant for a data platform.")
+print(agent.run_sync("Which jobs failed?").output)
+# claude -> anthropic:claude-sonnet-5-6
+# local -> OllamaModel
+# Four jobs failed: orders, payments, users and events.
+```
+@@ Microsoft Agent Framework
+A different client class per vendor: `AnthropicClient` or `OllamaChatClient` (`pip install agent-framework-ollama --pre`). `OpenAIChatClient` with a `base_url` is the OpenAI-compatible route.
+
+```python
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+from agent_framework.ollama import OllamaChatClient
+
+def make_client(provider: str):
+    if provider == "claude":
+        return AnthropicClient(model="claude-sonnet-5-6")                  # reads ANTHROPIC_API_KEY
+    return OllamaChatClient(model="qwen3:8b")                              # host from OLLAMA_HOST, default localhost:11434
+
+for provider in ("claude", "local"):
+    print(provider, "->", type(make_client(provider)).__name__)
+
+agent = Agent(client=make_client("claude"), name="ops_assistant", instructions="You are an ops assistant for a data platform.")
+
+async def main():
+    print((await agent.run("Which jobs failed?")).text)
+
+asyncio.run(main())
+# claude -> AnthropicClient
+# local -> OllamaChatClient
+# Four jobs failed: orders, payments, users and events.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. The Claude route in all eight tabs ran against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so the final line is a scripted reply. The local routes were only constructed, with the class names printed, because no Ollama server was running; they are checked against the documentation, not run. Checked against the official documentation on 2026-12-29: the Ollama Anthropic compatibility page, the Claude Code gateway page, Microsoft Learn "Ollama", the CrewAI "Connect to any LLM" page, the PydanticAI Ollama page, the OpenAI Agents SDK "Models" page and the LangChain Ollama page. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langchain-ollama` 1.2.0, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `agent-framework-core` 1.29.0 and `agent-framework-ollama` 1.0.0b261112; CrewAI 1.15.56 ran in its own environment.
+
 **The four builds side by side.** All four answered the same question with the same three tools. What differs is who owns the loop and what you get without writing it.
 
 | | Claude API (hand loop) | LangChain / LangGraph | Google ADK | Claude Agent SDK |

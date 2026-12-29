@@ -54,6 +54,12 @@ Text-to-SQL turns a question such as "what was revenue from EMEA last month?" in
 
 **From scratch.** The program below has all five stages over a small SQLite warehouse. The catalog marks `orders_legacy` as deprecated, so linking never offers it; the value index connects "EMEA" to `customers.region`; validation runs SQLite's `EXPLAIN`, which parses and plans the query without running it (on PostgreSQL you would use the `EXPLAIN (FORMAT JSON)` guard from the [MCP section](#mcp)). The model is Claude Sonnet 5.6 through the Messages API. In the shown run its first try makes a typical mistake (a column that does not exist) and it fixes the query after seeing the error.
 
+Only the model call changes: the first tab is the whole program, and each other tab replaces `claude_sql` (with its imports) while the catalog, linking, validation and retry loop stay as they are.
+
+::: tabs
+@@ Claude SDK
+The original: `client.messages.create` returns the SQL as text.
+
 ```python
 import re, sqlite3
 import anthropic
@@ -159,6 +165,117 @@ print("linked tables:", link_schema(q))      # linked tables: ['customers', 'ord
 attempt, sql, rows = text_to_sql(q)          # attempt 1 rejected: database error: no such column: o.total
 print(f"attempt {attempt} ok: {rows}")       # attempt 2 ok: [('EMEA', 360.0)]
 ```
+@@ Claude Agent SDK
+`query()` with `tools=[]` and `max_turns=1` is one plain model call. The SDK takes no `max_tokens`, so the system prompt alone asks for short output.
+
+```python
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+
+SQL_SYSTEM = "You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments."
+
+def claude_sql(prompt):
+    options = ClaudeAgentOptions(model="claude-sonnet-5-6", system_prompt=SQL_SYSTEM, tools=[], max_turns=1)
+    async def ask():
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return asyncio.run(ask())
+```
+@@ LangGraph
+`ChatAnthropic.invoke` takes the system and user messages as tuples, and `.text` is the reply.
+
+```python
+from langchain_anthropic import ChatAnthropic
+
+llm = ChatAnthropic(model="claude-sonnet-5-6", max_tokens=500)    # reads ANTHROPIC_API_KEY
+SQL_SYSTEM = "You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments."
+
+def claude_sql(prompt):
+    return llm.invoke([("system", SQL_SYSTEM), ("user", prompt)]).text.strip()
+```
+@@ Google ADK
+An ADK agent runs through a `Runner` and a session, so each call opens a fresh session and keeps the final response text.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+agent = Agent(name="sql_writer", model=LiteLlm(model="anthropic/claude-sonnet-5-6"),   # reads ANTHROPIC_API_KEY
+              instruction="You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments.")
+
+def claude_sql(prompt):
+    async def ask():
+        runner = InMemoryRunner(agent=agent, app_name="t2s")
+        session = await runner.session_service.create_session(app_name="t2s", user_id="u1")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return asyncio.run(ask())
+```
+@@ OpenAI Agents SDK
+`Runner.run_sync` runs an agent with no tools, and tracing is switched off because it expects an OpenAI key.
+
+```python
+from agents import Agent, ModelSettings, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)           # no OpenAI key here, so skip trace upload
+agent = Agent(name="SQL writer", model=LitellmModel(model="anthropic/claude-sonnet-5-6"),   # reads ANTHROPIC_API_KEY
+              model_settings=ModelSettings(max_tokens=500),
+              instructions="You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments.")
+
+def claude_sql(prompt):
+    return Runner.run_sync(agent, prompt).final_output.strip()
+```
+@@ CrewAI
+`LLM.call` is CrewAI's direct model call with no agent or crew around it; the native Anthropic provider needs `pip install "crewai[anthropic]"`.
+
+```python
+from crewai import LLM
+
+llm = LLM(model="anthropic/claude-sonnet-5-6", max_tokens=500)      # reads ANTHROPIC_API_KEY
+SQL_SYSTEM = "You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments."
+
+def claude_sql(prompt):
+    return llm.call([{"role": "system", "content": SQL_SYSTEM}, {"role": "user", "content": prompt}]).strip()
+```
+@@ PydanticAI
+`Agent.run_sync` with no tools is one model request, and `.output` is the reply text.
+
+```python
+from pydantic_ai import Agent
+
+agent = Agent("anthropic:claude-sonnet-5-6", model_settings={"max_tokens": 500},   # reads ANTHROPIC_API_KEY
+              instructions="You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments.")
+
+def claude_sql(prompt):
+    return agent.run_sync(prompt).output.strip()
+```
+@@ Microsoft Agent Framework
+`Agent.run` is awaited on one shared event loop, and `.text` of the result is the reply.
+
+```python
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+agent = Agent(client=AnthropicClient(model="claude-sonnet-5-6"), name="sql_writer",     # reads ANTHROPIC_API_KEY
+              instructions="You write one SQLite SELECT statement. Reply with the SQL only, no code fence, no comments.")
+loop = asyncio.new_event_loop()         # one loop for every call, so the client's connections close cleanly
+
+def claude_sql(prompt):
+    return loop.run_until_complete(agent.run(prompt)).text.strip()
+```
+:::
 
 Needs `ANTHROPIC_API_KEY`. The three printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (two `claude-sonnet-5-6` requests; the second request carried the failed SQL and the error text back in the prompt), so no key or network was used. The first reply was scripted to use the wrong column on purpose; a live Sonnet that sees the catalog descriptions will often get it right on the first try, and the loop then never fires. For a free run, replace `claude_sql` with a call to a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
@@ -627,6 +744,12 @@ Tool errors go back as `tool_result` blocks with `is_error: true`, so the model 
 
 **The complete program.** The SQLite warehouse, the guarded tools, the grounding check and the evaluation run locally; the model is Claude Sonnet 5.6 through the Messages API (`tools=`, `tool_use` and `tool_result` blocks), so running it live needs `ANTHROPIC_API_KEY` and a few cents. The tests inject a scripted client so the program runs offline. Its script calls `search_schema` first, then sends fixed SQL for each question (some first attempts are wrong on purpose, and the October query forgets the `status` filter), charts multi-row results and writes the answer. That is why the output below is exactly reproducible, and why a live model will score differently: expect it to avoid the first mistake and perhaps the second, and measure it with this same evaluation. For a free run, swap in a Gemini or Ollama model through the router in [Building agents with real models](#realmodels); the loop and the guards do not change.
 
+The first tab is the whole program; each other tab replaces section 4 with the framework's own agent run, keeps sections 1, 2, 3 and 5 as they are (calling `run_agent(q)` without `client`), and prints the same lines.
+
+::: tabs
+@@ Claude SDK
+The original: a hand-written loop over `client.messages.create`.
+
 ```python
 import json, re, sqlite3
 from collections import Counter
@@ -784,6 +907,397 @@ def evaluate():
 
 evaluate()
 ```
+@@ Claude Agent SDK
+Each entry of `TOOL_SPECS` becomes an in-process MCP tool that the model sees as `mcp__analyst__<name>`, and `max_turns=8` is the step budget. The runtime passes numbers on as JSON, so the chart values print as `660` instead of `660.0`.
+
+```python
+import asyncio
+from claude_agent_sdk import (ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query, tool)
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+def sdk_tool(spec):
+    """One in-process MCP tool per entry of TOOL_SPECS (section 3); the model sees it as mcp__analyst__<name>."""
+    @tool(spec["name"], spec["description"], spec["input_schema"])
+    async def run(args):
+        return {"content": [{"type": "text", "text": reply(spec["name"], **args)}]}
+    return run
+
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6", system_prompt=SYSTEM, tools=[], max_turns=8,
+    mcp_servers={"analyst": create_sdk_mcp_server("analyst", tools=[sdk_tool(s) for s in TOOL_SPECS])},
+    allowed_tools=[f"mcp__analyst__{s['name']}" for s in TOOL_SPECS],
+)
+
+def run_agent(question):
+    reset()
+    async def go():
+        answer = ""
+        async for message in query(prompt=question, options=options):
+            if isinstance(message, ResultMessage):
+                answer = message.result
+        return answer
+    return asyncio.run(go()), trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+@@ LangGraph
+`create_agent` runs the loop, and `recursion_limit` counts graph steps, so 17 allows about 8 model calls. `reply` turns a database error into text, which is what lets the model fix its SQL.
+
+```python
+# Section 1 opens SQLite with check_same_thread=False, because this framework runs sync tools in worker threads.
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_anthropic import ChatAnthropic
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+@tool
+def search_schema(query: str) -> str:
+    """Describe the tables relevant to a question. Call this first."""
+    return reply("search_schema", query=query)
+
+@tool
+def run_sql(sql: str) -> str:
+    """Run ONE read-only SELECT on the warehouse (SQLite dialect). Returns columns and rows, or an error message you can fix."""
+    return reply("run_sql", sql=sql)
+
+@tool
+def make_chart(title: str, labels: list[str], values: list[float]) -> str:
+    """Draw a bar chart of values already returned by run_sql."""
+    return reply("make_chart", title=title, labels=labels, values=values)
+
+agent = create_agent(model=ChatAnthropic(model="claude-sonnet-5-6"),      # reads ANTHROPIC_API_KEY
+                     tools=[search_schema, run_sql, make_chart], system_prompt=SYSTEM)
+
+def run_agent(question):
+    reset()
+    result = agent.invoke({"messages": [{"role": "user", "content": question}]},
+                          config={"recursion_limit": 17})                 # about 8 model calls
+    return result["messages"][-1].text, trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+@@ Google ADK
+Plain functions are the tools, and `RunConfig(max_llm_calls=8)` is the budget. A `Runner` and a session run the agent, and the final event holds the answer.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.agents.run_config import RunConfig
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+
+def search_schema(query: str) -> str:
+    """Describe the tables relevant to a question. Call this first."""
+    return reply("search_schema", query=query)
+
+
+def run_sql(sql: str) -> str:
+    """Run ONE read-only SELECT on the warehouse (SQLite dialect). Returns columns and rows, or an error message you can fix."""
+    return reply("run_sql", sql=sql)
+
+
+def make_chart(title: str, labels: list[str], values: list[float]) -> str:
+    """Draw a bar chart of values already returned by run_sql."""
+    return reply("make_chart", title=title, labels=labels, values=values)
+
+analyst = Agent(name="analyst", model=LiteLlm(model="anthropic/claude-sonnet-5-6"),   # reads ANTHROPIC_API_KEY
+                instruction=SYSTEM, tools=[search_schema, run_sql, make_chart])
+
+def run_agent(question):
+    reset()
+    async def go():
+        runner = InMemoryRunner(agent=analyst, app_name="analyst")
+        session = await runner.session_service.create_session(app_name="analyst", user_id="u1")
+        message = types.Content(role="user", parts=[types.Part(text=question)])
+        answer = ""
+        async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=message,
+                                            run_config=RunConfig(max_llm_calls=8)):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer
+    return asyncio.run(go()), trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+@@ OpenAI Agents SDK
+`@function_tool` builds each schema from the type hints and docstring, and `max_turns=8` is the budget. Tracing is switched off because it expects an OpenAI key.
+
+```python
+# Section 1 opens SQLite with check_same_thread=False, because this framework runs sync tools in worker threads.
+from agents import Agent, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)           # no OpenAI key here, so skip trace upload
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+@function_tool
+def search_schema(query: str) -> str:
+    """Describe the tables relevant to a question. Call this first."""
+    return reply("search_schema", query=query)
+
+@function_tool
+def run_sql(sql: str) -> str:
+    """Run ONE read-only SELECT on the warehouse (SQLite dialect). Returns columns and rows, or an error message you can fix."""
+    return reply("run_sql", sql=sql)
+
+@function_tool
+def make_chart(title: str, labels: list[str], values: list[float]) -> str:
+    """Draw a bar chart of values already returned by run_sql."""
+    return reply("make_chart", title=title, labels=labels, values=values)
+
+analyst = Agent(name="Analyst", instructions=SYSTEM, tools=[search_schema, run_sql, make_chart],
+                model=LitellmModel(model="anthropic/claude-sonnet-5-6"))     # reads ANTHROPIC_API_KEY
+
+def run_agent(question):
+    reset()
+    result = Runner.run_sync(analyst, question, max_turns=8)
+    return result.final_output, trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+@@ CrewAI
+The role, goal and backstory act as the system prompt, so `SYSTEM` goes into the goal, and `max_iter=8` is the budget. `expected_output` asks for the one-line answer format.
+
+```python
+# Section 1 opens SQLite with check_same_thread=False, because this framework runs sync tools in worker threads.
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+@tool("search_schema")
+def search_schema(query: str) -> str:
+    """Describe the tables relevant to a question. Call this first."""
+    return reply("search_schema", query=query)
+
+@tool("run_sql")
+def run_sql(sql: str) -> str:
+    """Run ONE read-only SELECT on the warehouse (SQLite dialect). Returns columns and rows, or an error message you can fix."""
+    return reply("run_sql", sql=sql)
+
+@tool("make_chart")
+def make_chart(title: str, labels: list[str], values: list[float]) -> str:
+    """Draw a bar chart of values already returned by run_sql."""
+    return reply("make_chart", title=title, labels=labels, values=values)
+
+analyst = Agent(
+    role="Data analyst agent", goal=SYSTEM, backstory="You answer from query results only.",
+    llm=LLM(model="anthropic/claude-sonnet-5-6"),                            # reads ANTHROPIC_API_KEY
+    tools=[search_schema, run_sql, make_chart], max_iter=8)
+
+def run_agent(question):
+    reset()
+    task = Task(description=question, agent=analyst,
+                expected_output="One line that starts with the question, then a colon, then the numbers.")
+    return Crew(agents=[analyst], tasks=[task]).kickoff().raw, trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+@@ PydanticAI
+`@analyst.tool_plain` registers each function, and `UsageLimits(request_limit=8)` is the budget.
+
+```python
+# Section 1 opens SQLite with check_same_thread=False, because this framework runs sync tools in worker threads.
+from pydantic_ai import Agent
+from pydantic_ai.usage import UsageLimits
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+analyst = Agent("anthropic:claude-sonnet-5-6", instructions=SYSTEM)         # reads ANTHROPIC_API_KEY
+
+@analyst.tool_plain
+def search_schema(query: str) -> str:
+    """Describe the tables relevant to a question. Call this first."""
+    return reply("search_schema", query=query)
+
+@analyst.tool_plain
+def run_sql(sql: str) -> str:
+    """Run ONE read-only SELECT on the warehouse (SQLite dialect). Returns columns and rows, or an error message you can fix."""
+    return reply("run_sql", sql=sql)
+
+@analyst.tool_plain
+def make_chart(title: str, labels: list[str], values: list[float]) -> str:
+    """Draw a bar chart of values already returned by run_sql."""
+    return reply("make_chart", title=title, labels=labels, values=values)
+
+def run_agent(question):
+    reset()
+    result = analyst.run_sync(question, usage_limits=UsageLimits(request_limit=8))
+    return result.output, trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+@@ Microsoft Agent Framework
+`@tool` marks the functions and `max_iterations` on the client is the budget. `never_require` skips approval, which is acceptable here because all three tools are read-only.
+
+```python
+# Section 1 opens SQLite with check_same_thread=False, because this framework runs sync tools in worker threads.
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+trace = {"sql": None, "rows": None, "retries": 0}
+
+def reply(name, **args):
+    """Run one tool from section 2. An error becomes text the model can read; run_sql results are kept for the checks."""
+    try:
+        out = TOOLS[name](**args)
+    except ValueError as e:
+        trace["retries"] += 1
+        return f"Error: {e}"
+    if name == "run_sql":
+        trace.update(sql=args["sql"], rows=out["rows"])
+    return json.dumps(out) if isinstance(out, dict) else out
+
+def reset():
+    trace.update(sql=None, rows=None, retries=0)
+
+@tool(approval_mode="never_require")
+def search_schema(query: str) -> str:
+    """Describe the tables relevant to a question. Call this first."""
+    return reply("search_schema", query=query)
+
+@tool(approval_mode="never_require")
+def run_sql(sql: str) -> str:
+    """Run ONE read-only SELECT on the warehouse (SQLite dialect). Returns columns and rows, or an error message you can fix."""
+    return reply("run_sql", sql=sql)
+
+@tool(approval_mode="never_require")
+def make_chart(title: str, labels: list[str], values: list[float]) -> str:
+    """Draw a bar chart of values already returned by run_sql."""
+    return reply("make_chart", title=title, labels=labels, values=values)
+
+client = AnthropicClient(model="claude-sonnet-5-6")                        # reads ANTHROPIC_API_KEY
+client.function_invocation_configuration["max_iterations"] = 8             # tool-loop rounds per run
+analyst = Agent(client=client, name="analyst", instructions=SYSTEM, tools=[search_schema, run_sql, make_chart])
+loop = asyncio.new_event_loop()         # one loop for every call, so the client's connections close cleanly
+
+def run_agent(question):
+    reset()
+    return loop.run_until_complete(analyst.run(question)).text, trace
+
+answer, trace = run_agent("Revenue by region")
+print(answer, "| retries:", trace["retries"], "| grounded:", grounded(answer, trace["rows"]))
+print(json.dumps(CHARTS[-1]["data"]["values"]))
+# Revenue by region: EMEA 660; AMER 230; APAC 210 | retries: 1 | grounded: True
+# [{"x": "EMEA", "y": 660.0}, {"x": "AMER", "y": 230.0}, {"x": "APAC", "y": 210.0}]
+```
+:::
 
 Output:
 
@@ -1035,6 +1549,12 @@ Every data team has the same backlog: tables without tests, columns without desc
 
 **From scratch: profile, propose tests, document, trace lineage.** The program profiles a staging table, turns the profile into dbt test proposals with simple rules, checks a model-drafted description against the profile, and walks dbt's lineage to find which dashboards depend on the table.
 
+Only `draft_docs` changes: the first tab is the whole program, and each other tab swaps the model call for the framework's own structured-output feature, with a Pydantic class in place of the JSON schema.
+
+::: tabs
+@@ Claude SDK
+The original: `output_config` with a JSON schema on `client.messages.create`.
+
 ```python
 import json, sqlite3
 from collections import deque
@@ -1127,6 +1647,188 @@ def unsupported(text, p, n):
 for col, text in draft_docs(n, prof).items():
     print(col, "unsupported:", unsupported(text, prof[col], n))
 ```
+@@ Claude Agent SDK
+`output_format` takes the JSON schema and the data arrives as `structured_output` on the result message. The runtime returns it through a tool call, so `max_turns` is 5 rather than 1.
+
+```python
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+from pydantic import BaseModel
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    options = ClaudeAgentOptions(
+        model="claude-haiku-5-5", tools=[], max_turns=5,
+        output_format={"type": "json_schema", "schema": ColumnDocs.model_json_schema()})
+    async def ask():
+        docs = {}
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, ResultMessage):
+                docs = ColumnDocs.model_validate(message.structured_output).model_dump()
+        return docs
+    return asyncio.run(ask())
+```
+@@ LangGraph
+`response_format=ColumnDocs` on `create_agent`; the parsed object is `result["structured_response"]`.
+
+```python
+from langchain.agents import create_agent
+from langchain_anthropic import ChatAnthropic
+from pydantic import BaseModel
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+writer = create_agent(model=ChatAnthropic(model="claude-haiku-5-5", max_tokens=300),   # reads ANTHROPIC_API_KEY
+                      tools=[], response_format=ColumnDocs)
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    result = writer.invoke({"messages": [{"role": "user", "content": prompt}]})
+    return result["structured_response"].model_dump()
+```
+@@ Google ADK
+`output_schema=ColumnDocs` makes the final reply a JSON string, which the class then validates.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+from pydantic import BaseModel
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+writer = Agent(name="doc_writer", model=LiteLlm(model="anthropic/claude-haiku-5-5"),   # reads ANTHROPIC_API_KEY
+               instruction="Write catalog descriptions using only the facts given.", output_schema=ColumnDocs)
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    async def ask():
+        runner = InMemoryRunner(agent=writer, app_name="docs")
+        session = await runner.session_service.create_session(app_name="docs", user_id="u1")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        docs = {}
+        async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=message):
+            if event.is_final_response():
+                docs = ColumnDocs.model_validate_json(event.content.parts[0].text).model_dump()
+        return docs
+    return asyncio.run(ask())
+```
+@@ OpenAI Agents SDK
+`output_type=ColumnDocs`; the final output is already a `ColumnDocs` object.
+
+```python
+from agents import Agent, ModelSettings, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+from pydantic import BaseModel
+
+set_tracing_disabled(True)           # no OpenAI key here, so skip trace upload
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+writer = Agent(name="Doc writer", instructions="Write catalog descriptions using only the facts given.",
+               model=LitellmModel(model="anthropic/claude-haiku-5-5"),      # reads ANTHROPIC_API_KEY
+               model_settings=ModelSettings(max_tokens=300), output_type=ColumnDocs)
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    return Runner.run_sync(writer, prompt).final_output.model_dump()
+```
+@@ CrewAI
+`output_pydantic=ColumnDocs` on the `Task`; the object is on `result.pydantic`.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from pydantic import BaseModel
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+writer = Agent(role="Catalog writer", goal="Write catalog descriptions using only the facts given.",
+               backstory="You document warehouse tables.",
+               llm=LLM(model="anthropic/claude-haiku-5-5", max_tokens=300))     # reads ANTHROPIC_API_KEY
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    task = Task(description=prompt,
+                expected_output="One sentence per column.", agent=writer, output_pydantic=ColumnDocs)
+    return Crew(agents=[writer], tasks=[task]).kickoff().pydantic.model_dump()
+```
+@@ PydanticAI
+`output_type=ColumnDocs`; the reply is validated before it is returned.
+
+```python
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+writer = Agent("anthropic:claude-haiku-5-5", output_type=ColumnDocs, model_settings={"max_tokens": 300},   # reads ANTHROPIC_API_KEY
+               instructions="Write catalog descriptions using only the facts given.")
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    return writer.run_sync(prompt).output.model_dump()
+```
+@@ Microsoft Agent Framework
+`options={"response_format": ColumnDocs}` on `run`; the parsed object is `result.value`.
+
+```python
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+from pydantic import BaseModel
+
+class ColumnDocs(BaseModel):
+    customer_id: str
+    coupon: str
+
+writer = Agent(client=AnthropicClient(model="claude-haiku-5-5"), name="doc_writer",     # reads ANTHROPIC_API_KEY
+               instructions="Write catalog descriptions using only the facts given.")
+loop = asyncio.new_event_loop()         # one loop for every call, so the client's connections close cleanly
+
+def draft_docs(n, prof):
+    """Haiku drafts one-sentence column descriptions from the measured profile; it is not asked to know the history."""
+    facts = json.dumps({c: prof[c] for c in ("customer_id", "coupon")})
+    prompt = (f"Table stg_orders has {n} rows. Column profiles: {facts}. "
+              "Write one sentence per column for the data catalog. Use only these facts.")
+    result = loop.run_until_complete(writer.run(prompt,
+                                                options={"response_format": ColumnDocs}))
+    return result.value.model_dump()
+```
+:::
 
 ```text
 6 {'type': 'INTEGER', 'null_pct': 16.7, 'distinct': 4, 'min': 10, 'max': 13, 'values': [10, 13, 12, 11]}
@@ -1154,6 +1856,8 @@ Look at the details. `customer_id` gets no `not_null` test, because 16.7% of row
 **Documentation generation.** Good documentation needs facts from four places: the profile (values and nulls), the SQL that builds the column (dbt's compiled code), lineage (where it comes from and who uses it), and existing documentation for similar columns. Ask the model to write descriptions in a fixed template (meaning, grain or unit, allowed values, caveats), check claims against the evidence, and publish through dbt `description:` fields, which flow into the catalog.
 
 **Lineage questions.** "What breaks if I drop this column?", "where does this dashboard's revenue come from?", "which pipelines read PII?". Lineage lives in dbt's `manifest.json` (`parent_map`, `child_map`, exposures for dashboards and ML models) and, at run time, in **OpenLineage** events emitted by Airflow, Spark and dbt and collected by Marquez, OpenMetadata or DataHub. Give the agent a graph tool (`downstream(node, depth)`, `upstream(node)`, `column_lineage(table, column)`) rather than the raw manifest, which is often tens of megabytes.
+
+> **Tip:** How the framework tabs were checked. All eight tabs of each of the three examples (the SQL-writing call, the analyst agent and the description draft) printed the same lines as the original, except that the Claude Agent SDK tab prints the chart values as `660` rather than `660.0`. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. The framework calls are the ones checked against the official documentation on 2026-12-29 in that section. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 > **Pitfall:** Encoding today's data as tomorrow's rules. A profile shows what the data is, not what it should be. Five distinct statuses today does not mean a sixth is wrong next month. Treat generated tests as proposals that a person who knows the source approves.
 

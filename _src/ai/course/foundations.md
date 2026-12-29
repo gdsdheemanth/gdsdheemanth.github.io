@@ -634,6 +634,12 @@ Every agent, whatever framework wraps it, runs this loop:
 
 Here is the whole thing in plain Python, with two tools and the real Claude Messages API (`anthropic` SDK, needs `ANTHROPIC_API_KEY`). The scenario: the `analytics.orders` table loaded zero rows today. The tests inject a scripted client so they run offline; to run it free, use the Gemini or Ollama router in [Building agents with real models](#realmodels).
 
+The same loop in each framework follows. The Claude SDK tab is the hand-written loop with every stop condition; the other seven show the tools, the step cap and the answer, and the framework runs the loop.
+
+::: tabs
+@@ Claude SDK
+The hand-written loop from above, unchanged. You own every stop condition.
+
 ```python
 import json
 import anthropic
@@ -703,6 +709,270 @@ print(answer)
 print(state)
 # {'steps': 3, 'tokens': 2280, 'tool_calls': ['get_table_stats', 'get_file_size']}
 ```
+@@ Claude Agent SDK
+Tools go into an in-process MCP server, so the model sees them as `mcp__data__<tool>`. `tools=[]` removes the built-in tools and `max_turns` is the step cap.
+
+```python
+import asyncio
+from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, TextBlock, ToolUseBlock,
+                              create_sdk_mcp_server, query, tool)
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+
+@tool("get_table_stats", "Row count and source file of the last load of a table.", {"table": str})
+async def get_table_stats(args):
+    return {"content": [{"type": "text", "text": str(TABLE_STATS[args["table"]])}]}
+
+@tool("get_file_size", "Size in bytes of a file in object storage (MinIO or S3).", {"uri": str})
+async def get_file_size(args):
+    return {"content": [{"type": "text", "text": str({"uri": args["uri"], "bytes": FILE_SIZES[args["uri"]]})}]}
+
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6",
+    mcp_servers={"data": create_sdk_mcp_server("data", tools=[get_table_stats, get_file_size])},
+    allowed_tools=["mcp__data__get_table_stats", "mcp__data__get_file_size"],
+    tools=[],              # no built-in tools
+    max_turns=8,           # the step cap
+)
+
+async def main():
+    calls = []
+    async for message in query(prompt="Why did analytics.orders load 0 rows today?", options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock):
+                    calls.append(block.name)
+                elif isinstance(block, TextBlock):
+                    print(block.text)
+    print(calls)
+
+asyncio.run(main())
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+# ['mcp__data__get_table_stats', 'mcp__data__get_file_size']
+```
+@@ LangGraph
+`create_agent` runs the loop. `recursion_limit` counts graph steps (each model call and each tool node is one), so 17 leaves room for about eight model calls.
+
+```python
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_anthropic import ChatAnthropic
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+
+@tool
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table."""
+    return TABLE_STATS[table]
+
+@tool
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    return {"uri": uri, "bytes": FILE_SIZES[uri]}
+
+agent = create_agent(model=ChatAnthropic(model="claude-sonnet-5-6"), tools=[get_table_stats, get_file_size])
+result = agent.invoke({"messages": [{"role": "user", "content": "Why did analytics.orders load 0 rows today?"}]},
+                      config={"recursion_limit": 17})      # the step cap: 2 per model-and-tool round, plus 1
+print(result["messages"][-1].content)
+print([m.name for m in result["messages"] if m.type == "tool"])
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+# ['get_table_stats', 'get_file_size']
+```
+@@ Google ADK
+Plain functions are tools and Claude comes through `LiteLlm`. `RunConfig(max_llm_calls=8)` is the step cap.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.agents.run_config import RunConfig
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table.
+
+    Args:
+        table: Table name, for example analytics.orders.
+    """
+    return TABLE_STATS[table]
+
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3).
+
+    Args:
+        uri: File location, for example s3://raw/orders/2026-11-23.csv.
+    """
+    return {"uri": uri, "bytes": FILE_SIZES[uri]}
+
+agent = Agent(name="data_agent", model=LiteLlm(model="anthropic/claude-sonnet-5-6"),
+              instruction="You investigate data pipeline problems with your tools.",
+              tools=[get_table_stats, get_file_size])
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="data")
+    session = await runner.session_service.create_session(app_name="data", user_id="u1")
+    msg = types.Content(role="user", parts=[types.Part(text="Why did analytics.orders load 0 rows today?")])
+    calls = []
+    async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=msg,
+                                        run_config=RunConfig(max_llm_calls=8)):      # the step cap
+        calls += [call.name for call in event.get_function_calls()]
+        if event.is_final_response():
+            print(event.content.parts[0].text)
+    print(calls)
+
+asyncio.run(main())
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+# ['get_table_stats', 'get_file_size']
+```
+@@ OpenAI Agents SDK
+`@function_tool` makes the tools and Claude comes through `LitellmModel`. `max_turns` is the step cap.
+
+```python
+import asyncio
+from agents import Agent, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+
+@function_tool
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table.
+
+    Args:
+        table: Table name, for example analytics.orders.
+    """
+    return TABLE_STATS[table]
+
+@function_tool
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3).
+
+    Args:
+        uri: File location, for example s3://raw/orders/2026-11-23.csv.
+    """
+    return {"uri": uri, "bytes": FILE_SIZES[uri]}
+
+agent = Agent(name="Data agent", instructions="You investigate data pipeline problems with your tools.",
+              model=LitellmModel(model="anthropic/claude-sonnet-5-6"), tools=[get_table_stats, get_file_size])
+
+async def main():
+    result = await Runner.run(agent, "Why did analytics.orders load 0 rows today?", max_turns=8)   # the step cap
+    print(result.final_output)
+    print([i.raw_item.name for i in result.new_items if i.type == "tool_call_item"])
+
+asyncio.run(main())
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+# ['get_table_stats', 'get_file_size']
+```
+@@ CrewAI
+`max_iter` caps the agent's iterations. The printed list is filled by the tools themselves.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+calls = []
+
+@tool("get_table_stats")
+def get_table_stats(table: str) -> str:
+    """Row count and source file of the last load of a table."""
+    calls.append("get_table_stats")
+    return str(TABLE_STATS[table])
+
+@tool("get_file_size")
+def get_file_size(uri: str) -> str:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    calls.append("get_file_size")
+    return str({"uri": uri, "bytes": FILE_SIZES[uri]})
+
+analyst = Agent(role="Data analyst", goal="Find out why a pipeline load went wrong, using the tools.",
+                backstory="You work on a data platform team and only report facts from your tools.",
+                llm=LLM(model="anthropic/claude-sonnet-5-6"),
+                tools=[get_table_stats, get_file_size], max_iter=8)       # the step cap
+task = Task(description="Why did analytics.orders load 0 rows today?",
+            expected_output="A short explanation.", agent=analyst)
+print(Crew(agents=[analyst], tasks=[task]).kickoff().raw)
+print(calls)
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+# ['get_table_stats', 'get_file_size']
+```
+@@ PydanticAI
+`UsageLimits(request_limit=8)` is the step cap, and `result.usage` counts requests and tool calls.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.usage import UsageLimits
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+
+agent = Agent("anthropic:claude-sonnet-5-6", instructions="You investigate data pipeline problems with your tools.")
+
+@agent.tool_plain
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table."""
+    return TABLE_STATS[table]
+
+@agent.tool_plain
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    return {"uri": uri, "bytes": FILE_SIZES[uri]}
+
+result = agent.run_sync("Why did analytics.orders load 0 rows today?",
+                        usage_limits=UsageLimits(request_limit=8))        # the step cap
+print(result.output)
+print(result.usage.requests, "model requests,", result.usage.tool_calls, "tool calls")
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+# 3 model requests, 2 tool calls
+```
+@@ Microsoft Agent Framework
+`function_invocation_configuration["max_iterations"]` on the client caps the tool-loop rounds.
+
+```python
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+TABLE_STATS = {"analytics.orders": {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}}
+FILE_SIZES = {"s3://raw/orders/2026-11-23.csv": 0}
+
+@tool(approval_mode="never_require")
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table."""
+    return TABLE_STATS[table]
+
+@tool(approval_mode="never_require")
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    return {"uri": uri, "bytes": FILE_SIZES[uri]}
+
+client = AnthropicClient(model="claude-sonnet-5-6")
+client.function_invocation_configuration["max_iterations"] = 8       # the step cap
+agent = Agent(client=client, name="data_agent",
+              instructions="You investigate data pipeline problems with your tools.",
+              tools=[get_table_stats, get_file_size])
+
+async def main():
+    result = await agent.run("Why did analytics.orders load 0 rows today?")
+    print(result.text)
+
+asyncio.run(main())
+# The load read s3://raw/orders/2026-11-23.csv, which is 0 bytes. The upstream file was empty; ask the source team to re-deliver, then re-run.
+```
+:::
+
+> **Tip:** How these tabs were checked. Every tab ran, as shown, against the scripted local server described in [Same task, every framework](#rosetta), so no key and no paid call was used; the printed lines show control flow, not how Claude would answer. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `agent-framework-core` 1.29.0 and `agent-framework-anthropic` 1.0.0b261215; CrewAI 1.15.56 ran in its own environment. Newer releases exist, so read each changelog before upgrading.
 
 The two output comments come from a run with a scripted client: the script asked for `get_table_stats`, then `get_file_size`, then answered, and the real loop ran the real tools in between. The token count is the sum of the scripted `usage` fields. A live model words its answer differently and may use a different number of steps and tokens; the loop, the tools and the stop handling are what this example teaches.
 
@@ -1124,6 +1394,12 @@ This topic is the one interviewers probe most, because it separates people who h
 
 The [Agent design patterns](#patterns) section builds each of these. Here is a chain with a router and two gates, for triaging pipeline alerts. Note that the model never decides what happens next; the code does, and the code checks the model's output at each gate:
 
+The same workflow with each framework as the model call follows. The gates are plain code in every case; only the function that turns a prompt into text changes.
+
+::: tabs
+@@ Claude SDK
+The workflow from above, unchanged.
+
 ```python
 import anthropic
 
@@ -1151,6 +1427,134 @@ def triage_workflow(alert, llm):
 print(triage_workflow("KeyError: 'customer_id' in transform_orders", claude_llm(anthropic.Anthropic())))
 # {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
 ```
+@@ Claude Agent SDK
+`query()` is async, so a small wrapper makes it a function from prompt to text. `tools=[]` and `max_turns=1` keep it to one model call.
+
+```python
+import asyncio
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+
+def llm(prompt):
+    async def ask():
+        options = ClaudeAgentOptions(model="claude-haiku-5-5", tools=[], max_turns=1)     # no tools, one turn
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return asyncio.run(ask())
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+@@ LangGraph
+A workflow needs no graph here: LangChain's `ChatAnthropic` model is the one call.
+
+```python
+from langchain_anthropic import ChatAnthropic
+
+model = ChatAnthropic(model="claude-haiku-5-5", max_tokens=300)
+def llm(prompt):
+    return model.invoke(prompt).content.strip()
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+@@ Google ADK
+An `Agent` with no tools answers once. A runner and a session are needed for each call.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+writer = Agent(name="writer", model=LiteLlm(model="anthropic/claude-haiku-5-5"))      # no tools: one model call
+
+def llm(prompt):
+    async def ask():
+        runner = InMemoryRunner(agent=writer, app_name="wf")
+        session = await runner.session_service.create_session(app_name="wf", user_id="u1")
+        msg = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=msg):
+            if event.is_final_response():
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return asyncio.run(ask())
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+@@ OpenAI Agents SDK
+An `Agent` with no tools answers once, and `Runner.run_sync` returns the text.
+
+```python
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+writer = Agent(name="Writer", model=LitellmModel(model="anthropic/claude-haiku-5-5"))   # no tools: one model call
+
+def llm(prompt):
+    return Runner.run_sync(writer, prompt).final_output.strip()
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+@@ CrewAI
+`LLM.call` is a direct model call with no crew.
+
+```python
+from crewai import LLM
+
+model = LLM(model="anthropic/claude-haiku-5-5", max_tokens=300)
+def llm(prompt):
+    return model.call(prompt).strip()
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+@@ PydanticAI
+An `Agent` with no tools and `run_sync` give prompt in, text out.
+
+```python
+from pydantic_ai import Agent
+
+writer = Agent("anthropic:claude-haiku-5-5")
+def llm(prompt):
+    return writer.run_sync(prompt).output.strip()
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+@@ Microsoft Agent Framework
+An `Agent` with no tools, run once per prompt.
+
+```python
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+writer = Agent(client=AnthropicClient(model="claude-haiku-5-5"), name="writer")
+
+def llm(prompt):
+    return asyncio.run(writer.run(prompt)).text.strip()
+
+# triage_workflow is the function from the Claude SDK tab; only the model call changes
+print(triage_workflow("KeyError: 'customer_id' in transform_orders", llm))
+# {'route': 'review', 'label': 'schema_change', 'sql': 'ALTER TABLE staging.orders RENAME COLUMN cust_id TO customer_id;'}
+```
+:::
+
+> **Tip:** How these tabs were checked. Every tab ran, as shown, against the scripted local server described in [Same task, every framework](#rosetta), so no key and no paid call was used; the printed lines show control flow, not how Claude would answer. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `agent-framework-core` 1.29.0 and `agent-framework-anthropic` 1.0.0b261215; CrewAI 1.15.56 ran in its own environment. Newer releases exist, so read each changelog before upgrading.
 
 Needs `ANTHROPIC_API_KEY`. The printed line is real output of this code run through `anthropic` 2.14.0 against a scripted local HTTP transport that answered the classify request with `schema_change` and the draft request with the `ALTER TABLE` statement, so no key or network was used and the log showed two `claude-haiku-5-5` requests. A live Haiku writes its own answers, and the gates are what the example teaches. For a free run, pass `lambda prompt: model.invoke(prompt).content` as `llm`, with `model` from `make_model("gemini")` or `make_model("ollama")` in [Building agents with real models](#realmodels): the workflow only needs a function from prompt to text.
 

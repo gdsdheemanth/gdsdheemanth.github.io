@@ -94,6 +94,8 @@ print(msg.content)
 # US had the most revenue in October 2026 (390.5), ahead of EU (320.0) and APAC (55.25).
 ```
 
+Other frameworks: see [Same task, every framework](#rosetta).
+
 `local-model` is whatever name vLLM serves (the `--served-model-name`, or the model path). vLLM needs tool calling switched on at start-up (`--enable-auto-tool-choice` and a `--tool-call-parser` that matches the model family); Ollama supports tools for models whose template includes them. That is the whole agent. What it lacks is everything production needs: state that survives a restart, a pause for approval, retries, tracing, streaming, tests. Frameworks sell those.
 
 **The questions to ask.**
@@ -219,6 +221,8 @@ print(out["messages"][-1].content)
 print(len(list(app.get_state_history(cfg))), "checkpoints")
 # 5 checkpoints
 ```
+
+Other frameworks: see [Same task, every framework](#rosetta).
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code against a scripted local HTTP transport behind `ChatAnthropic` (two `claude-sonnet-5-6` requests around the real `run_sql` tool, so no key or network was used); a live Sonnet words the answer in its own way. To use a local or free model, replace the `llm` line with `ChatOpenAI(model="local-model", base_url="http://localhost:8000/v1", api_key="unused")` from `langchain-openai`, `ChatOllama(model=...)` from `langchain-ollama`, or `make_model("gemini")` from [Building agents with real models](#realmodels); nothing else changes.
 
@@ -434,6 +438,8 @@ asyncio.run(main())
 # US had the most revenue (390.5).
 ```
 
+Other frameworks: see [Same task, every framework](#rosetta).
+
 Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code against a scripted local HTTP transport behind `AnthropicLlm` (two `claude-sonnet-5-6` requests around the real `run_sql` tool; no key or network was used), so the final sentence is the scripted one and a live Sonnet words it differently. The event order (call, result, text) is what the example shows.
 
 Three things to notice. The runner streams **events**, and the session is just the list of those events plus state: that is what gets persisted. `output_key="last_answer"` writes the agent's final text into `session.state`, which other agents and workflow nodes can read (instructions can reference state with `{last_answer}` templating). And the tool returned a string; ADK wraps non-dictionary results as `{"result": ...}`, so the string reaches the model as a function response under the key `result`.
@@ -583,6 +589,8 @@ print(asyncio.run(only_selects({"tool_input": {"sql": "DELETE FROM orders"}}, "t
 # deny
 ```
 
+Other frameworks: see [Same task, every framework](#rosetta).
+
 `query()` streams messages: the system init message, assistant messages with text and tool-use blocks, user messages with tool results, and a final `ResultMessage` with the result text, cost, usage and session id. For a multi-turn conversation in one process, `ClaudeSDKClient` keeps the session open and lets you send follow-ups and interrupt.
 
 **Permissions, in order.** When the model wants a tool, the runtime checks six steps. **Hooks** run first and can deny the call or change its input (a hook's `allow` does not skip the next steps). **Deny rules** (`disallowed_tools`, settings files) block it, even in `bypassPermissions` mode. **Ask rules** from settings send it straight to your callback. The **permission mode** (`default`, `dontAsk`, `acceptEdits`, `plan`, `bypassPermissions`, `auto`) may approve it. **Allow rules** (`allowed_tools`) approve matching calls. Finally the **`can_use_tool` callback**, your code, decides anything still open: the place to send an approval request to a person. Separately, the `tools` option controls which built-in tools exist at all; `tools=[]` removes them, so the agent above can only run SQL. For a headless agent, `permission_mode="dontAsk"` turns every call that would need a prompt into a denial.
@@ -693,6 +701,8 @@ asyncio.run(main())
 # blocked by guardrail
 # ['user', 'function_call', 'function_call_output', 'assistant', 'user']
 ```
+
+Other frameworks: see [Same task, every framework](#rosetta).
 
 What the run shows:
 
@@ -823,6 +833,8 @@ if __name__ == "__main__":
     print(SalesFlow().kickoff(inputs={"question": shop.QUESTION}))
 ```
 
+Other frameworks: see [Same task, every framework](#rosetta).
+
 The `{question}` placeholders in task descriptions are filled from `kickoff(inputs=...)`. `result.raw` is the final task's text; `result.pydantic` holds a typed object if the task sets `output_pydantic=`. `@persist` on the flow class saves its state after each step (SQLite by default), so a flow can resume.
 
 **When it fits.** CrewAI is quick to prototype multi-role work that reads like a team: research then write, analyse then review. The role, goal and backstory fields are prompt engineering with a friendly shape. For a single tool-calling agent like our sales analyst, it adds little; the scenario uses two agents only to show the model.
@@ -923,6 +935,8 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
+Other frameworks: see [Same task, every framework](#rosetta).
+
 `WorkflowContext[str, str]` declares that `screen` may send a `str` to the next executor and yield a `str` as workflow output; `WorkflowContext[Never, str]` means "sends nothing, yields text". The builder checks these types along the edges when it builds the graph.
 
 **How the workflow engine runs.** Workflows use a Pregel-style superstep model, like LangGraph: all executors with pending messages run in a step, there is a barrier, then messages are delivered for the next step. Checkpoints are saved at superstep boundaries, which is what makes long-running and human-in-the-loop workflows resumable. Prebuilt orchestrations (sequential, concurrent, handoff, group chat and Magentic, a manager-led pattern from AutoGen's research) sit on the same engine.
@@ -1021,6 +1035,8 @@ with agent.override(model=TestModel()):            # no network: calls every too
 print(len(calls), type(out.output).__name__)
 # 1 TopRegion
 ```
+
+Other frameworks: see [Same task, every framework](#rosetta).
 
 The scripted server saw two tools in each request, `run_sql` and `final_result`: by default PydanticAI returns structured output through a tool call, which open-weight models handle better than free-form JSON. The second half is the testing story, PydanticAI's strongest point: `TestModel` calls every tool with generated arguments and returns schema-valid output, and `agent.override` swaps the model without touching application code. `FunctionModel` lets you script exact responses. Version 2 also brought capabilities, durable execution integrations (Temporal, DBOS and others), `pydantic-graph` for state machines, `pydantic-evals`, and MCP servers attached as toolsets (`MCPToolset`).
 

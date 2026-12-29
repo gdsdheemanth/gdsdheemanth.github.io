@@ -785,6 +785,129 @@ Use it to check what the model will actually see: the tool names, the descriptio
 
 In the OpenAI Agents SDK (`openai-agents` 0.26.0), `MCPServerStdio` starts the server and turns its tools into agent tools. The model here is a local open-weight model: Ollama and vLLM both serve the OpenAI chat completions API, so the same code works with either, and no data leaves your network. This snippet was run against the server above and listed its three tools (the `Runner.run` line needs a running model server, so it is commented out):
 
+The same server connects to every framework with a few lines of adapter code. The tabs below show the connection in each, with Claude as the model in every tab except the OpenAI Agents SDK tab, which keeps the local-model version above and lists the tools:
+
+::: tabs
+@@ Claude SDK
+The docs page for the `anthropic` tool runner covers `@beta_tool` functions, not MCP, so the `mcp` package's `Client` lists the tools and the loop forwards each call; the Claude model is `claude-sonnet-5-6`.
+
+```python
+import asyncio, sys
+import anthropic
+from mcp import Client, StdioServerParameters
+
+async def main():
+    params = StdioServerParameters(command=sys.executable, args=["warehouse_mcp.py"])
+    async with Client(params) as mcp:
+        listed = await mcp.list_tools()
+        tools = [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema}   # MCP tool -> Claude tool
+                 for t in listed.tools]
+        client = anthropic.AsyncAnthropic()
+        messages = [{"role": "user", "content": "Which customer has the highest order total?"}]
+        for step in range(6):
+            resp = await client.messages.create(model="claude-sonnet-5-6", max_tokens=1024, tools=tools,
+                                                messages=messages, system="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.")
+            messages.append({"role": "assistant", "content": resp.content})
+            if resp.stop_reason != "tool_use":
+                break
+            results = []
+            for b in [b for b in resp.content if b.type == "tool_use"]:
+                out = await mcp.call_tool(b.name, b.input)
+                results.append({"type": "tool_result", "tool_use_id": b.id, "is_error": bool(out.is_error),
+                                "content": "".join(c.text for c in out.content if c.type == "text")})
+            messages.append({"role": "user", "content": results})
+        print(resp.content[0].text)
+
+asyncio.run(main())
+# Acme has the highest order total, 219.9.
+```
+@@ Claude Agent SDK
+A stdio server is a dictionary with `command` and `args`; its tools are named `mcp__<server>__<tool>`, and the wildcard in `allowed_tools` pre-approves them.
+
+```python
+import asyncio, sys
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, ToolUseBlock, query
+
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6", system_prompt="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.", tools=[], max_turns=6,
+    mcp_servers={"warehouse": {"command": sys.executable, "args": ["warehouse_mcp.py"]}},   # stdio: no "type" key
+    allowed_tools=["mcp__warehouse__*"],                                                   # wildcard: every tool of the server
+)
+
+async def main():
+    async for message in query(prompt="Which customer has the highest order total?", options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock):
+                    print("tool:", block.name)
+        elif isinstance(message, ResultMessage):
+            print(message.result)
+
+asyncio.run(main())
+# tool: mcp__warehouse__list_tables
+# tool: mcp__warehouse__run_query
+# Acme has the highest order total, 219.9.
+```
+@@ LangGraph
+`langchain[mcp]` (beta) provides `MCPAdapter`, which starts the script as a subprocess and returns LangChain tools for `create_agent`.
+
+```python
+import asyncio
+from pathlib import Path
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+from langchain_anthropic import ChatAnthropic
+
+async def main():
+    async with MCPAdapter(Path("warehouse_mcp.py")) as adapter:          # one subprocess per adapter
+        tools = await adapter.list_tools()
+        print([t.name for t in tools])
+        agent = create_agent(model=ChatAnthropic(model="claude-sonnet-5-6"), tools=tools, system_prompt="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.")
+        result = await agent.ainvoke({"messages": [{"role": "user", "content": "Which customer has the highest order total?"}]})
+        print(result["messages"][-1].content)
+
+asyncio.run(main())
+# ['list_tables', 'describe_table', 'run_query']
+# Acme has the highest order total, 219.9.
+```
+@@ Google ADK
+`google-adk[mcp]` provides `McpToolset`, which goes straight into `tools=`; the docs advise always setting `tool_filter`.
+
+```python
+import asyncio, sys
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.adk.tools.mcp_tool import McpToolset
+from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
+from google.genai import types
+from mcp import StdioServerParameters
+
+toolset = McpToolset(
+    connection_params=StdioConnectionParams(
+        server_params=StdioServerParameters(command=sys.executable, args=["warehouse_mcp.py"]), timeout=30),
+    tool_filter=["list_tables", "describe_table", "run_query"])           # always list the tools you expose
+agent = Agent(name="analyst", model=LiteLlm(model="anthropic/claude-sonnet-5-6"), instruction="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.", tools=[toolset])
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="warehouse")
+    session = await runner.session_service.create_session(app_name="warehouse", user_id="u1")
+    msg = types.Content(role="user", parts=[types.Part(text="Which customer has the highest order total?")])
+    async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=msg):
+        for call in event.get_function_calls():
+            print("tool:", call.name)
+        if event.is_final_response() and event.content:
+            print(event.content.parts[0].text)
+    await toolset.close()
+
+asyncio.run(main())
+# tool: list_tables
+# tool: run_query
+# Acme has the highest order total, 219.9.
+```
+@@ OpenAI Agents SDK
+`MCPServerStdio` starts the server and turns its tools into agent tools; this tab is the original example, with a local open-weight model and no Claude call, so it only lists the tools.
+
 ```python
 import asyncio
 import sys
@@ -814,8 +937,59 @@ async def main() -> None:
 asyncio.run(main())
 # ['describe_table', 'list_tables', 'run_query']
 ```
+@@ CrewAI
+`mcps=[MCPServerStdio(...)]` on the agent, from `crewai.mcp`; the command is written as `"python"` because the tool names come out prefixed with the command and script.
+
+```python
+import sys
+from crewai import Agent, Crew, LLM, Task
+from crewai.mcp import MCPServerStdio
+
+analyst = Agent(role="Data analyst", goal="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.", backstory="You only report what the warehouse returns.",
+                llm=LLM(model="anthropic/claude-sonnet-5-6"), max_iter=6,
+                mcps=[MCPServerStdio(command="python", args=["warehouse_mcp.py"])])
+task = Task(description="Which customer has the highest order total?", expected_output="One sentence.", agent=analyst)
+print(Crew(agents=[analyst], tasks=[task]).kickoff().raw)
+# Acme has the highest order total, 219.9.
+```
+@@ PydanticAI
+`pydantic-ai-slim[mcp]` provides `MCPToolset`, which takes a FastMCP `StdioTransport` and goes into `toolsets=`.
+
+```python
+import sys
+from fastmcp.client.transports import StdioTransport
+from pydantic_ai import Agent
+from pydantic_ai.mcp import MCPToolset
+
+toolset = MCPToolset(StdioTransport(command=sys.executable, args=["warehouse_mcp.py"]))
+agent = Agent("anthropic:claude-sonnet-5-6", toolsets=[toolset], instructions="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.")
+print(agent.run_sync("Which customer has the highest order total?").output)
+# Acme has the highest order total, 219.9.
+```
+@@ Microsoft Agent Framework
+`MCPStdioTool` is an async context manager, and the tool is passed to `agent.run(..., tools=...)`.
+
+```python
+import asyncio, sys
+from agent_framework import Agent, MCPStdioTool
+from agent_framework.anthropic import AnthropicClient
+
+async def main():
+    async with (
+        MCPStdioTool(name="warehouse", command=sys.executable, args=["warehouse_mcp.py"]) as mcp_server,
+        Agent(client=AnthropicClient(model="claude-sonnet-5-6"), name="analyst", instructions="You are a data analyst. Use the warehouse tools, list the tables first, and answer in one sentence.") as agent,
+    ):
+        result = await agent.run("Which customer has the highest order total?", tools=mcp_server)
+        print(result.text)
+
+asyncio.run(main())
+# Acme has the highest order total, 219.9.
+```
+:::
 
 The same server plugs into the Claude Agent SDK (`ClaudeAgentOptions(mcp_servers={"warehouse": {"type": "stdio", "command": "python", "args": ["warehouse_mcp.py"]}})`, with tools named `mcp__warehouse__run_query`), into ADK (`McpToolset` with `StdioConnectionParams`) and into LangChain through `langchain-mcp-adapters`. That portability is the point of the protocol.
+
+> **Tip:** Checked on 2026-12-29 against the official documentation pages for each adapter (LangChain "MCP", ADK "MCP tools", OpenAI Agents SDK "Model context protocol", CrewAI "MCP overview", PydanticAI "MCP client", Microsoft Learn "Local MCP tools", Agent SDK "Connect MCP servers"). Every tab ran against the warehouse server above over stdio, with the model replaced by a scripted local server that speaks the Anthropic Messages API (no paid call), and the OpenAI tab ran as listed. Versions: `mcp` 2.4.1, `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langgraph` 1.3.6, `google-adk` 2.17.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `crewai` 1.15.56, `agent-framework-core` 1.29.0.
 
 > **Pitfall:** Writing a "run any SQL" tool and trusting the prompt to keep it read-only. Instructions are not access control. Enforce read-only at the connection (read-only role, replica or authorizer) so that a successful prompt injection still cannot write.
 

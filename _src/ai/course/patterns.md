@@ -41,6 +41,12 @@ Prompt chaining is an assembly line. Instead of asking one worker to build a who
 
 **A data engineering example.** Onboarding a new source file into PostgreSQL takes three steps that each need judgement: infer a schema from a sample, write the DDL, and write a one-line description for the catalog. Each step's output feeds the next, and each can be checked in code.
 
+The chain below is shown in every framework. The gates, the retries and the printed output are the same in all eight tabs; only `claude_llm`, the one function that makes a model call, changes.
+
+::: tabs
+@@ Claude SDK
+The original code: `client.messages.create` is the model call and everything else is plain Python.
+
 ```python
 import json
 import anthropic
@@ -120,6 +126,591 @@ except RuntimeError as exc:
     print(exc)
 # step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
 ```
+@@ Claude Agent SDK
+`query()` with `tools=[]` and `max_turns=1` is one plain model call, run through the Claude Code runtime that ships with the package.
+
+```python
+import json
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Claude Agent SDK call as llm(prompt) -> text: no tools, one turn."""
+    options = ClaudeAgentOptions(model=model, tools=[], max_turns=1)
+    async def ask(prompt):
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+@@ LangGraph
+`ChatAnthropic.invoke` is the model call and `.text` is the reply. The chain is plain Python around it.
+
+```python
+import json
+from langchain_anthropic import ChatAnthropic
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One ChatAnthropic call as llm(prompt) -> text."""
+    chat = ChatAnthropic(model=model, max_tokens=1000)
+    return lambda prompt: chat.invoke(prompt).text.strip()
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+@@ Google ADK
+An ADK agent runs through a `Runner` and a session, so each call opens a fresh session and keeps the final response text. ADK's own graph version of this chain is shown below.
+
+```python
+import json
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One ADK agent run (no tools, fresh session each time) as llm(prompt) -> text."""
+    agent = Agent(name="step", model=LiteLlm(model=f"anthropic/{model}"),
+                  instruction="Follow the user's request exactly.")
+    runner = InMemoryRunner(agent=agent, app_name="chain")
+    async def ask(prompt):
+        session = await runner.session_service.create_session(app_name="chain", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+@@ OpenAI Agents SDK
+`Runner.run_sync` runs an agent that has no tools. Tracing is switched off because it expects an OpenAI key.
+
+```python
+import json
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Agents SDK run with no tools as llm(prompt) -> text."""
+    agent = Agent(name="step", instructions="Follow the user's request exactly.",
+                  model=LitellmModel(model=f"anthropic/{model}"))
+    return lambda prompt: Runner.run_sync(agent, prompt).final_output.strip()
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+@@ CrewAI
+`LLM.call` is CrewAI's direct model call, with no agent, task or crew around it. The native Anthropic provider needs `pip install "crewai[anthropic]"`.
+
+```python
+import json
+from crewai import LLM
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One CrewAI LLM call (native Anthropic provider) as llm(prompt) -> text."""
+    llm = LLM(model=f"anthropic/{model}", max_tokens=1000)
+    return lambda prompt: llm.call(prompt).strip()
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+@@ PydanticAI
+`Agent.run_sync` with no tools is one model request, and `.output` is the reply text.
+
+```python
+import json
+from pydantic_ai import Agent
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One PydanticAI agent run with no tools as llm(prompt) -> text."""
+    agent = Agent(f"anthropic:{model}")
+    return lambda prompt: agent.run_sync(prompt).output.strip()
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+@@ Microsoft Agent Framework
+`Agent.run` is awaited and `.text` of the result is the reply. The agent is built inside the call because `asyncio.run` closes its event loop after each call.
+
+```python
+import json
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+SAMPLE = """order_id,customer_id,order_ts,amount_eur
+A-1001,C-17,2026-11-23T08:14:00Z,42.50
+A-1002,C-09,2026-11-23T08:15:12Z,13.00"""
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Agent Framework run with no tools as llm(prompt) -> text."""
+    async def ask(prompt):                      # asyncio.run closes its loop, so build the client per call
+        agent = Agent(client=AnthropicClient(model=model), instructions="Follow the user's request exactly.")
+        return (await agent.run(prompt)).text.strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+PG_TYPES = {"TEXT", "BIGINT", "NUMERIC", "DOUBLE PRECISION", "BOOLEAN", "DATE", "TIMESTAMPTZ"}
+
+def gate_schema(text, header):
+    schema = json.loads(text)                                   # raises if not JSON
+    names = [c["name"] for c in schema["columns"]]
+    if names != header:
+        raise ValueError(f"columns {names} do not match header {header}")
+    bad = [c["type"] for c in schema["columns"] if c["type"] not in PG_TYPES]
+    if bad:
+        raise ValueError(f"unknown PostgreSQL types {bad}")
+    return schema
+
+def gate_ddl(text, schema):
+    if not text.startswith("CREATE TABLE "):
+        raise ValueError("expected a single CREATE TABLE statement")
+    missing = [c["name"] for c in schema["columns"] if c["name"] not in text]
+    if missing:
+        raise ValueError(f"DDL is missing columns {missing}")
+    return text
+
+def gate_description(text):
+    if not 0 < len(text) <= 200:
+        raise ValueError("description must be 1 to 200 characters")
+    return text
+
+def run_step(llm, prompt, gate, retries=1):
+    for attempt in range(retries + 1):
+        output = llm(prompt)
+        try:
+            return gate(output)
+        except (ValueError, KeyError) as exc:          # JSONDecodeError is a ValueError
+            error = str(exc)
+            prompt += f"\n\nYour previous answer was rejected: {error}. Fix it."
+    raise RuntimeError(f"step failed after {retries + 1} attempts: {error}")
+
+def onboard_source(sample, llm):
+    header = sample.splitlines()[0].split(",")
+    schema = run_step(llm, 'Infer a PostgreSQL schema for this CSV. Reply with JSON only, no code fence: '
+                           '{"columns": [{"name": ..., "type": ...}]}\n' + sample,
+                      lambda out: gate_schema(out, header))
+    ddl = run_step(llm, "Write DDL for raw.orders from this schema, partitioned by range on the timestamp "
+                        "column. Reply with the single CREATE TABLE statement only.\n" + json.dumps(schema),
+                   lambda out: gate_ddl(out, schema))
+    description = run_step(llm, "Describe the table in one sentence for the catalog. Reply with the sentence only.\n" + ddl,
+                           gate_description)
+    return {"schema": schema, "ddl": ddl, "description": description}
+
+result = onboard_source(SAMPLE, claude_llm())
+print([c["type"] for c in result["schema"]["columns"]])
+# ['TEXT', 'TEXT', 'TIMESTAMPTZ', 'NUMERIC']
+print(result["ddl"][:39])
+# CREATE TABLE raw.orders (order_id TEXT,
+print(result["description"])
+# One row per customer order from the shop backend, partitioned by order date.
+
+def bad_llm(prompt):                                   # a deliberately bad model, to see the gate stop the chain
+    return '{"columns": [{"name": "order_id", "type": "VARCHAR"}]}'
+try:
+    onboard_source(SAMPLE, bad_llm)
+except RuntimeError as exc:
+    print(exc)
+# step failed after 2 attempts: columns ['order_id'] do not match header ['order_id', 'customer_id', 'order_ts', 'amount_eur']
+```
+:::
+
+> **Tip:** How the framework tabs were checked. Both the chain and the bad-model demo ran in all eight tabs with the same four printed lines. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that answered each step with a fixed reply (three `claude-sonnet-5-6` requests for the three steps, so no key or network was used); `bad_llm` is a plain function on purpose, a deliberately bad model that shows the gate stopping the chain. A live Sonnet writes its own schema, DDL and sentence, and may add a code fence that the gate then rejects; the prompts say "JSON only" for that reason. The gates and the retry are what the example teaches. For a free run, pass `lambda prompt: model.invoke(prompt).content` as `llm`, with `model` from `make_model("gemini")` or `make_model("ollama")` in [Building agents with real models](#realmodels).
 
@@ -242,6 +833,12 @@ Routing is the triage desk at a hospital. One nurse looks at each patient briefl
 
 **A data engineering example.** A data platform team receives tickets in a shared channel: access requests, pipeline failures, questions about the data, and everything else. Each kind needs a different handler.
 
+The router is shown in every framework. The rules, the threshold and the fallbacks are identical; only `classify`, the one function that makes the model call, changes. Where a framework returns a typed object, the schema is a Pydantic class instead of a JSON dictionary.
+
+::: tabs
+@@ Claude SDK
+The original code: `output_config` asks Claude for JSON that matches a schema, and `resp.usage` gives the token counts.
+
 ```python
 import json, re
 import anthropic
@@ -302,6 +899,498 @@ for t in ["Please grant me access to sales_mart",
 # {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
 # {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
 ```
+@@ Claude Agent SDK
+`output_format` takes a JSON schema built from the Pydantic class; the data is `structured_output` on the `ResultMessage`, whose `usage` holds the token counts.
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    options = ClaudeAgentOptions(model=CLASSIFIER, tools=[], max_turns=5,
+                                 output_format={"type": "json_schema", "schema": Verdict.model_json_schema()})
+    async def ask():
+        async for message in query(prompt=PROMPT + ticket, options=options):
+            if isinstance(message, ResultMessage):
+                result = message
+        return result
+    result = asyncio.run(ask())
+    try:
+        verdict = Verdict.model_validate(result.structured_output)
+    except ValueError:                                           # no structured output, or wrong shape
+        verdict = None
+    return verdict, usd(result.usage["input_tokens"], result.usage["output_tokens"])
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+@@ LangGraph
+`with_structured_output(Verdict, method="json_schema", include_raw=True)` returns the parsed object and the raw message, which carries `usage_metadata`.
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+from langchain_anthropic import ChatAnthropic
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    chat = ChatAnthropic(model=CLASSIFIER, max_tokens=100)
+    out = chat.with_structured_output(Verdict, method="json_schema", include_raw=True).invoke(PROMPT + ticket)
+    usage = out["raw"].usage_metadata
+    return out["parsed"], usd(usage["input_tokens"], usage["output_tokens"])    # parsed is None on a bad reply
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+@@ Google ADK
+`output_schema=Verdict` makes the final reply a JSON string, and the final event's `usage_metadata` holds the token counts. Through LiteLLM it sent a tool called `json_tool_call` that carries the schema, with no forced `tool_choice`.
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    agent = Agent(name="classifier", model=LiteLlm(model=f"anthropic/{CLASSIFIER}"),
+                  instruction="Classify support tickets.", output_schema=Verdict)
+    async def ask():
+        runner = InMemoryRunner(agent=agent, app_name="routing")
+        session = await runner.session_service.create_session(app_name="routing", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=PROMPT + ticket)])
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response():
+                return event
+    event = asyncio.run(ask())
+    try:
+        verdict = Verdict.model_validate_json(event.content.parts[0].text)
+    except ValueError:
+        verdict = None
+    usage = event.usage_metadata
+    return verdict, usd(usage.prompt_token_count, usage.candidates_token_count)
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+@@ OpenAI Agents SDK
+`output_type=Verdict` makes `final_output` a `Verdict`, and `result.context_wrapper.usage` holds the token counts. See the note on this route in [Same task, every framework](#rosetta).
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    agent = Agent(name="Classifier", instructions="Classify support tickets.",
+                  model=LitellmModel(model=f"anthropic/{CLASSIFIER}"), output_type=Verdict)
+    result = Runner.run_sync(agent, PROMPT + ticket)
+    usage = result.context_wrapper.usage
+    return result.final_output, usd(usage.input_tokens, usage.output_tokens)
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+@@ CrewAI
+`response_format=Verdict` on the `LLM` makes `call` return a `Verdict`, and `get_token_usage_summary()` reports the tokens. A new `LLM` per call keeps the count to one request. See the note on this route in [Same task, every framework](#rosetta).
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+from crewai import LLM
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    llm = LLM(model=f"anthropic/{CLASSIFIER}", response_format=Verdict, max_tokens=100)
+    verdict = llm.call(PROMPT + ticket)                          # a Verdict, or text when parsing failed
+    usage = llm.get_token_usage_summary()
+    return (verdict if isinstance(verdict, Verdict) else None), usd(usage.prompt_tokens, usage.completion_tokens)
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+@@ PydanticAI
+`output_type=Verdict` validates the reply (and retries it when validation fails), and `result.usage` holds the token counts.
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    agent = Agent(f"anthropic:{CLASSIFIER}", output_type=Verdict)
+    result = agent.run_sync(PROMPT + ticket)                     # PydanticAI retries a reply that fails validation
+    usage = result.usage
+    return result.output, usd(usage.input_tokens, usage.output_tokens)
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+@@ Microsoft Agent Framework
+`options={"response_format": Verdict}` on `run`; the parsed object is `result.value` and `usage_details` holds the token counts.
+
+```python
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+# USD per million tokens (input, output) from the pricing page, checked 2026-12-21
+PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00),
+         "claude-opus-5-6": (4.00, 20.00)}
+CLASSIFIER = "claude-haiku-5-5"                  # the cheap model that only reads and labels
+
+# ---- the routing table: each route has its own prompt, model tier and handler ----
+ROUTES = {
+    "access_request":   {"model": None,                "prompt": None},                       # no model needed
+    "pipeline_failure": {"model": "claude-opus-5-6",   "prompt": "You are the on-call assistant..."},
+    "data_question":    {"model": "claude-sonnet-5-6", "prompt": "You answer questions about the marts..."},
+    "other":            {"model": None,                "prompt": None},
+}
+RULES = [(re.compile(r"\b(grant|access|permission)\b", re.I), "access_request"),
+         (re.compile(r"\bDAG \S+ failed\b"), "pipeline_failure")]
+THRESHOLD = 0.7
+class Verdict(BaseModel):                        # the schema: a known label and a confidence
+    label: Literal["access_request", "data_question", "other", "pipeline_failure"]
+    confidence: float
+
+PROMPT = "Classify this ticket and give your confidence from 0 to 1. TICKET: "
+
+def usd(tokens_in, tokens_out):
+    p_in, p_out = PRICE[CLASSIFIER]
+    return (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+
+def classify(ticket):
+    async def ask():
+        agent = Agent(client=AnthropicClient(model=CLASSIFIER))
+        return await agent.run(PROMPT + ticket, options={"response_format": Verdict, "max_tokens": 100})
+    result = asyncio.run(ask())
+    usage = result.usage_details
+    return result.value, usd(usage["input_token_count"], usage["output_token_count"])
+
+def route(ticket):
+    for pattern, label in RULES:                                 # 1. cheap deterministic rules first
+        if pattern.search(ticket):
+            return {"label": label, "by": "rule", "cost_usd": 0.0}
+    verdict, cost = classify(ticket)                             # 2. model classifier, checked in code
+    if verdict is None:
+        return {"label": "other", "by": "fallback", "reason": "unparseable", "cost_usd": cost}
+    label, conf = verdict.label, verdict.confidence
+    if label not in ROUTES:
+        return {"label": "other", "by": "fallback", "reason": f"unknown label {label}", "cost_usd": cost}
+    if conf < THRESHOLD:                                         # 3. unsure: send to a person
+        return {"label": "other", "by": "fallback", "reason": f"low confidence {conf}", "cost_usd": cost}
+    return {"label": label, "by": "model", "model": ROUTES[label]["model"], "cost_usd": cost}
+
+for t in ["Please grant me access to sales_mart",
+          "DAG orders_daily failed at 02:10",
+          "Why is the row count of mart.revenue lower today?",
+          "The dashboard looks broken"]:
+    print(route(t))
+# {'label': 'access_request', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'pipeline_failure', 'by': 'rule', 'cost_usd': 0.0}
+# {'label': 'data_question', 'by': 'model', 'model': 'claude-sonnet-5-6', 'cost_usd': 2.2e-05}
+# {'label': 'other', 'by': 'fallback', 'reason': 'low confidence 0.55', 'cost_usd': 2.2e-05}
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same four routing lines, including the token cost computed from each framework's own usage field. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 The two model lines in the output come from a scripted client that answered `data_question` at 0.86 and `pipeline_failure` at 0.55, each with 120 input and 20 output tokens, so `cost_usd` is the real Haiku 5.5 arithmetic on scripted counts. A live Haiku call labels the tickets itself; the thresholds and fallbacks are what the example teaches. The `enum` makes an unknown label impossible with Claude's constrained output, so the `unknown label` branch only fires for models without it (a small model on Ollama via [Building agents with real models](#realmodels)). The router has three layers, cheapest first:
 
@@ -423,6 +1512,12 @@ If you have twelve tables to check, you do not check them one by one while eleve
 
 **A data engineering example.** The nightly run profiles three tables and asks a model to summarise each profile (sectioning). Separately, a data governance job asks whether a column contains personal data (PII) and votes over several samples.
 
+Sectioning and voting are shown in every framework. `summarise_all`, the semaphore, `Counter` and the quorum are the same plain code in all eight tabs; only `claude_llm` and the one-call vote helper change.
+
+::: tabs
+@@ Claude SDK
+The original code: `AsyncAnthropic` for the calls and `output_config` for the schema.
+
 ```python
 import asyncio, json, time
 from collections import Counter
@@ -488,6 +1583,519 @@ async def main():
 
 asyncio.run(main())
 ```
+@@ Claude Agent SDK
+`query()` is an async generator, so `gather` can run several at once. The vote uses `output_format` with a JSON schema built from a Pydantic class.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock, query
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One Claude Agent SDK call (no tools, one turn) as await llm(prompt) -> text."""
+    options = ClaudeAgentOptions(model=model, tools=[], max_turns=1)
+    async def llm(prompt):
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+async def claude_label(prompt):
+    options = ClaudeAgentOptions(model="claude-haiku-5-5", tools=[], max_turns=5,
+                                 output_format={"type": "json_schema", "schema": Verdict.model_json_schema()})
+    async for message in query(prompt=prompt, options=options):
+        if isinstance(message, ResultMessage):
+            result = message
+    return Verdict.model_validate(result.structured_output).label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+@@ LangGraph
+`ChatAnthropic.ainvoke` is the async call. The vote uses `with_structured_output(..., method="json_schema")`.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from langchain_anthropic import ChatAnthropic
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One async ChatAnthropic call as await llm(prompt) -> text."""
+    chat = ChatAnthropic(model=model, max_tokens=200)
+    async def llm(prompt):
+        return (await chat.ainvoke(prompt)).text.strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+async def claude_label(prompt):
+    chat = ChatAnthropic(model="claude-haiku-5-5", max_tokens=50)
+    return (await chat.with_structured_output(Verdict, method="json_schema").ainvoke(prompt)).label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+@@ Google ADK
+`Runner.run_async` is already async, with a fresh session per call. The vote uses `output_schema` on the agent.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One ADK agent run (no tools, fresh session each time) as await llm(prompt) -> text."""
+    agent = Agent(name="step", model=LiteLlm(model=f"anthropic/{model}"),
+                  instruction="Follow the user's request exactly.")
+    runner = InMemoryRunner(agent=agent, app_name="parallel")
+    async def llm(prompt):
+        session = await runner.session_service.create_session(app_name="parallel", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+async def claude_label(prompt):
+    agent = Agent(name="voter", model=LiteLlm(model="anthropic/claude-haiku-5-5"),
+                  instruction="Answer the question about the column.", output_schema=Verdict)
+    runner = InMemoryRunner(agent=agent, app_name="vote")
+    session = await runner.session_service.create_session(app_name="vote", user_id="de")
+    message = types.Content(role="user", parts=[types.Part(text=prompt)])
+    async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+        if event.is_final_response():
+            answer = event.content.parts[0].text
+    return Verdict.model_validate_json(answer).label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+@@ OpenAI Agents SDK
+`Runner.run` is the async call. The vote uses `output_type`.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One Agents SDK run with no tools as await llm(prompt) -> text."""
+    agent = Agent(name="step", instructions="Follow the user's request exactly.",
+                  model=LitellmModel(model=f"anthropic/{model}"))
+    async def llm(prompt):
+        return (await Runner.run(agent, prompt)).final_output.strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+async def claude_label(prompt):
+    agent = Agent(name="Voter", instructions="Answer the question about the column.",
+                  model=LitellmModel(model="anthropic/claude-haiku-5-5"), output_type=Verdict)
+    return (await Runner.run(agent, prompt)).final_output.label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+@@ CrewAI
+`LLM.acall` is the async version of `LLM.call`. The vote uses `response_format` on the `LLM`.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from crewai import LLM
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One CrewAI LLM call (native Anthropic provider) as await llm(prompt) -> text."""
+    crew_llm = LLM(model=f"anthropic/{model}", max_tokens=200)
+    async def llm(prompt):
+        return (await crew_llm.acall(prompt)).strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+async def claude_label(prompt):
+    llm = LLM(model="anthropic/claude-haiku-5-5", response_format=Verdict, max_tokens=50)
+    return (await llm.acall(prompt)).label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+@@ PydanticAI
+`Agent.run` is the async call. The vote uses `output_type`.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One PydanticAI agent run with no tools as await llm(prompt) -> text."""
+    agent = Agent(f"anthropic:{model}")
+    async def llm(prompt):
+        return (await agent.run(prompt)).output.strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+voter = Agent("anthropic:claude-haiku-5-5", output_type=Verdict)
+
+async def claude_label(prompt):
+    return (await voter.run(prompt)).output.label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+@@ Microsoft Agent Framework
+`Agent.run` is async. The vote passes `options={"response_format": ...}`.
+
+```python
+import asyncio
+import time
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+# ---- Sectioning: one independent call per table, run concurrently ----
+PROFILES = {"raw.orders": "rows=1200, null customer_id=0",
+            "stg.orders": "rows=1200, duplicate order_id=4",
+            "mart.daily_revenue": "rows=31, negative revenue days=1"}
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One Agent Framework run with no tools as await llm(prompt) -> text."""
+    agent = Agent(client=AnthropicClient(model=model), instructions="Follow the user's request exactly.")
+    async def llm(prompt):
+        return (await agent.run(prompt)).text.strip()
+    return llm
+
+async def summarise_all(profiles, llm, max_concurrency=2):
+    gate = asyncio.Semaphore(max_concurrency)      # respect rate limits
+    async def one(table, profile):
+        async with gate:
+            return table, await llm(f"Summarise data quality for {table}: {profile}. "
+                                    "Reply with OK, or WARN: and one short reason.")
+    pairs = await asyncio.gather(*(one(t, p) for t, p in profiles.items()))
+    return dict(pairs)                             # aggregation step: plain code
+
+# ---- Voting: the same question five times, worded differently, then a majority with a quorum ----
+SAMPLES = {"contact_value": ["anna.k@example.com", "+49 151 2345 6789", "j.smith@example.org"],
+           "sku_code":      ["AB-1042", "KT-7781", "ZZ-0003"]}
+WORDINGS = ["Does this column hold personal data?",
+            "Could a value in this column identify a person?",
+            "Would GDPR treat this column as personal data?",
+            "Is it safe to publish this column without masking?",
+            "Would a privacy review flag this column?"]
+class Verdict(BaseModel):
+    label: Literal["PII", "NOT_PII", "UNSURE"]
+
+async def claude_label(prompt):
+    agent = Agent(client=AnthropicClient(model="claude-haiku-5-5"))
+    result = await agent.run(prompt, options={"response_format": Verdict, "max_tokens": 50})
+    return result.value.label
+
+async def vote(column, quorum=0.6):
+    async def one(wording):                        # no temperature on current Claude models: vary the wording
+        return await claude_label(f"{wording} Column: {column}. Sample values: {SAMPLES[column]}")
+    answers = await asyncio.gather(*(one(w) for w in WORDINGS))
+    label, count = Counter(answers).most_common(1)[0]
+    share = count / len(answers)
+    if share < quorum:
+        return {"column": column, "label": "NEEDS_REVIEW", "agreement": share}
+    return {"column": column, "label": label, "agreement": share}
+
+async def main():
+    start = time.perf_counter()
+    print(await summarise_all(PROFILES, claude_llm()))
+    # {'raw.orders': 'OK', 'stg.orders': 'WARN: 4 duplicate order_id values in staging', 'mart.daily_revenue': 'WARN: one day has negative revenue'}
+    print(f"{time.perf_counter() - start:.1f} s")       # about 0.4 s of scripted waiting plus the framework's own overhead
+    print(await vote("contact_value"))   # {'column': 'contact_value', 'label': 'PII', 'agreement': 0.8}
+    print(await vote("sku_code"))        # {'column': 'sku_code', 'label': 'NEEDS_REVIEW', 'agreement': 0.4}
+
+asyncio.run(main())
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same summaries and vote results; only the elapsed time differs, because each framework adds its own overhead to the scripted 0.2 s wait. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (thirteen `claude-haiku-5-5` requests: three summaries and five votes for each of two columns). The transport waits 0.2 s per reply, so the 0.4 s is the real effect of the semaphore on three calls. The votes were scripted to the same five answers as before for each column (four of five say `PII`, a split for the SKU column), so the agreement numbers show the quorum rule, not how Haiku judges these columns. Current Claude models take no `temperature`, so the five voters differ in the wording of the question, which also makes their errors less alike. For a free run, give `claude_llm` and `vote` a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
@@ -605,6 +2213,12 @@ A site foreman gets the job "renovate this flat". Before walking in, nobody know
 
 **A data engineering example.** A bucket is being retired. The request is "move every DAG off the old landing bucket". How many files need changing, and which ones, depends on the repository. The orchestrator finds them and writes one focused instruction per file; workers each edit one file; code checks and combines the edits into a patch.
 
+The orchestrator and the workers are shown in every framework. The plan gates, the parallel workers and the synthesis are the same plain code in all eight tabs; only the two model-call helpers change.
+
+::: tabs
+@@ Claude SDK
+The original code: `output_config` for the plan and `AsyncAnthropic` for the workers.
+
 ```python
 import asyncio, json
 import anthropic
@@ -662,6 +2276,540 @@ async def main():
 
 asyncio.run(main())
 ```
+@@ Claude Agent SDK
+The plan uses `output_format` with a JSON schema built from the `Plan` class; the workers use `query()` with no tools.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, ResultMessage, TextBlock, query
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+async def claude_plan(prompt):
+    options = ClaudeAgentOptions(model="claude-opus-5-6", tools=[], max_turns=5,
+                                 output_format={"type": "json_schema", "schema": Plan.model_json_schema()})
+    async for message in query(prompt=prompt, options=options):
+        if isinstance(message, ResultMessage):
+            result = message
+    return Plan.model_validate(result.structured_output)
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One Claude Agent SDK call (no tools, one turn) as await llm(prompt) -> text."""
+    options = ClaudeAgentOptions(model=model, tools=[], max_turns=1)
+    async def llm(prompt):
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+@@ LangGraph
+The plan uses `with_structured_output(Plan, method="json_schema")`; the workers use `ChatAnthropic.ainvoke`. LangGraph's own `Send` version of this pattern is shown below.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from langchain_anthropic import ChatAnthropic
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+async def claude_plan(prompt):
+    chat = ChatAnthropic(model="claude-opus-5-6", max_tokens=2000)
+    return (await chat.with_structured_output(Plan, method="json_schema").ainvoke(prompt))
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One async ChatAnthropic call as await llm(prompt) -> text."""
+    chat = ChatAnthropic(model=model, max_tokens=1000)
+    async def llm(prompt):
+        return (await chat.ainvoke(prompt)).text.strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+@@ Google ADK
+The plan uses `output_schema=Plan` on an agent; the workers are agent runs with no tools.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+async def claude_plan(prompt):
+    agent = Agent(name="planner", model=LiteLlm(model="anthropic/claude-opus-5-6"),
+                  instruction="Plan the subtasks.", output_schema=Plan)
+    runner = InMemoryRunner(agent=agent, app_name="orchestrate")
+    session = await runner.session_service.create_session(app_name="orchestrate", user_id="de")
+    message = types.Content(role="user", parts=[types.Part(text=prompt)])
+    async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+        if event.is_final_response():
+            answer = event.content.parts[0].text
+    return Plan.model_validate_json(answer)
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One ADK agent run (no tools, fresh session each time) as await llm(prompt) -> text."""
+    agent = Agent(name="step", model=LiteLlm(model=f"anthropic/{model}"),
+                  instruction="Follow the user's request exactly.")
+    runner = InMemoryRunner(agent=agent, app_name="parallel")
+    async def llm(prompt):
+        session = await runner.session_service.create_session(app_name="parallel", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+@@ OpenAI Agents SDK
+The plan uses `output_type=Plan`; the workers are `Runner.run` calls.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+async def claude_plan(prompt):
+    agent = Agent(name="Planner", instructions="Plan the subtasks.",
+                  model=LitellmModel(model="anthropic/claude-opus-5-6"), output_type=Plan)
+    return (await Runner.run(agent, prompt)).final_output
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One Agents SDK run with no tools as await llm(prompt) -> text."""
+    agent = Agent(name="step", instructions="Follow the user's request exactly.",
+                  model=LitellmModel(model=f"anthropic/{model}"))
+    async def llm(prompt):
+        return (await Runner.run(agent, prompt)).final_output.strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+@@ CrewAI
+The plan uses `response_format=Plan` on the `LLM`; the workers use `LLM.acall`.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from crewai import LLM
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+async def claude_plan(prompt):
+    llm = LLM(model="anthropic/claude-opus-5-6", response_format=Plan, max_tokens=2000)
+    return (await llm.acall(prompt))
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One CrewAI LLM call (native Anthropic provider) as await llm(prompt) -> text."""
+    crew_llm = LLM(model=f"anthropic/{model}", max_tokens=1000)
+    async def llm(prompt):
+        return (await crew_llm.acall(prompt)).strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+@@ PydanticAI
+The plan uses `output_type=Plan`; the workers are `Agent.run` calls.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+planner = Agent("anthropic:claude-opus-5-6", output_type=Plan)
+
+async def claude_plan(prompt):
+    return (await planner.run(prompt)).output
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One PydanticAI agent run with no tools as await llm(prompt) -> text."""
+    agent = Agent(f"anthropic:{model}")
+    async def llm(prompt):
+        return (await agent.run(prompt)).output.strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+@@ Microsoft Agent Framework
+The plan uses `options={"response_format": Plan}`; the workers are `Agent.run` calls.
+
+```python
+import asyncio
+
+from pydantic import BaseModel
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+# The repository the agent works on: three DAG files, two still read the old bucket.
+REPO = {
+    "dags/orders_daily.py":  "SRC = 's3://old-landing/orders/'",
+    "dags/refunds_daily.py": "SRC = 's3://old-landing/refunds/'",
+    "dags/fx_rates.py":      "SRC = 's3://fx-vendor/rates/'",
+}
+MAX_TASKS = 10
+
+class Task(BaseModel):
+    id: int
+    file: str
+    instruction: str
+
+class Plan(BaseModel):                                   # the plan comes back as a validated object
+    tasks: list[Task]
+
+async def claude_plan(prompt):
+    agent = Agent(client=AnthropicClient(model="claude-opus-5-6"))
+    result = await agent.run(prompt, options={"response_format": Plan, "max_tokens": 50})
+    return result.value
+
+def claude_llm(model="claude-haiku-5-5"):
+    """One Agent Framework run with no tools as await llm(prompt) -> text."""
+    agent = Agent(client=AnthropicClient(model=model), instructions="Follow the user's request exactly.")
+    async def llm(prompt):
+        return (await agent.run(prompt)).text.strip()
+    return llm
+
+llm = claude_llm()                                       # the cheap model, used by every worker
+
+async def orchestrate(request):
+    plan = await claude_plan(f"{request}\nFiles that exist: {sorted(REPO)}\n"      # orchestrator: the strong model plans
+                             "Return one task per file that must change, with a short instruction.")
+    tasks = [t.model_dump() for t in plan.tasks]
+    if not 0 < len(tasks) <= MAX_TASKS:                      # gate on the plan itself
+        raise ValueError(f"plan has {len(tasks)} tasks; allowed 1 to {MAX_TASKS}")
+    unknown = [t["file"] for t in tasks if t["file"] not in REPO]
+    if unknown:
+        raise ValueError(f"plan names files that do not exist: {unknown}")
+
+    async def work(task):                                    # each worker sees only its slice
+        try:
+            new = await llm(f"{task['instruction']}\n"       # worker: the cheap model, one file
+                            f"Reply with only the new file contents.\nSOURCE:\n{REPO[task['file']]}")
+            return {"id": task["id"], "file": task["file"], "ok": True, "new": new}
+        except Exception as exc:
+            return {"id": task["id"], "file": task["file"], "ok": False, "error": str(exc)}
+
+    results = await asyncio.gather(*(work(t) for t in tasks))   # workers run in parallel
+
+    # synthesis: plain code here; often a final model call that writes the PR description
+    failed = [r["file"] for r in results if not r["ok"] or "old-landing" in r["new"]]
+    return {"changed": [r["file"] for r in results if r["file"] not in failed],
+            "failed": failed, "patch": {r["file"]: r["new"] for r in results if r["ok"]}}
+
+async def main():
+    out = await orchestrate("Move every DAG off the old landing bucket")
+    print(out["changed"])                       # ['dags/orders_daily.py', 'dags/refunds_daily.py']
+    print(out["failed"])                        # []
+    print(out["patch"]["dags/orders_daily.py"])  # SRC = 's3://landing-eu/orders/'
+
+asyncio.run(main())
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same three lines. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The tests inject a scripted client: the Opus request gets a fixed two-task plan and each Haiku request gets the file text with the bucket name replaced, so the three printed lines are real output of this code, and the log showed one `claude-opus-5-6` request followed by two `claude-haiku-5-5` requests. A live Opus decides the plan itself and a live Haiku rewrites the file; the gates and the synthesis are what the example teaches. For a free run, use the Gemini or Ollama router from [Building agents with real models](#realmodels) for both roles.
 
@@ -772,6 +2920,12 @@ A junior analyst writes a report, a senior reviews it with a checklist and sends
 
 **A data engineering example.** Table descriptions in the catalog must state the grain, the partitioning, the owner and any personal data. The generator drafts; cheap code checks run first; a model evaluator with a rubric runs second; feedback drives the next draft.
 
+The generator-evaluator loop is shown in every framework. The cheap checks, the feedback list, the round limit and the escalation are the same plain code in all eight tabs; the two model-call helpers change.
+
+::: tabs
+@@ Claude SDK
+The original code: Sonnet writes with `messages.create`, and Haiku judges with `output_config` returning JSON.
+
 ```python
 import json
 import anthropic
@@ -831,6 +2985,523 @@ for h in history:
 print(draft)
 # One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
 ```
+@@ Claude Agent SDK
+The generator is `query()` with no tools. The evaluator uses `output_format` with a JSON schema built from the `Verdict` class. The field is `passed` because `pass` is a Python keyword.
+
+```python
+import json
+
+from pydantic import BaseModel
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Claude Agent SDK call as llm(prompt) -> text: no tools, one turn."""
+    options = ClaudeAgentOptions(model=model, tools=[], max_turns=1)
+    async def ask(prompt):
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    options = ClaudeAgentOptions(model="claude-haiku-5-5", tools=[], max_turns=5,
+                                 output_format={"type": "json_schema", "schema": Verdict.model_json_schema()})
+    async def ask():
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, ResultMessage):
+                result = message
+        return result
+    return Verdict.model_validate(asyncio.run(ask()).structured_output)
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+@@ LangGraph
+The generator is `ChatAnthropic.invoke`; the evaluator is `with_structured_output(Verdict, method="json_schema")`. The field is `passed` because `pass` is a Python keyword.
+
+```python
+import json
+
+from pydantic import BaseModel
+from langchain_anthropic import ChatAnthropic
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One ChatAnthropic call as llm(prompt) -> text."""
+    chat = ChatAnthropic(model=model, max_tokens=500)
+    return lambda prompt: chat.invoke(prompt).text.strip()
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    chat = ChatAnthropic(model="claude-haiku-5-5", max_tokens=300)
+    return chat.with_structured_output(Verdict, method="json_schema").invoke(prompt)
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+@@ Google ADK
+The generator is an agent run with no tools; the evaluator agent has `output_schema=Verdict`. ADK's own loop version of this pattern is shown below.
+
+```python
+import json
+
+from pydantic import BaseModel
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One ADK agent run (no tools, fresh session each time) as llm(prompt) -> text."""
+    agent = Agent(name="step", model=LiteLlm(model=f"anthropic/{model}"),
+                  instruction="Follow the user's request exactly.")
+    runner = InMemoryRunner(agent=agent, app_name="chain")
+    async def ask(prompt):
+        session = await runner.session_service.create_session(app_name="chain", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    agent = Agent(name="judge", model=LiteLlm(model="anthropic/claude-haiku-5-5"),
+                  instruction="Follow the request.", output_schema=Verdict)
+    async def ask():
+        runner = InMemoryRunner(agent=agent, app_name="judge")
+        session = await runner.session_service.create_session(app_name="judge", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response():
+                answer = event.content.parts[0].text
+        return answer
+    return Verdict.model_validate_json(asyncio.run(ask()))
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+@@ OpenAI Agents SDK
+The generator is `Runner.run_sync` with no tools; the evaluator agent has `output_type=Verdict`.
+
+```python
+import json
+
+from pydantic import BaseModel
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Agents SDK run with no tools as llm(prompt) -> text."""
+    agent = Agent(name="step", instructions="Follow the user's request exactly.",
+                  model=LitellmModel(model=f"anthropic/{model}"))
+    return lambda prompt: Runner.run_sync(agent, prompt).final_output.strip()
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    agent = Agent(name="Judge", instructions="Follow the request.",
+                  model=LitellmModel(model="anthropic/claude-haiku-5-5"), output_type=Verdict)
+    return Runner.run_sync(agent, prompt).final_output
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+@@ CrewAI
+The generator is `LLM.call`; the evaluator is an `LLM` with `response_format=Verdict`.
+
+```python
+import json
+
+from pydantic import BaseModel
+from crewai import LLM
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One CrewAI LLM call (native Anthropic provider) as llm(prompt) -> text."""
+    llm = LLM(model=f"anthropic/{model}", max_tokens=500)
+    return lambda prompt: llm.call(prompt).strip()
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    return LLM(model="anthropic/claude-haiku-5-5", response_format=Verdict, max_tokens=300).call(prompt)
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+@@ PydanticAI
+The generator is `Agent.run_sync` with no tools; the evaluator agent has `output_type=Verdict`.
+
+```python
+import json
+
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One PydanticAI agent run with no tools as llm(prompt) -> text."""
+    agent = Agent(f"anthropic:{model}")
+    return lambda prompt: agent.run_sync(prompt).output.strip()
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    return Agent("anthropic:claude-haiku-5-5", output_type=Verdict).run_sync(prompt).output
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+@@ Microsoft Agent Framework
+The generator is `Agent.run`; the evaluator passes `options={"response_format": Verdict}` and reads `result.value`.
+
+```python
+import json
+
+from pydantic import BaseModel
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+TABLE = {"name": "mart.customer_orders", "grain": "one row per order",
+         "partitioned_by": "order_date", "pii": ["email"], "owner": "sales-data@"}
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Agent Framework run with no tools as llm(prompt) -> text."""
+    async def ask(prompt):                      # asyncio.run closes its loop, so build the client per call
+        agent = Agent(client=AnthropicClient(model=model), instructions="Follow the user's request exactly.")
+        return (await agent.run(prompt)).text.strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+class Verdict(BaseModel):
+    passed: bool
+    feedback: str
+
+def claude_verdict(prompt):
+    async def ask():
+        agent = Agent(client=AnthropicClient(model="claude-haiku-5-5"))
+        return (await agent.run(prompt, options={"response_format": Verdict, "max_tokens": 300})).value
+    return asyncio.run(ask())
+
+generate = claude_llm()                          # Sonnet, the default model of claude_llm
+
+def generator(task, feedback):
+    """The generator: Sonnet drafts, and revises when it has feedback."""
+    return generate(f"Write a catalog description of 20 to 300 characters for this table. Reply with the "
+                    f"description only.\nTable: {task}\nFeedback on earlier drafts: {feedback or 'none'}")
+
+def evaluator(task, draft):
+    """A separate call on another model, with a rubric and the source facts. Returns a dict."""
+    return claude_verdict(
+        "Check a table description against this rubric. Each item is pass or fail: states the "
+        "grain; states the partitioning; states the owner; mentions personal data and how to "
+        "handle it. Set passed to true only if every item passes. Otherwise set feedback to "
+        f"'Missing: ' followed by the failed items.\nTable facts: {task}\nDescription: {draft}").model_dump()
+
+def cheap_checks(draft):
+    return [] if 20 <= len(draft) <= 300 else ["length must be 20 to 300 characters"]
+
+def evaluate_optimize(task, max_rounds=4):
+    feedback, history = [], []
+    for round_no in range(1, max_rounds + 1):
+        draft = generator(task, feedback)
+        problems = cheap_checks(draft)                 # code checks first: free and exact
+        if problems:
+            verdict = {"passed": False, "feedback": "; ".join(problems)}
+        else:
+            verdict = evaluator(task, draft)
+        history.append((round_no, verdict["passed"], verdict["feedback"]))
+        if verdict["passed"]:
+            return draft, history
+        feedback.append(verdict["feedback"])           # the critique drives the next draft
+    return None, history                               # never passed: escalate, do not ship
+
+draft, history = evaluate_optimize(json.dumps(TABLE))
+for h in history:
+    print(h)
+# (1, False, 'Missing: grain, partitioning, owner, pii.')
+# (2, False, 'Missing: pii.')
+# (3, True, 'Good.')
+print(draft)
+# One row per order, partitioned by order_date. Owned by sales-data@. Contains PII (email): query through the masked view.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same three verdicts and the same final description. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (six requests: three `claude-sonnet-5-6` drafts and three `claude-haiku-5-5` verdicts). The scripted generator improves by one fact per round and the scripted evaluator applies the same four-item keyword rubric as before, so the loop, the cheap check and the escalation path run exactly as written. A live Sonnet will usually include all four facts in its first draft, so a live run often ends after round 1; to see the loop work, remove one fact from `TABLE`. The evaluator uses Haiku 5.5 on purpose: a different model with a fresh context grades more strictly than the model that wrote the text. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels) for either role.
 
@@ -1080,6 +3751,94 @@ Three lines of the text loop carry the lessons that still apply:
 
 **The same agent in a framework.** LangChain 1.x builds a ReAct agent on LangGraph with `create_agent`. The model is `ChatAnthropic` from `langchain-anthropic` (checked with `langchain` 1.5.2 and `langchain-anthropic` 1.9.1). For a free run, replace the `model` line with `make_model("gemini")` or `make_model("ollama")` from [Building agents with real models](#realmodels):
 
+The same investigation in every framework. The tools and the question are identical; the printed trace follows what each framework exposes.
+
+::: tabs
+@@ Claude SDK
+The loop is yours: call, append the assistant turn, run each `tool_use`, append the `tool_result` blocks, stop on anything but `tool_use`. The step cap is the `range`.
+
+```python
+import json
+import anthropic
+
+CALLS = []
+
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table."""
+    CALLS.append("get_table_stats")
+    return {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}
+
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    CALLS.append("get_file_size")
+    return {"uri": uri, "bytes": 0}
+
+FUNCS = {"get_table_stats": get_table_stats, "get_file_size": get_file_size}
+SPECS = [{"name": "get_table_stats", "description": "Row count and source file of the last load of a table.",
+          "input_schema": {"type": "object", "properties": {"table": {"type": "string"}}, "required": ["table"]}},
+         {"name": "get_file_size", "description": "Size in bytes of a file in object storage (MinIO or S3).",
+          "input_schema": {"type": "object", "properties": {"uri": {"type": "string"}}, "required": ["uri"]}}]
+
+client = anthropic.Anthropic()                                       # reads ANTHROPIC_API_KEY
+messages = [{"role": "user", "content": "Why did analytics.orders load 0 rows?"}]
+for _ in range(6):                                                   # the step cap
+    resp = client.messages.create(model="claude-sonnet-5-6", max_tokens=1000, tools=SPECS, messages=messages,
+                                  system="You investigate failed loads. Use tools; cite evidence.")
+    messages.append({"role": "assistant", "content": resp.content})
+    if resp.stop_reason != "tool_use":
+        break
+    results = [{"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(FUNCS[b.name](**b.input))}
+               for b in resp.content if b.type == "tool_use"]
+    messages.append({"role": "user", "content": results})
+print("tools called:", CALLS)
+print("final:", resp.content[0].text)
+# tools called: ['get_table_stats', 'get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+@@ Claude Agent SDK
+Tools go into an in-process MCP server, so the tool names carry the `mcp__loads__` prefix. `max_turns` is the step cap.
+
+```python
+import asyncio
+import json
+from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock, ToolUseBlock,
+                              create_sdk_mcp_server, query, tool)
+
+@tool("get_table_stats", "Row count and source file of the last load of a table.", {"table": str})
+async def get_table_stats(args):
+    return {"content": [{"type": "text", "text": json.dumps({"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"})}]}
+
+@tool("get_file_size", "Size in bytes of a file in object storage (MinIO or S3).", {"uri": str})
+async def get_file_size(args):
+    return {"content": [{"type": "text", "text": json.dumps({"uri": args["uri"], "bytes": 0})}]}
+
+server = create_sdk_mcp_server("loads", tools=[get_table_stats, get_file_size])
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6", system_prompt="You investigate failed loads. Use tools; cite evidence.",
+    mcp_servers={"loads": server},
+    allowed_tools=["mcp__loads__get_table_stats", "mcp__loads__get_file_size"],
+    tools=[], max_turns=6,                                           # no built-in tools; the step cap
+)
+
+async def main():
+    calls, final = [], ""
+    async for message in query(prompt="Why did analytics.orders load 0 rows?", options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock):
+                    calls.append(block.name)
+                elif isinstance(block, TextBlock):
+                    final = block.text
+    print("tools called:", calls)
+    print("final:", final)
+
+asyncio.run(main())
+# tools called: ['mcp__loads__get_table_stats', 'mcp__loads__get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+@@ LangGraph
+The original code: `create_agent` builds the loop as a LangGraph graph.
+
 ```python
 from langchain.agents import create_agent
 from langchain_anthropic import ChatAnthropic
@@ -1102,6 +3861,194 @@ result = agent.invoke({"messages": [{"role": "user", "content": "Why did analyti
 for m in result["messages"]:
     print(type(m).__name__, [c["name"] for c in getattr(m, "tool_calls", [])] or m.content)
 ```
+@@ Google ADK
+Plain functions are the tools, and the runner yields events; function calls and the final response are read from them.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table.
+
+    Args:
+        table: The table name, for example analytics.orders.
+    """
+    return {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}
+
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3).
+
+    Args:
+        uri: The file location, for example s3://raw/orders/2026-11-23.csv.
+    """
+    return {"uri": uri, "bytes": 0}
+
+agent = Agent(name="load_investigator", model=LiteLlm(model="anthropic/claude-sonnet-5-6"),
+              instruction="You investigate failed loads. Use tools; cite evidence.",
+              tools=[get_table_stats, get_file_size])
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="loads")
+    session = await runner.session_service.create_session(app_name="loads", user_id="de")
+    message = types.Content(role="user", parts=[types.Part(text="Why did analytics.orders load 0 rows?")])
+    calls, final = [], ""
+    async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+        calls += [call.name for call in event.get_function_calls()]
+        if event.is_final_response():
+            final = event.content.parts[0].text
+    print("tools called:", calls)
+    print("final:", final)
+
+asyncio.run(main())
+# tools called: ['get_table_stats', 'get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+@@ OpenAI Agents SDK
+`@function_tool` makes the tools, `max_turns` is the step cap, and tool calls are the `tool_call_item` entries of `new_items`.
+
+```python
+import asyncio
+from agents import Agent, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)           # no OpenAI key here, so skip trace upload
+
+@function_tool
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table.
+
+    Args:
+        table: The table name, for example analytics.orders.
+    """
+    return {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}
+
+@function_tool
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3).
+
+    Args:
+        uri: The file location, for example s3://raw/orders/2026-11-23.csv.
+    """
+    return {"uri": uri, "bytes": 0}
+
+agent = Agent(name="Load investigator", instructions="You investigate failed loads. Use tools; cite evidence.",
+              model=LitellmModel(model="anthropic/claude-sonnet-5-6"), tools=[get_table_stats, get_file_size])
+
+async def main():
+    result = await Runner.run(agent, "Why did analytics.orders load 0 rows?", max_turns=6)
+    print("tools called:", [item.raw_item.name for item in result.new_items if item.type == "tool_call_item"])
+    print("final:", result.final_output)
+
+asyncio.run(main())
+# tools called: ['get_table_stats', 'get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+@@ CrewAI
+`max_iter` caps the agent's iterations. The tools record their own calls here because the result holds only the final answer.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+CALLS = []
+
+@tool("get_table_stats")
+def get_table_stats(table: str) -> str:
+    """Row count and source file of the last load of a table."""
+    CALLS.append("get_table_stats")
+    return str({"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"})
+
+@tool("get_file_size")
+def get_file_size(uri: str) -> str:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    CALLS.append("get_file_size")
+    return str({"uri": uri, "bytes": 0})
+
+investigator = Agent(
+    role="Load investigator",
+    goal="Find why a load wrote no rows. Use tools; cite evidence.",
+    backstory="You investigate failed data loads and only act on facts from your tools.",
+    llm=LLM(model="anthropic/claude-sonnet-5-6"),
+    tools=[get_table_stats, get_file_size],
+    max_iter=6,                                                      # the step cap
+)
+task = Task(description="Why did analytics.orders load 0 rows?",
+            expected_output="One sentence with the cause and the evidence.", agent=investigator)
+result = Crew(agents=[investigator], tasks=[task]).kickoff()
+print("tools called:", CALLS)
+print("final:", result.raw)
+# tools called: ['get_table_stats', 'get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+@@ PydanticAI
+`@agent.tool_plain` registers the tools, and the tool calls are `tool-call` parts in `all_messages()`.
+
+```python
+from pydantic_ai import Agent
+
+agent = Agent("anthropic:claude-sonnet-5-6",
+              instructions="You investigate failed loads. Use tools; cite evidence.")
+
+@agent.tool_plain
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table."""
+    return {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}
+
+@agent.tool_plain
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    return {"uri": uri, "bytes": 0}
+
+result = agent.run_sync("Why did analytics.orders load 0 rows?")
+calls = [part.tool_name for message in result.all_messages() for part in message.parts
+         if part.part_kind == "tool-call"]
+print("tools called:", calls)
+print("final:", result.output)
+# tools called: ['get_table_stats', 'get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+@@ Microsoft Agent Framework
+`@tool` marks the functions; `never_require` skips approval for this read-only example.
+
+```python
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+CALLS = []
+
+@tool(approval_mode="never_require")
+def get_table_stats(table: str) -> dict:
+    """Row count and source file of the last load of a table."""
+    CALLS.append("get_table_stats")
+    return {"rows_loaded": 0, "source": "s3://raw/orders/2026-11-23.csv"}
+
+@tool(approval_mode="never_require")
+def get_file_size(uri: str) -> dict:
+    """Size in bytes of a file in object storage (MinIO or S3)."""
+    CALLS.append("get_file_size")
+    return {"uri": uri, "bytes": 0}
+
+agent = Agent(client=AnthropicClient(model="claude-sonnet-5-6"), name="load_investigator",
+              instructions="You investigate failed loads. Use tools; cite evidence.",
+              tools=[get_table_stats, get_file_size])
+
+async def main():
+    result = await agent.run("Why did analytics.orders load 0 rows?")
+    print("tools called:", CALLS)
+    print("final:", result.text)
+
+asyncio.run(main())
+# tools called: ['get_table_stats', 'get_file_size']
+# final: The source file was empty (0 bytes); ask for a re-delivery.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs reached the same two tool calls and the same answer. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 It needs `ANTHROPIC_API_KEY`. The output below is real output of this code with `ChatAnthropic`'s `http_client` pointed at a scripted local HTTP transport that replied with two tool calls and then the answer (three `claude-sonnet-5-6` requests, the second and third carrying the tool results). The tools ran for real; the model's choices were scripted. It prints the same investigation as messages:
 
@@ -1168,6 +4115,12 @@ Before a big data migration, you write a runbook: the steps, in order, with chec
 [[fig:patterns_react_plan]]
 
 **A data engineering example.** Backfill two days of orders: for each day, check the source file, load it to staging, validate the row count, swap the partition into production. The planner writes eight steps. During execution the file for the 22nd turns out to be missing (it arrived late, at a different path); the replanner rewrites the remaining steps.
+
+The planner is shown in every framework. The tools, the step-by-step validation, the replanning and its limit are the same plain code in all eight tabs; only `claude_planner`, which makes the model call, changes.
+
+::: tabs
+@@ Claude SDK
+The original code: `output_config` makes the planner return validated JSON, and the flat nullable fields keep the schema strict.
 
 ```python
 import json
@@ -1249,6 +4202,630 @@ print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
 print(PROD)
 # {'2026-11-21': 1180, '2026-11-22': 1203}
 ```
+@@ Claude Agent SDK
+The plan uses `output_format` with a JSON schema built from the `Plan` class. The nullable fields become `str | None` and `int | None`.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    options = ClaudeAgentOptions(model="claude-opus-5-6", tools=[], max_turns=5,
+                                 output_format={"type": "json_schema", "schema": Plan.model_json_schema()})
+    async def ask():
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, ResultMessage):
+                result = message
+        return result
+    return Plan.model_validate(asyncio.run(ask()).structured_output)
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+@@ LangGraph
+The plan uses `with_structured_output(Plan, method="json_schema")`. LangGraph's own planner, executor and replanner graph is shown below.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+from langchain_anthropic import ChatAnthropic
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    chat = ChatAnthropic(model="claude-opus-5-6", max_tokens=2000)
+    return chat.with_structured_output(Plan, method="json_schema").invoke(prompt)
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+@@ Google ADK
+The planner agent has `output_schema=Plan`; the reply is a JSON string that `model_validate_json` turns into a `Plan`.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    agent = Agent(name="judge", model=LiteLlm(model="anthropic/claude-opus-5-6"),
+                  instruction="Follow the request.", output_schema=Plan)
+    async def ask():
+        runner = InMemoryRunner(agent=agent, app_name="judge")
+        session = await runner.session_service.create_session(app_name="judge", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response():
+                answer = event.content.parts[0].text
+        return answer
+    return Plan.model_validate_json(asyncio.run(ask()))
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+@@ OpenAI Agents SDK
+The planner agent has `output_type=Plan`, so `final_output` is a `Plan`.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    agent = Agent(name="Judge", instructions="Follow the request.",
+                  model=LitellmModel(model="anthropic/claude-opus-5-6"), output_type=Plan)
+    return Runner.run_sync(agent, prompt).final_output
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+@@ CrewAI
+The planner `LLM` has `response_format=Plan`, so `call` returns a `Plan`.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+from crewai import LLM
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    return LLM(model="anthropic/claude-opus-5-6", response_format=Plan, max_tokens=2000).call(prompt)
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+@@ PydanticAI
+The planner agent has `output_type=Plan`.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    return Agent("anthropic:claude-opus-5-6", output_type=Plan).run_sync(prompt).output
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+@@ Microsoft Agent Framework
+The plan passes `options={"response_format": Plan}` and reads `result.value`.
+
+```python
+import json
+from typing import Literal
+
+from pydantic import BaseModel
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+# ---- Tools: the executor runs these directly ----
+FILES = {"s3://landing/orders/2026-11-21.csv": 1180,
+         "s3://landing/late/orders/2026-11-22.csv": 1203}     # the 22nd arrived late, elsewhere
+STAGING, PROD = {}, {"2026-11-21": 0, "2026-11-22": 0}
+
+def check_file(uri):
+    if uri not in FILES:
+        raise FileNotFoundError(f"{uri} does not exist")
+    return {"uri": uri, "rows": FILES[uri]}
+
+def load_staging(uri, day):
+    STAGING[day] = FILES[uri]
+    return {"day": day, "rows": STAGING[day]}
+
+def validate(day, min_rows):
+    if STAGING.get(day, 0) < min_rows:
+        raise ValueError(f"{day}: {STAGING.get(day, 0)} rows < {min_rows}")
+    return {"day": day, "ok": True}
+
+def swap_partition(day):
+    PROD[day] = STAGING.pop(day)
+    return {"day": day, "prod_rows": PROD[day]}
+
+TOOLS = {f.__name__: f for f in (check_file, load_staging, validate, swap_partition)}
+SIGNATURES = ("check_file(uri), load_staging(uri, day), validate(day, min_rows), swap_partition(day). "
+              "Daily files are normally at s3://landing/orders/<day>.csv. A day has at least 1000 rows.")
+RUNBOOK = "Late files land under s3://landing/late/orders/<day>.csv."
+
+# ---- Planner and replanner: Opus writes the plan as validated JSON ----
+class Step(BaseModel):                                      # an argument a step does not use is null
+    tool: Literal["check_file", "load_staging", "swap_partition", "validate"]
+    uri: str | None
+    day: str | None
+    min_rows: int | None
+
+class Plan(BaseModel):
+    steps: list[Step]
+
+def claude_steps(prompt):
+    async def ask():
+        agent = Agent(client=AnthropicClient(model="claude-opus-5-6"))
+        return (await agent.run(prompt, options={"response_format": Plan, "max_tokens": 2000})).value
+    return asyncio.run(ask())
+
+def claude_planner(model="claude-opus-5-6"):
+    def planner(prompt):
+        steps = claude_steps(prompt).steps
+        return json.dumps([{"tool": s.tool, "args": {k: v for k, v in s.model_dump().items()
+                                                     if k != "tool" and v is not None}} for s in steps])
+    return planner
+
+def plan_and_execute(goal, planner, tools, max_replans=2):
+    plan = json.loads(planner(f"Plan the goal as steps using these tools: {SIGNATURES}\nGoal: {goal}"))
+    done, replans = [], 0
+    while plan:
+        step = plan.pop(0)
+        if step["tool"] not in tools:
+            raise ValueError(f"plan uses unknown tool {step['tool']}")
+        try:
+            result = tools[step["tool"]](**step["args"])
+            done.append((step["tool"], result))
+        except Exception as exc:                     # a step failed: ask for a new plan
+            if replans == max_replans:
+                return {"status": "failed", "error": str(exc), "done": done}
+            replans += 1
+            plan = json.loads(planner(
+                f"Revise the plan. Return only the remaining steps. Tools: {SIGNATURES}\n"
+                f"Runbook: {RUNBOOK}\nGoal: {goal}\ndone={json.dumps(done)}\n"
+                f"failed={json.dumps(step)} error={exc}\nremaining={json.dumps(plan)}"))
+    return {"status": "ok", "replans": replans, "steps": len(done)}
+
+print(plan_and_execute("Backfill orders for 2026-11-21 and 2026-11-22",
+                       claude_planner(), TOOLS))
+# {'status': 'ok', 'replans': 1, 'steps': 8}
+print(PROD)
+# {'2026-11-21': 1180, '2026-11-22': 1203}
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same status line and the same production partitions. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The two printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport: the first `claude-opus-5-6` request got the eight-step plan, the second (after the missing-file error on the 22nd) got the four steps from the late-file path. The tools ran for real, and the two requests are the only model calls. A live Opus writes its own plan and may find the late path only because the replan prompt carries the runbook line, which is why `RUNBOOK` is passed in. The step arguments are flat nullable fields because a free-form `args` object cannot be listed key by key in a strict schema; the planner function turns them back into the `args` dictionaries that the executor uses. For a free run, give `claude_planner` a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
@@ -1380,6 +4957,12 @@ The evidence says grounded reflection works much better. "Large Language Models 
 
 **A data engineering example.** Write SQL for daily revenue. Verification is real: the query runs on an actual SQL engine (SQLite, from Python's standard library) and the result is compared with the finance system's control total. Each failure produces a lesson that the next attempt sees.
 
+The reflection loop is shown in every framework. The SQLite check, the control total, the lessons list and the attempt cap are the same plain code in all eight tabs; only `claude_llm` changes.
+
+::: tabs
+@@ Claude SDK
+The original code: `messages.create` writes both the SQL and the lessons.
+
 ```python
 import sqlite3
 import anthropic
@@ -1431,6 +5014,395 @@ sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", clau
 print(lessons[-1])
 # Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
 ```
+@@ Claude Agent SDK
+`query()` with no tools and one turn writes the SQL and the lessons.
+
+```python
+import sqlite3
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Claude Agent SDK call as llm(prompt) -> text: no tools, one turn."""
+    options = ClaudeAgentOptions(model=model, tools=[], max_turns=1)
+    async def ask(prompt):
+        parts = []
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+@@ LangGraph
+`ChatAnthropic.invoke` writes the SQL and the lessons. LangGraph's own generate, verify, reflect graph is shown below.
+
+```python
+import sqlite3
+from langchain_anthropic import ChatAnthropic
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One ChatAnthropic call as llm(prompt) -> text."""
+    chat = ChatAnthropic(model=model, max_tokens=1000)
+    return lambda prompt: chat.invoke(prompt).text.strip()
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+@@ Google ADK
+An agent run with no tools writes the SQL and the lessons, in a fresh session each time.
+
+```python
+import sqlite3
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One ADK agent run (no tools, fresh session each time) as llm(prompt) -> text."""
+    agent = Agent(name="step", model=LiteLlm(model=f"anthropic/{model}"),
+                  instruction="Follow the user's request exactly.")
+    runner = InMemoryRunner(agent=agent, app_name="chain")
+    async def ask(prompt):
+        session = await runner.session_service.create_session(app_name="chain", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=prompt)])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+@@ OpenAI Agents SDK
+`Runner.run_sync` with an agent that has no tools writes the SQL and the lessons.
+
+```python
+import sqlite3
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Agents SDK run with no tools as llm(prompt) -> text."""
+    agent = Agent(name="step", instructions="Follow the user's request exactly.",
+                  model=LitellmModel(model=f"anthropic/{model}"))
+    return lambda prompt: Runner.run_sync(agent, prompt).final_output.strip()
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+@@ CrewAI
+`LLM.call` writes the SQL and the lessons.
+
+```python
+import sqlite3
+from crewai import LLM
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One CrewAI LLM call (native Anthropic provider) as llm(prompt) -> text."""
+    llm = LLM(model=f"anthropic/{model}", max_tokens=1000)
+    return lambda prompt: llm.call(prompt).strip()
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+@@ PydanticAI
+`Agent.run_sync` with no tools writes the SQL and the lessons.
+
+```python
+import sqlite3
+from pydantic_ai import Agent
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One PydanticAI agent run with no tools as llm(prompt) -> text."""
+    agent = Agent(f"anthropic:{model}")
+    return lambda prompt: agent.run_sync(prompt).output.strip()
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+@@ Microsoft Agent Framework
+`Agent.run` writes the SQL and the lessons.
+
+```python
+import sqlite3
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+db = sqlite3.connect(":memory:")                     # a real SQL engine to verify against
+db.executescript("""
+CREATE TABLE orders (order_id TEXT, order_date TEXT, status TEXT, amount_eur REAL);
+INSERT INTO orders VALUES ('A1','2026-11-23','paid',40.0), ('A2','2026-11-23','paid',15.5),
+                          ('A3','2026-11-23','cancelled',20.0);
+""")
+CONTROL_TOTAL = {"2026-11-23": 55.5}                 # from the finance system
+
+def claude_llm(model="claude-sonnet-5-6"):
+    """One Agent Framework run with no tools as llm(prompt) -> text."""
+    async def ask(prompt):                      # asyncio.run closes its loop, so build the client per call
+        agent = Agent(client=AnthropicClient(model=model), instructions="Follow the user's request exactly.")
+        return (await agent.run(prompt)).text.strip()
+    return lambda prompt: asyncio.run(ask(prompt))
+
+def verify(sql):
+    """Ground truth comes from tools, not from the model's opinion of its own work."""
+    try:
+        rows = dict(db.execute(sql).fetchall())
+    except sqlite3.Error as exc:
+        return False, f"SQL error: {exc}"
+    for day, expected in CONTROL_TOTAL.items():
+        if abs(rows.get(day, 0) - expected) > 0.01:
+            return False, f"{day}: got {rows.get(day)} but the control total is {expected}"
+    return True, "matches control totals"
+
+def solve_with_reflection(task, llm, max_attempts=3):
+    lessons = []                                     # Reflexion-style memory across attempts
+    for attempt in range(1, max_attempts + 1):
+        sql = llm(f"Write SQLite for: {task}\nThe table is orders. Reply with one SELECT statement only, "
+                  f"no code fence.\nLESSONS: {' '.join(lessons) or 'none'}")
+        ok, feedback = verify(sql)
+        print(f"attempt {attempt}: {feedback}")
+        if ok:
+            return sql, lessons
+        lessons.append(llm(f"Reflect on why this failed. Reply with one short lesson that starts with "
+                           f"'Lesson:'.\nSQL: {sql}\nRESULT: {feedback}"))
+    return None, lessons
+
+sql, lessons = solve_with_reflection("daily revenue in EUR per order_date", claude_llm())
+# attempt 1: SQL error: no such column: amount
+# attempt 2: 2026-11-23: got 75.5 but the control total is 55.5
+# attempt 3: matches control totals
+print(lessons[-1])
+# Lesson: revenue excludes cancelled orders; filter on status = 'paid'.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same three attempts and the same lesson. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (five `claude-sonnet-5-6` requests: three SQL attempts and two reflections), with the real SQLite engine and control total doing the verification. The scripted writer only improves when the prompt carries the right lesson, so the failures are reproducible. A live Sonnet may get the column name right on attempt 1 or the status filter on attempt 2; the loop then stops earlier and prints fewer lines, which is the point of grounded checks. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels) as `llm`.
 

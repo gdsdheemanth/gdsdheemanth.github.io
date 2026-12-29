@@ -334,8 +334,85 @@ print(call_tool("describe_tables", {"table": "sales.orders"})["content"])
 
 The SDKs do the schema step for you. Both of these produce nearly the same schema from the same function (checked with `anthropic` 2.13.0 and `openai-agents` 0.26.0):
 
+Every framework builds this schema for you. The tabs print which parameters each one marks as required.
+
+::: tabs
+@@ Claude SDK
+`beta_tool` builds the schema from the type hints and the docstring.
+
 ```python
 from anthropic import beta_tool
+
+def describe_table(table: str, detail: str = "concise") -> str:
+    """Describe a PostgreSQL table: size, partitioning and columns.
+
+    Args:
+        table: Fully qualified name as schema.table, for example sales.orders.
+        detail: 'concise' for column names only, 'full' for types and owner.
+    """
+    return "..."
+
+
+claude_tool = beta_tool(describe_table)          # use with client.beta.messages.tool_runner(...)
+print(claude_tool.to_dict()["input_schema"]["required"])     # ['table']
+```
+@@ Claude Agent SDK
+No schema is derived from the function: `@tool` takes the name, description and schema. A plain dict of types makes every key required, so the full JSON Schema form is used to leave `detail` optional.
+
+```python
+from claude_agent_sdk import tool
+
+@tool("describe_table", "Describe a PostgreSQL table: size, partitioning and columns.",
+      {"type": "object",
+       "properties": {"table": {"type": "string", "description": "Fully qualified name as schema.table."},
+                      "detail": {"type": "string", "description": "'concise' for column names only, 'full' for types and owner."}},
+       "required": ["table"]})
+async def describe_table(args):
+    return {"content": [{"type": "text", "text": "..."}]}
+
+print(describe_table.input_schema["required"])     # ['table']
+```
+@@ LangGraph
+`parse_docstring=True` reads the `Args:` section into the schema.
+
+```python
+from langchain.tools import tool
+
+def describe_table(table: str, detail: str = "concise") -> str:
+    """Describe a PostgreSQL table: size, partitioning and columns.
+
+    Args:
+        table: Fully qualified name as schema.table, for example sales.orders.
+        detail: 'concise' for column names only, 'full' for types and owner.
+    """
+    return "..."
+
+lc_tool = tool(parse_docstring=True)(describe_table)       # parse_docstring reads the Args section
+print(lc_tool.tool_call_schema.model_json_schema()["required"])     # ['table']
+```
+@@ Google ADK
+A plain function is a tool. ADK has no public accessor for the generated schema, so the private `_get_declaration()` is used only to look at it; the whole docstring became the tool description, not per-argument text.
+
+```python
+from google.adk.tools import FunctionTool
+
+def describe_table(table: str, detail: str = "concise") -> str:
+    """Describe a PostgreSQL table: size, partitioning and columns.
+
+    Args:
+        table: Fully qualified name as schema.table, for example sales.orders.
+        detail: 'concise' for column names only, 'full' for types and owner.
+    """
+    return "..."
+
+adk_tool = FunctionTool(describe_table)
+schema = adk_tool._get_declaration().parameters_json_schema      # private method: ADK has no public accessor
+print(schema["required"])                                        # ['table']
+```
+@@ OpenAI Agents SDK
+`function_tool` builds the schema from the function, and strict mode lists every parameter as required.
+
+```python
 from agents import function_tool
 
 def describe_table(table: str, detail: str = "concise") -> str:
@@ -347,11 +424,67 @@ def describe_table(table: str, detail: str = "concise") -> str:
     """
     return "..."
 
-claude_tool = beta_tool(describe_table)          # use with client.beta.messages.tool_runner(...)
-print(claude_tool.to_dict()["input_schema"]["required"])     # ['table']
+
 openai_tool = function_tool(describe_table)      # use in agents.Agent(tools=[...])
 print(openai_tool.params_json_schema["required"])            # ['table', 'detail'] (strict mode)
 ```
+@@ CrewAI
+`@tool` reads the type hints. In 1.15.56 the `Args:` lines stayed in the tool description and were not copied to per-argument descriptions.
+
+```python
+from crewai.tools import tool
+
+def describe_table(table: str, detail: str = "concise") -> str:
+    """Describe a PostgreSQL table: size, partitioning and columns.
+
+    Args:
+        table: Fully qualified name as schema.table, for example sales.orders.
+        detail: 'concise' for column names only, 'full' for types and owner.
+    """
+    return "..."
+
+crew_tool = tool("describe_table")(describe_table)
+print(crew_tool.args_schema.model_json_schema()["required"])     # ['table']
+```
+@@ PydanticAI
+`Tool(...)` reads the type hints and the Google-style `Args:` section, so each argument keeps its description.
+
+```python
+from pydantic_ai import Tool
+
+def describe_table(table: str, detail: str = "concise") -> str:
+    """Describe a PostgreSQL table: size, partitioning and columns.
+
+    Args:
+        table: Fully qualified name as schema.table, for example sales.orders.
+        detail: 'concise' for column names only, 'full' for types and owner.
+    """
+    return "..."
+
+pai_tool = Tool(describe_table)
+print(pai_tool.function_schema.json_schema["required"])     # ['table']
+```
+@@ Microsoft Agent Framework
+`@tool` reads the type hints. The documentation gives `Annotated[..., Field(description=...)]` for argument descriptions; the `Args:` lines were not copied in this version.
+
+```python
+from agent_framework import tool
+
+def describe_table(table: str, detail: str = "concise") -> str:
+    """Describe a PostgreSQL table: size, partitioning and columns.
+
+    Args:
+        table: Fully qualified name as schema.table, for example sales.orders.
+        detail: 'concise' for column names only, 'full' for types and owner.
+    """
+    return "..."
+
+maf_tool = tool(describe_table)
+print(maf_tool.parameters()["required"])     # ['table']
+```
+:::
+
+> **Tip:** How these tabs were checked. Every tab ran, as shown, against the scripted local server described in [Same task, every framework](#rosetta), so no key and no paid call was used; the printed lines show control flow, not how Claude would answer. Checked against the official documentation on 2026-12-29. Some inspection attributes used here (`tool_call_schema`, `function_schema`, `_get_declaration`, `parameters`) are not in the framework guides; they were found in the installed packages and may change. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `agent-framework-core` 1.29.0 and `agent-framework-anthropic` 1.0.0b261215; CrewAI 1.15.56 ran in its own environment. Newer releases exist, so read each changelog before upgrading.
 
 A before-and-after for a warehouse agent shows the rules together:
 
@@ -519,9 +652,121 @@ Notice what the model never sees: the two 503s. Retrying is cheap in code and ex
 
 The framework versions of these ideas: the OpenAI Agents SDK's `function_tool` takes `timeout` and `failure_error_function` (the message the model sees when the tool raises), and LangChain tools have `handle_tool_error`, which turns a `ToolException` into a tool message instead of an exception (checked with `openai-agents` 0.26.0 and `langchain-core` 1.8.4):
 
+The same failing tool in each framework follows. The scripted model repeats the tool result it was sent, including the `is_error` flag, so the last printed line is what the model read.
+
+::: tabs
+@@ Claude SDK
+No framework: your loop catches the exception and sets `is_error`, as the wrapper above does.
+
 ```python
-from agents import function_tool
+import anthropic
+
+def row_count(table):
+    raise ValueError(f"No table '{table}'. Did you mean sales.orders?")
+
+TOOLS = [{"name": "row_count", "description": "Row count of a PostgreSQL table given as schema.table.",
+          "input_schema": {"type": "object", "properties": {"table": {"type": "string"}}, "required": ["table"]}}]
+client = anthropic.Anthropic()
+messages = [{"role": "user", "content": "How many rows does orders have?"}]
+for _ in range(5):
+    resp = client.messages.create(model="claude-sonnet-5-6", max_tokens=1024, tools=TOOLS, messages=messages)
+    messages.append({"role": "assistant", "content": resp.content})
+    if resp.stop_reason != "tool_use":
+        break
+    results = []
+    for b in resp.content:
+        if b.type == "tool_use":
+            try:
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": str(row_count(**b.input))})
+            except Exception as exc:        # the error goes back to the model, not up the stack
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": str(exc), "is_error": True})
+    messages.append({"role": "user", "content": results})
+print(resp.content[0].text)
+# tool result seen: No table 'orders'. Did you mean sales.orders? [is_error=True]
+```
+@@ Claude Agent SDK
+An uncaught exception in the handler becomes an error result carrying the raw message, per the docs. Return `"is_error": True` yourself to word the message.
+
+```python
+import asyncio
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, create_sdk_mcp_server, query, tool
+
+@tool("row_count", "Row count of a PostgreSQL table given as schema.table.", {"table": str})
+async def row_count(args):
+    raise ValueError(f"No table '{args['table']}'. Did you mean sales.orders?")
+
+options = ClaudeAgentOptions(model="claude-sonnet-5-6", tools=[], max_turns=5,
+                             mcp_servers={"db": create_sdk_mcp_server("db", tools=[row_count])},
+                             allowed_tools=["mcp__db__row_count"])
+
+async def main():
+    async for m in query(prompt="How many rows does orders have?", options=options):
+        if isinstance(m, AssistantMessage):
+            for b in m.content:
+                if isinstance(b, TextBlock) and b.text:
+                    print(b.text)
+
+asyncio.run(main())
+# tool result seen: No table 'orders'. Did you mean sales.orders? [is_error=True]
+```
+@@ LangGraph
+`ToolException` with `handle_tool_error=True` turns the exception into the tool message.
+
+```python
+from langchain.agents import create_agent
+from langchain_anthropic import ChatAnthropic
 from langchain_core.tools import StructuredTool, ToolException
+
+def lc_row_count(table: str) -> int:
+    """Row count of a PostgreSQL table given as schema.table."""
+    raise ToolException(f"No table '{table}'. Did you mean sales.orders?")
+
+lc_tool = StructuredTool.from_function(lc_row_count, handle_tool_error=True)
+agent = create_agent(model=ChatAnthropic(model="claude-sonnet-5-6"), tools=[lc_tool])
+result = agent.invoke({"messages": [{"role": "user", "content": "How many rows does orders have?"}]})
+print(result["messages"][-1].content)
+# tool result seen: No table 'orders'. Did you mean sales.orders? [is_error=True]
+```
+@@ Google ADK
+Without a callback the exception came out of `run_async` in this version. `on_tool_error_callback` is the documented hook: a non-`None` return replaces the tool result.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+def row_count(table: str) -> int:
+    """Row count of a PostgreSQL table given as schema.table."""
+    raise ValueError(f"No table '{table}'. Did you mean sales.orders?")
+
+def on_error(tool, args, tool_context, error):         # names must match: ADK calls it by keyword
+    return {"error": str(error)}                        # a non-None return replaces the tool result
+
+agent = Agent(name="db_agent", model=LiteLlm(model="anthropic/claude-sonnet-5-6"), tools=[row_count],
+              on_tool_error_callback=on_error)
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="db")
+    session = await runner.session_service.create_session(app_name="db", user_id="u1")
+    msg = types.Content(role="user", parts=[types.Part(text="How many rows does orders have?")])
+    async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=msg):
+        if event.is_final_response():
+            print(event.content.parts[0].text)
+
+asyncio.run(main())
+# tool result seen: {"error": "No table 'orders'. Did you mean sales.orders?"} [is_error=None]
+```
+@@ OpenAI Agents SDK
+`failure_error_function` decides the text the model sees.
+
+```python
+import asyncio
+from agents import Agent, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
 
 def explain_failure(ctx, error):
     return f"Tool failed: {error}. Check the table name with describe_table, then retry once."
@@ -531,13 +776,65 @@ async def row_count(table: str) -> int:
     """Row count of a PostgreSQL table given as schema.table."""
     raise ValueError(f"no table {table}")
 
-def lc_row_count(table: str) -> int:
-    """Row count of a PostgreSQL table given as schema.table."""
-    raise ToolException(f"No table '{table}'. Did you mean sales.orders?")
-
-lc_tool = StructuredTool.from_function(lc_row_count, handle_tool_error=True)
-print(lc_tool.invoke({"table": "orders"}))    # No table 'orders'. Did you mean sales.orders?
+agent = Agent(name="DB agent", model=LitellmModel(model="anthropic/claude-sonnet-5-6"), tools=[row_count])
+print(asyncio.run(Runner.run(agent, "How many rows does orders have?")).final_output)
+# tool result seen: Tool failed: no table orders. Check the table name with describe_table, then retry once. [is_error=None]
 ```
+@@ CrewAI
+The CrewAI page on custom tools does not describe exceptions. In 1.15.56 the message reached the model with the prefix `Error executing tool:`.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+@tool("row_count")
+def row_count(table: str) -> str:
+    """Row count of a PostgreSQL table given as schema.table."""
+    raise ValueError(f"No table '{table}'. Did you mean sales.orders?")
+
+analyst = Agent(role="Data analyst", goal="Answer questions about tables using the tools.",
+                backstory="You work on a data platform team.", llm=LLM(model="anthropic/claude-sonnet-5-6"),
+                tools=[row_count], max_iter=5)
+task = Task(description="How many rows does orders have?", expected_output="One sentence.", agent=analyst)
+print(Crew(agents=[analyst], tasks=[task]).kickoff().raw)
+# tool result seen: Error executing tool: No table 'orders'. Did you mean sales.orders? [is_error=None]
+```
+@@ PydanticAI
+Raising `ModelRetry` sends the message back to the model so it can correct the call; retries are limited per tool.
+
+```python
+from pydantic_ai import Agent, ModelRetry
+
+agent = Agent("anthropic:claude-sonnet-5-6")
+
+@agent.tool_plain
+def row_count(table: str) -> int:
+    """Row count of a PostgreSQL table given as schema.table."""
+    raise ModelRetry(f"No table '{table}'. Did you mean sales.orders?")
+
+print(agent.run_sync("How many rows does orders have?").output)
+# tool result seen: No table 'orders'. Did you mean sales.orders? [is_error=True]
+```
+@@ Microsoft Agent Framework
+By default the model gets only a generic error. Setting `function_invocation_configuration["include_detailed_errors"] = True` on the client adds the exception text; the docs say to do that only on a trusted channel.
+
+```python
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+@tool(approval_mode="never_require")
+def row_count(table: str) -> int:
+    """Row count of a PostgreSQL table given as schema.table."""
+    raise ValueError(f"No table '{table}'. Did you mean sales.orders?")
+
+agent = Agent(client=AnthropicClient(model="claude-sonnet-5-6"), name="db_agent", tools=[row_count])
+print(asyncio.run(agent.run("How many rows does orders have?")).text)
+# tool result seen: Error: Function failed. [is_error=True]
+```
+:::
+
+> **Tip:** How these tabs were checked. Every tab ran, as shown, against the scripted local server described in [Same task, every framework](#rosetta), so no key and no paid call was used; the printed lines show control flow, not how Claude would answer. Checked against the official documentation on 2026-12-29. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `agent-framework-core` 1.29.0 and `agent-framework-anthropic` 1.0.0b261215; CrewAI 1.15.56 ran in its own environment. Newer releases exist, so read each changelog before upgrading.
 
 > **Pitfall:** A Python thread cannot be killed. In the wrapper above, a timed-out call keeps running in the background and may still finish its side effect. For tools that write, enforce the timeout in the system that does the work (PostgreSQL `statement_timeout`, Trino's `query_max_execution_time` session property, an HTTP client timeout), not only in the caller.
 

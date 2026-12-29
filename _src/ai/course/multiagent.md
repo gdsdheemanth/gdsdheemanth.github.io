@@ -143,6 +143,12 @@ An incident commander does not fix anything personally. They ask the ingestion e
 
 **From scratch.** The supervisor below investigates a low revenue number on the finance dashboard. Its only tool is `delegate(agent, task)`. Each worker is a full agent loop with its own tools and a fresh context that starts from the task text alone. Code validates every delegation and caps how many there can be.
 
+The supervisor is shown in every framework. The tabs for LangGraph, Google ADK, OpenAI Agents SDK, PydanticAI and Microsoft Agent Framework use the same `delegate` tool with the same unknown-agent check, budget and printed lines; the Claude Agent SDK and CrewAI tabs use their own worker features and say how they differ.
+
+::: tabs
+@@ Claude SDK
+The original code: a hand-written loop with a `delegate` tool.
+
 ```python
 import json
 import anthropic
@@ -249,6 +255,409 @@ answer, n = supervise("Daily revenue on the finance dashboard is 40% low. Why?",
 print(n, answer)
 # 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
 ```
+@@ Claude Agent SDK
+Workers are `AgentDefinition` subagents that the supervisor starts through its `Agent` tool, so there is no `delegate` tool or budget and `max_turns` is the only cap. The printed lines show each worker's tool call, because the worker's text goes back inside the tool result.
+
+```python
+import asyncio
+from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOptions, TextBlock, ToolUseBlock,
+                              create_sdk_mcp_server, query, tool)
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+@tool("last_load", "When a table was last loaded.", {"table": str})
+async def last_load(args):
+    return {"content": [{"type": "text", "text": {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(args["table"], "unknown")}]}
+
+@tool("row_change", "Row count change of a table against its 7-day average.", {"table": str})
+async def row_change(args):
+    return {"content": [{"type": "text", "text": {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(args["table"], "unknown")}]}
+
+ops = create_sdk_mcp_server("ops", tools=[last_load, row_change])
+
+# --- the supervisor starts workers through its Agent tool; each worker is an AgentDefinition ---
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6", system_prompt="You investigate data problems. Delegate one task at a time to the worker agents, read each answer, then give a root cause and a next step in two sentences.",
+    mcp_servers={"ops": ops}, tools=["Agent"],
+    allowed_tools=["Agent", "mcp__ops__last_load", "mcp__ops__row_change"], max_turns=8,
+    agents={
+        "freshness_agent": AgentDefinition(description="Checks when tables were last loaded.",
+                                           prompt="You check table freshness. Use last_load, then answer in one sentence that starts with the table name.",
+                                           tools=["mcp__ops__last_load"], model="haiku"),
+        "volume_agent": AgentDefinition(description="Compares row counts with recent history.",
+                                        prompt="You check row counts. Use row_change, then answer in one sentence that starts with the table name.",
+                                        tools=["mcp__ops__row_change"], model="haiku"),
+    })
+
+async def supervise(question):
+    workers, n, answer = {}, 0, ""
+    async for message in query(prompt=question, options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock) and block.name == "Agent":
+                    workers[block.id] = block.input["subagent_type"]; n += 1       # a delegation
+                elif isinstance(block, ToolUseBlock):                               # a tool call made inside a worker
+                    print(f"-> {workers[message.parent_tool_use_id]}: {block.name} {block.input}")
+                elif isinstance(block, TextBlock) and not message.parent_tool_use_id:
+                    answer = block.text
+    return answer, n
+
+answer, n = asyncio.run(supervise("Daily revenue on the finance dashboard is 40% low. Why?"))
+# -> freshness_agent: mcp__ops__last_load {'table': 'raw.orders'}
+# -> volume_agent: mcp__ops__row_change {'table': 'stg.orders'}
+print(n, answer)
+# 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+@@ LangGraph
+Each worker is a `create_agent` agent, and `delegate` is a `@tool` that runs one with a fresh message list.
+
+```python
+from typing import Literal
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_anthropic import ChatAnthropic
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+@tool
+def last_load(table: str) -> str:
+    """When a table was last loaded."""
+    return {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(table, "unknown")
+
+@tool
+def row_change(table: str) -> str:
+    """Row count change of a table against its 7-day average."""
+    return {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(table, "unknown")
+
+# --- workers: a cheap model with one tool each ---
+haiku = ChatAnthropic(model="claude-haiku-5-5", max_tokens=1000)
+WORKERS = {
+    "freshness_agent": create_agent(haiku, [last_load], system_prompt="You check table freshness. Use last_load, then answer in one sentence that starts with the table name."),
+    "volume_agent": create_agent(haiku, [row_change], system_prompt="You check row counts. Use row_change, then answer in one sentence that starts with the table name."),
+}
+
+def run_worker(name, task):
+    result = WORKERS[name].invoke({"messages": [{"role": "user", "content": task}]})   # fresh context per task
+    return result["messages"][-1].content
+
+# --- the supervisor: its only tool is 'delegate' ---
+MAX_DELEGATIONS = 4
+delegations = {"n": 0}
+
+@tool
+def delegate(agent: Literal["freshness_agent", "volume_agent"], task: str) -> str:
+    """Send a task to one worker agent."""
+    if agent not in WORKERS:                                      # validate the target
+        return f"error: unknown agent {agent}; choose from {sorted(WORKERS)}"
+    if delegations["n"] >= MAX_DELEGATIONS:                       # cap the fan-out
+        return "error: delegation budget used up; write the final answer now"
+    delegations["n"] += 1
+    out = run_worker(agent, task)                          # the worker gets only the task
+    print(f"-> {agent}: {out}")
+    return out
+
+supervisor = create_agent(ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000), [delegate],
+                          system_prompt="You investigate data problems. Delegate one task at a time to the worker agents, read each answer, then give a root cause and a next step in two sentences.")
+result = supervisor.invoke({"messages": [{"role": "user", "content": "Daily revenue on the finance dashboard is 40% low. Why?"}]})
+answer, n = result["messages"][-1].content, delegations["n"]
+# -> freshness_agent: raw.orders last loaded 26h ago: the orders load is late.
+# -> volume_agent: stg.orders row count -38% vs 7-day average.
+print(n, answer)
+# 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+@@ Google ADK
+`delegate` is an `async def` function tool that runs a worker through its own `Runner` and session, so the worker sees only the task.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+def last_load(table: str) -> str:
+    """When a table was last loaded.
+
+    Args:
+        table: The table name.
+    """
+    return {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(table, "unknown")
+
+def row_change(table: str) -> str:
+    """Row count change of a table against its 7-day average.
+
+    Args:
+        table: The table name.
+    """
+    return {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(table, "unknown")
+
+# --- workers: a cheap model with one tool each ---
+haiku = LiteLlm(model="anthropic/claude-haiku-5-5", max_tokens=1000)
+WORKERS = {
+    "freshness_agent": Agent(name="freshness_agent", model=haiku, tools=[last_load],
+                             instruction="You check table freshness. Use last_load, then answer in one sentence that starts with the table name."),
+    "volume_agent": Agent(name="volume_agent", model=haiku, tools=[row_change],
+                          instruction="You check row counts. Use row_change, then answer in one sentence that starts with the table name."),
+}
+
+async def run_agent(agent, text):
+    runner = InMemoryRunner(agent=agent, app_name="incident")
+    session = await runner.session_service.create_session(app_name="incident", user_id="de")   # fresh context per run
+    message = types.Content(role="user", parts=[types.Part(text=text)])
+    answer = ""
+    async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+        if event.is_final_response():
+            answer = event.content.parts[0].text
+    return answer
+
+async def run_worker(name, task):
+    return await run_agent(WORKERS[name], task)
+
+# --- the supervisor: its only tool is 'delegate' ---
+MAX_DELEGATIONS = 4
+delegations = {"n": 0}
+
+async def delegate(agent: str, task: str) -> str:
+    """Send a task to one worker agent.
+
+    Args:
+        agent: freshness_agent or volume_agent.
+        task: What the worker should do.
+    """
+    if agent not in WORKERS:                                      # validate the target
+        return f"error: unknown agent {agent}; choose from {sorted(WORKERS)}"
+    if delegations["n"] >= MAX_DELEGATIONS:                       # cap the fan-out
+        return "error: delegation budget used up; write the final answer now"
+    delegations["n"] += 1
+    out = await run_worker(agent, task)                          # the worker gets only the task
+    print(f"-> {agent}: {out}")
+    return out
+
+supervisor = Agent(name="supervisor", model=LiteLlm(model="anthropic/claude-sonnet-5-6", max_tokens=1000),
+                   instruction="You investigate data problems. Delegate one task at a time to the worker agents, read each answer, then give a root cause and a next step in two sentences.", tools=[delegate])
+answer = asyncio.run(run_agent(supervisor, "Daily revenue on the finance dashboard is 40% low. Why?"))
+n = delegations["n"]
+# -> freshness_agent: raw.orders last loaded 26h ago: the orders load is late.
+# -> volume_agent: stg.orders row count -38% vs 7-day average.
+print(n, answer)
+# 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+@@ OpenAI Agents SDK
+`delegate` is an async `@function_tool`, and a `Literal` type gives the model the allowed worker names.
+
+```python
+import asyncio
+from typing import Literal
+from agents import Agent, ModelSettings, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+@function_tool
+def last_load(table: str) -> str:
+    """When a table was last loaded.
+
+    Args:
+        table: The table name.
+    """
+    return {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(table, "unknown")
+
+@function_tool
+def row_change(table: str) -> str:
+    """Row count change of a table against its 7-day average.
+
+    Args:
+        table: The table name.
+    """
+    return {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(table, "unknown")
+
+# --- workers: a cheap model with one tool each ---
+haiku = LitellmModel(model="anthropic/claude-haiku-5-5")
+WORKERS = {
+    "freshness_agent": Agent(name="freshness_agent", model=haiku, model_settings=ModelSettings(max_tokens=1000),
+                             tools=[last_load], instructions="You check table freshness. Use last_load, then answer in one sentence that starts with the table name."),
+    "volume_agent": Agent(name="volume_agent", model=haiku, model_settings=ModelSettings(max_tokens=1000),
+                          tools=[row_change], instructions="You check row counts. Use row_change, then answer in one sentence that starts with the table name."),
+}
+
+async def run_worker(name, task):
+    return (await Runner.run(WORKERS[name], task)).final_output       # fresh context per task
+
+# --- the supervisor: its only tool is 'delegate' ---
+MAX_DELEGATIONS = 4
+delegations = {"n": 0}
+
+@function_tool
+async def delegate(agent: Literal["freshness_agent", "volume_agent"], task: str) -> str:
+    """Send a task to one worker agent.
+
+    Args:
+        agent: The worker to use.
+        task: What the worker should do.
+    """
+    if agent not in WORKERS:                                      # validate the target
+        return f"error: unknown agent {agent}; choose from {sorted(WORKERS)}"
+    if delegations["n"] >= MAX_DELEGATIONS:                       # cap the fan-out
+        return "error: delegation budget used up; write the final answer now"
+    delegations["n"] += 1
+    out = await run_worker(agent, task)                          # the worker gets only the task
+    print(f"-> {agent}: {out}")
+    return out
+
+supervisor = Agent(name="Supervisor", model=LitellmModel(model="anthropic/claude-sonnet-5-6"),
+                   model_settings=ModelSettings(max_tokens=1000), instructions="You investigate data problems. Delegate one task at a time to the worker agents, read each answer, then give a root cause and a next step in two sentences.", tools=[delegate])
+answer = asyncio.run(Runner.run(supervisor, "Daily revenue on the finance dashboard is 40% low. Why?", max_turns=8)).final_output
+n = delegations["n"]
+# -> freshness_agent: raw.orders last loaded 26h ago: the orders load is late.
+# -> volume_agent: stg.orders row count -38% vs 7-day average.
+print(n, answer)
+# 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+@@ CrewAI
+CrewAI has no tool-calling supervisor loop. `Process.hierarchical` with `manager_llm` makes the crew's manager assign work to the agents, and this tab sets no delegation budget and prints only the final answer.
+
+```python
+from crewai import Agent, Crew, LLM, Process, Task
+from crewai.tools import tool
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+@tool("last_load")
+def last_load(table: str) -> str:
+    """When a table was last loaded."""
+    return {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(table, "unknown")
+
+@tool("row_change")
+def row_change(table: str) -> str:
+    """Row count change of a table against its 7-day average."""
+    return {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(table, "unknown")
+
+# --- workers: a cheap model with one tool each ---
+haiku = LLM(model="anthropic/claude-haiku-5-5", max_tokens=1000)
+freshness = Agent(role="Freshness analyst", goal="Find late or missing loads.", llm=haiku, tools=[last_load],
+                  backstory="You check table freshness. Use last_load, then answer in one sentence that starts with the table name.")
+volume = Agent(role="Volume analyst", goal="Find unexpected row count changes.", llm=haiku, tools=[row_change],
+               backstory="You check row counts. Use row_change, then answer in one sentence that starts with the table name.")
+investigate = Task(description="Daily revenue on the finance dashboard is 40% low. Why?",
+                   expected_output="A root cause and a next step in two sentences.")
+
+# --- the supervisor is the crew's manager: it delegates to the workers and checks their output ---
+crew = Crew(agents=[freshness, volume], tasks=[investigate], process=Process.hierarchical,
+            manager_llm=LLM(model="anthropic/claude-sonnet-5-6", max_tokens=1000))
+answer = crew.kickoff().raw
+print(answer)
+# Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+@@ PydanticAI
+`delegate` is an async tool, which delegation needs, and `usage=ctx.usage` counts the worker's requests in the supervisor's run.
+
+```python
+import asyncio
+from typing import Literal
+from pydantic_ai import Agent, RunContext
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+# --- workers: a cheap model with one tool each ---
+freshness_agent = Agent("anthropic:claude-haiku-5-5", model_settings={"max_tokens": 1000},
+                        instructions="You check table freshness. Use last_load, then answer in one sentence that starts with the table name.")
+volume_agent = Agent("anthropic:claude-haiku-5-5", model_settings={"max_tokens": 1000},
+                     instructions="You check row counts. Use row_change, then answer in one sentence that starts with the table name.")
+WORKERS = {"freshness_agent": freshness_agent, "volume_agent": volume_agent}
+
+@freshness_agent.tool_plain
+def last_load(table: str) -> str:
+    """When a table was last loaded."""
+    return {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(table, "unknown")
+
+@volume_agent.tool_plain
+def row_change(table: str) -> str:
+    """Row count change of a table against its 7-day average."""
+    return {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(table, "unknown")
+
+# --- the supervisor: its only tool is 'delegate' ---
+supervisor = Agent("anthropic:claude-sonnet-5-6", model_settings={"max_tokens": 1000}, instructions="You investigate data problems. Delegate one task at a time to the worker agents, read each answer, then give a root cause and a next step in two sentences.")
+
+MAX_DELEGATIONS = 4
+delegations = {"n": 0}
+
+@supervisor.tool
+async def delegate(ctx: RunContext, agent: Literal["freshness_agent", "volume_agent"], task: str) -> str:
+    """Send a task to one worker agent."""
+    if agent not in WORKERS:                                      # validate the target
+        return f"error: unknown agent {agent}; choose from {sorted(WORKERS)}"
+    if delegations["n"] >= MAX_DELEGATIONS:                       # cap the fan-out
+        return "error: delegation budget used up; write the final answer now"
+    delegations["n"] += 1
+    result = await WORKERS[agent].run(task, usage=ctx.usage)      # the worker gets only the task
+    print(f"-> {agent}: {result.output}")
+    return result.output
+
+result = supervisor.run_sync("Daily revenue on the finance dashboard is 40% low. Why?")
+answer, n = result.output, delegations["n"]
+# -> freshness_agent: raw.orders last loaded 26h ago: the orders load is late.
+# -> volume_agent: stg.orders row count -38% vs 7-day average.
+print(n, answer)
+# 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+@@ Microsoft Agent Framework
+`delegate` is an async `@tool`, and each worker `Agent` runs without a session, so it sees only the task.
+
+```python
+import asyncio
+from typing import Literal
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+# --- tools the workers can use (stand-ins for PostgreSQL / Airflow API calls) ---
+@tool(approval_mode="never_require")
+def last_load(table: str) -> str:
+    """When a table was last loaded."""
+    return {"raw.orders": "26h ago", "raw.refunds": "2h ago"}.get(table, "unknown")
+
+@tool(approval_mode="never_require")
+def row_change(table: str) -> str:
+    """Row count change of a table against its 7-day average."""
+    return {"stg.orders": "-38% vs 7-day average", "stg.refunds": "+2%"}.get(table, "unknown")
+
+# --- workers: a cheap model with one tool each ---
+haiku = AnthropicClient(model="claude-haiku-5-5")
+WORKERS = {
+    "freshness_agent": Agent(client=haiku, name="freshness_agent", tools=[last_load], default_options={"max_tokens": 1000},
+                             instructions="You check table freshness. Use last_load, then answer in one sentence that starts with the table name."),
+    "volume_agent": Agent(client=haiku, name="volume_agent", tools=[row_change], default_options={"max_tokens": 1000},
+                          instructions="You check row counts. Use row_change, then answer in one sentence that starts with the table name."),
+}
+
+async def run_worker(name, task):
+    return (await WORKERS[name].run(task)).text                   # no session: a fresh context per task
+
+# --- the supervisor: its only tool is 'delegate' ---
+MAX_DELEGATIONS = 4
+delegations = {"n": 0}
+
+@tool(approval_mode="never_require")
+async def delegate(agent: Literal["freshness_agent", "volume_agent"], task: str) -> str:
+    """Send a task to one worker agent."""
+    if agent not in WORKERS:                                      # validate the target
+        return f"error: unknown agent {agent}; choose from {sorted(WORKERS)}"
+    if delegations["n"] >= MAX_DELEGATIONS:                       # cap the fan-out
+        return "error: delegation budget used up; write the final answer now"
+    delegations["n"] += 1
+    out = await run_worker(agent, task)                          # the worker gets only the task
+    print(f"-> {agent}: {out}")
+    return out
+
+supervisor = Agent(client=AnthropicClient(model="claude-sonnet-5-6"), name="supervisor", tools=[delegate],
+                   default_options={"max_tokens": 1000}, instructions="You investigate data problems. Delegate one task at a time to the worker agents, read each answer, then give a root cause and a next step in two sentences.")
+answer = asyncio.run(supervisor.run("Daily revenue on the finance dashboard is 40% low. Why?")).text
+n = delegations["n"]
+# -> freshness_agent: raw.orders last loaded 26h ago: the orders load is late.
+# -> volume_agent: stg.orders row count -38% vs 7-day average.
+print(n, answer)
+# 2 Root cause: the orders load is 26h late, so stg.orders is 38% short and daily revenue is low. Next: rerun orders_daily, then backfill.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. The LangGraph, Google ADK, OpenAI Agents SDK, PydanticAI and Microsoft Agent Framework tabs printed the same three lines as the original, after two delegations. The Claude Agent SDK tab printed each worker's tool call instead of its text, and the CrewAI hierarchical crew (three manager requests and four worker requests) printed only the final answer. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (CrewAI "Hierarchical process" and the PydanticAI "Multi-agent applications" pages were read for this topic; the rest reuse the pages checked for [Same task, every framework](#rosetta)). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (seven requests: three `claude-sonnet-5-6` calls for the supervisor and four `claude-haiku-5-5` calls for the two workers, each a tool call and an answer), so no key or network was used. The tools, validation and the delegation cap ran for real; a live supervisor words its summary differently and may delegate in another order. Each model is one `claude_model(...)` wrapper, so a free Gemini or Ollama model from `make_model` in [Building agents with real models](#realmodels) can replace it.
 
@@ -428,6 +837,12 @@ You call your bank. The first person you reach works out what you need and trans
 
 **From scratch.** A data platform help desk with three agents: triage, a Trino specialist and an access specialist that files access requests (in a shop running Apache Ranger, say). Each has its own tools and an allow-list of agents it may hand off to.
 
+The same help desk is shown in every framework: triage, a Trino specialist and an access specialist, two user turns, and the second turn goes to whoever answered last. Frameworks with a handoff feature use it, while CrewAI and the Claude Agent SDK have none, so their tabs delegate and say so.
+
+::: tabs
+@@ Claude SDK
+The original code: your own loop switches the system prompt and tools, and `state["active"]` persists between turns.
+
 ```python
 import json
 import anthropic
@@ -521,6 +936,429 @@ print(run_turn(state, "My Trino query 20261124_0317_00042 fails. Can you fix it?
 print(run_turn(state, "Has it been approved yet?"))
 # [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
 ```
+@@ Claude Agent SDK
+No built-in handoff: subagents work for the front desk and hand their result back, so the front desk answers both turns. `ClaudeSDKClient` keeps the conversation between the two turns.
+
+```python
+import asyncio
+from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage,
+                              TextBlock, ToolUseBlock, create_sdk_mcp_server, tool)
+
+# --- domain tools ---
+@tool("query_error", "Get the error message of a failed Trino query.", {"query_id": str})
+async def query_error(args):
+    return {"content": [{"type": "text", "text": "Access Denied: Cannot select from table hive.finance.revenue_daily"}]}
+
+@tool("request_access", "Open a ticket asking for a privilege on a table.", {"table": str, "privilege": str})
+async def request_access(args):
+    return {"content": [{"type": "text", "text": '{"ticket": "ACC-4821", "status": "pending approval by finance data owner"}'}]}
+
+desk = create_sdk_mcp_server("desk", tools=[query_error, request_access])
+# Subagents are delegation: control comes back to the front desk, which stays the agent the user talks to.
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6", mcp_servers={"desk": desk}, tools=["Agent"], max_turns=10,
+    allowed_tools=["Agent", "mcp__desk__query_error", "mcp__desk__request_access"],
+    system_prompt="You are the front desk. Send questions to the specialists and report back. Reply in two sentences.",
+    agents={
+        "trino-agent": AgentDefinition(description="Failing or slow Trino queries.",
+                                       prompt="You are the Trino specialist. Look up the query error with query_error.",
+                                       tools=["mcp__desk__query_error"], model="sonnet"),
+        "access-agent": AgentDefinition(description="Permission and access requests.",
+                                        prompt="You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.",
+                                        tools=["mcp__desk__request_access"], model="sonnet"),
+    })
+
+async def run_turn(client, user_text):
+    await client.query(user_text)
+    workers, answer = {}, ""
+    async for message in client.receive_response():
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock) and block.name == "Agent":
+                    workers[block.id] = block.input["subagent_type"]
+                    print("delegated to", workers[block.id])
+        elif isinstance(message, ResultMessage):
+            answer = message.result
+    return "[front_desk] " + answer
+
+async def main():
+    async with ClaudeSDKClient(options=options) as client:      # one client = one conversation
+        print(await run_turn(client, "My Trino query 20261124_0317_00042 fails. Can you fix it?"))
+        print(await run_turn(client, "Has it been approved yet?"))
+
+asyncio.run(main())
+# delegated to trino-agent
+# delegated to access-agent
+# [front_desk] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [front_desk] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+@@ LangGraph
+Each transfer tool returns `Command(goto=..., graph=Command.PARENT)`, and `active_agent` in the checkpointed state starts the next turn with the right agent.
+
+```python
+from typing import NotRequired
+from langchain.agents import create_agent, AgentState
+from langchain.messages import HumanMessage, ToolMessage
+from langchain.tools import tool, ToolRuntime
+from langchain_anthropic import ChatAnthropic
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command
+
+class TeamState(AgentState):
+    active_agent: NotRequired[str]
+
+# --- domain tools ---
+@tool
+def query_error(query_id: str) -> str:
+    """Get the error message of a failed Trino query."""
+    return "Access Denied: Cannot select from table hive.finance.revenue_daily"
+
+@tool
+def request_access(table: str, privilege: str) -> dict:
+    """Open a ticket asking for a privilege on a table."""
+    return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
+
+def transfer_tool(target, when):
+    @tool(f"transfer_to_{target}", description=f"Hand the conversation to {target}. Use it {when}.")
+    def transfer(reason: str, runtime: ToolRuntime) -> Command:
+        print(f'handoff {runtime.state.get("active_agent", "triage")} -> {target}: {reason}')
+        return Command(goto=target, graph=Command.PARENT,           # route in the parent graph
+                       update={"active_agent": target,
+                               "messages": [runtime.state["messages"][-1],
+                                            ToolMessage(f"Transferred to {target}", tool_call_id=runtime.tool_call_id)]})
+    return transfer
+
+haiku = ChatAnthropic(model="claude-haiku-5-5", max_tokens=1000)
+sonnet = ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000)
+# each agent only gets its own tools and the transfers it is allowed to make
+AGENTS = {
+    "triage": (create_agent(haiku, [transfer_tool("trino_agent", "for failing or slow Trino queries"),
+                                    transfer_tool("access_agent", "for permission and access requests")],
+                            system_prompt="You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.", state_schema=TeamState),
+               ["trino_agent", "access_agent"]),
+    "trino_agent": (create_agent(sonnet, [query_error, transfer_tool("access_agent", "when the failure is a missing permission"),
+                                          transfer_tool("triage", "when the question is not about Trino")],
+                                 system_prompt="You are the Trino specialist. Look up the query error with query_error. If the cause is a missing permission, hand over to access_agent.", state_schema=TeamState),
+                    ["access_agent", "triage"]),
+    "access_agent": (create_agent(sonnet, [request_access, transfer_tool("triage", "when the question is not about access")],
+                                  system_prompt="You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.", state_schema=TeamState),
+                     ["triage"]),
+}
+
+def route(state):
+    last = state["messages"][-1]
+    if last.type == "ai" and not last.tool_calls:
+        return END                                       # an agent answered: end the turn
+    return state.get("active_agent", "triage")
+
+g = StateGraph(TeamState)
+for name, (agent, targets) in AGENTS.items():
+    g.add_node(name, agent)
+    g.add_conditional_edges(name, route, targets + [END])
+g.add_conditional_edges(START, lambda s: s.get("active_agent", "triage"), list(AGENTS))   # the saved active agent goes first
+app = g.compile(checkpointer=InMemorySaver())           # the thread keeps messages and active_agent
+
+def run_turn(thread, user_text):
+    out = app.invoke({"messages": [HumanMessage(user_text)]}, {"configurable": {"thread_id": thread}, "recursion_limit": 25})
+    return f'[{out["active_agent"]}] ' + out["messages"][-1].content
+
+print(run_turn("desk-1", "My Trino query 20261124_0317_00042 fails. Can you fix it?"))
+print(run_turn("desk-1", "Has it been approved yet?"))
+# handoff triage -> trino_agent: failing Trino query
+# handoff trino_agent -> access_agent: missing SELECT privilege
+# [access_agent] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+@@ Google ADK
+`sub_agents` make the transfers, and `disallow_transfer_to_peers` limits the access agent to handing back to triage. The session carries the active agent into the second turn, and a transfer has no reason field.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# --- domain tools ---
+def query_error(query_id: str) -> str:
+    """Get the error message of a failed Trino query.
+
+    Args:
+        query_id: The Trino query id.
+    """
+    return "Access Denied: Cannot select from table hive.finance.revenue_daily"
+
+def request_access(table: str, privilege: str) -> dict:
+    """Open a ticket asking for a privilege on a table.
+
+    Args:
+        table: The table name.
+        privilege: The privilege, for example SELECT.
+    """
+    return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
+
+haiku = LiteLlm(model="anthropic/claude-haiku-5-5", max_tokens=1000)
+sonnet = LiteLlm(model="anthropic/claude-sonnet-5-6", max_tokens=1000)
+# The tree is the allow-list: a sub-agent may transfer to its parent and to its peers unless that is switched off.
+access_agent = Agent(name="access_agent", model=sonnet, description="Permission and access requests.",
+                     instruction="You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.", tools=[request_access],
+                     disallow_transfer_to_peers=True)               # it may only hand back to triage
+trino_agent = Agent(name="trino_agent", model=sonnet, description="Failing or slow Trino queries.",
+                    instruction="You are the Trino specialist. Look up the query error with query_error. If the cause is a missing permission, hand over to access_agent.", tools=[query_error])
+triage = Agent(name="triage", model=haiku, instruction="You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.",
+               sub_agents=[trino_agent, access_agent])
+
+async def run_turn(runner, session_id, user_text):
+    message = types.Content(role="user", parts=[types.Part(text=user_text)])
+    answer = ""
+    async for event in runner.run_async(user_id="de", session_id=session_id, new_message=message):
+        if event.actions.transfer_to_agent:
+            print(f"handoff {event.author} -> {event.actions.transfer_to_agent}")
+        if event.is_final_response() and event.content:
+            answer = f"[{event.author}] " + event.content.parts[0].text
+    return answer
+
+async def main():
+    runner = InMemoryRunner(agent=triage, app_name="helpdesk")
+    session = await runner.session_service.create_session(app_name="helpdesk", user_id="de")   # the session remembers who is active
+    print(await run_turn(runner, session.id, "My Trino query 20261124_0317_00042 fails. Can you fix it?"))
+    print(await run_turn(runner, session.id, "Has it been approved yet?"))
+
+asyncio.run(main())
+# handoff triage -> trino_agent
+# handoff trino_agent -> access_agent
+# [access_agent] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+@@ OpenAI Agents SDK
+Each `handoff()` has an `on_handoff` callback and an `input_type`, so the model supplies the reason. The next turn starts from `result.last_agent` with `to_input_list()`.
+
+```python
+import asyncio
+from agents import Agent, ModelSettings, RunContextWrapper, Runner, function_tool, handoff, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+from pydantic import BaseModel
+
+set_tracing_disabled(True)
+
+# --- domain tools ---
+@function_tool
+def query_error(query_id: str) -> str:
+    """Get the error message of a failed Trino query.
+
+    Args:
+        query_id: The Trino query id.
+    """
+    return "Access Denied: Cannot select from table hive.finance.revenue_daily"
+
+@function_tool
+def request_access(table: str, privilege: str) -> dict:
+    """Open a ticket asking for a privilege on a table.
+
+    Args:
+        table: The table name.
+        privilege: The privilege, for example SELECT.
+    """
+    return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
+
+class Reason(BaseModel):
+    reason: str
+
+def transfer_to(source, target):
+    async def log(ctx: RunContextWrapper[None], data: Reason) -> None:
+        print(f"handoff {source} -> {target.name}: {data.reason}")
+    return handoff(target, on_handoff=log, input_type=Reason)       # the model fills in a reason
+
+haiku = LitellmModel(model="anthropic/claude-haiku-5-5")
+sonnet = LitellmModel(model="anthropic/claude-sonnet-5-6")
+settings = ModelSettings(max_tokens=1000)
+triage = Agent(name="triage", model=haiku, model_settings=settings, instructions="You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.")
+trino_agent = Agent(name="trino_agent", model=sonnet, model_settings=settings, tools=[query_error],
+                    handoff_description="Failing or slow Trino queries.", instructions="You are the Trino specialist. Look up the query error with query_error. If the cause is a missing permission, hand over to access_agent.")
+access_agent = Agent(name="access_agent", model=sonnet, model_settings=settings, tools=[request_access],
+                     handoff_description="Permission and access requests.", instructions="You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.")
+# the allow-lists: which agents each agent may hand off to
+triage.handoffs = [transfer_to("triage", trino_agent), transfer_to("triage", access_agent)]
+trino_agent.handoffs = [transfer_to("trino_agent", access_agent), transfer_to("trino_agent", triage)]
+access_agent.handoffs = [transfer_to("access_agent", triage)]
+
+async def run_turn(state, user_text):
+    items = state["input"] + [{"role": "user", "content": user_text}]
+    result = await Runner.run(state["active"], items, max_turns=8)          # max_turns caps the handoffs
+    state["input"], state["active"] = result.to_input_list(), result.last_agent   # the next turn starts with whoever answered
+    return f"[{result.last_agent.name}] {result.final_output}"
+
+async def main():
+    state = {"active": triage, "input": []}
+    print(await run_turn(state, "My Trino query 20261124_0317_00042 fails. Can you fix it?"))
+    print(await run_turn(state, "Has it been approved yet?"))
+
+asyncio.run(main())
+# handoff triage -> trino_agent: failing Trino query
+# handoff trino_agent -> access_agent: missing SELECT privilege
+# [access_agent] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+@@ CrewAI
+No handoff and no active agent: `allow_delegation=True` lets the front desk delegate to the specialists, and the earlier turns go into each new task.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+# --- domain tools ---
+@tool("query_error")
+def query_error(query_id: str) -> str:
+    """Get the error message of a failed Trino query."""
+    return "Access Denied: Cannot select from table hive.finance.revenue_daily"
+
+@tool("request_access")
+def request_access(table: str, privilege: str) -> dict:
+    """Open a ticket asking for a privilege on a table."""
+    return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
+
+haiku = LLM(model="anthropic/claude-haiku-5-5", max_tokens=1000)
+sonnet = LLM(model="anthropic/claude-sonnet-5-6", max_tokens=1000)
+# allow_delegation is off by default; with it on, the front desk gets tools to delegate to the other agents of the crew.
+front_desk = Agent(role="Front desk", goal="Send every question to the right specialist and report back.",
+                   backstory="You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.", llm=haiku, allow_delegation=True)
+trino = Agent(role="Trino specialist", goal="Find why Trino queries fail.", backstory="You are the Trino specialist. Look up the query error with query_error. If the cause is a missing permission, report it.",
+              llm=sonnet, tools=[query_error])
+access = Agent(role="Access specialist", goal="File access requests.", backstory="You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.",
+               llm=sonnet, tools=[request_access])
+
+history = []
+def run_turn(user_text):
+    """A crew run has no chat thread and no active agent: each turn is a new run, so earlier turns go into the task."""
+    task = Task(description="Earlier in this chat:\n" + "\n".join(history) + "\n\nCustomer: " + user_text,
+                expected_output="A reply of at most two sentences.", agent=front_desk)
+    answer = Crew(agents=[front_desk, trino, access], tasks=[task]).kickoff().raw
+    history.extend([f"Customer: {user_text}", f"Front desk: {answer}"])
+    return "[front_desk] " + answer
+
+print(run_turn("My Trino query 20261124_0317_00042 fails. Can you fix it?"))
+print(run_turn("Has it been approved yet?"))
+# [front_desk] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [front_desk] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+@@ PydanticAI
+No handoff feature: each agent returns a `Transfer` output or text, and an application loop starts the next agent with the shared `message_history`, as the programmatic hand-off section of the docs describes.
+
+```python
+from typing import Literal
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+class Transfer(BaseModel):
+    """Hand the conversation to another agent."""
+    target: Literal["triage", "trino_agent", "access_agent"]
+    reason: str
+
+def make_agent(model, prompt, name):
+    # Returning a Transfer ends the run: PydanticAI has no handoff feature, so application code picks the next agent.
+    return Agent(model, name=name, instructions=prompt, output_type=[Transfer, str], model_settings={"max_tokens": 1000})
+
+triage = make_agent("anthropic:claude-haiku-5-5", "You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.", "triage")
+trino_agent = make_agent("anthropic:claude-sonnet-5-6", "You are the Trino specialist. Look up the query error with query_error. If the cause is a missing permission, hand over to access_agent.", "trino_agent")
+access_agent = make_agent("anthropic:claude-sonnet-5-6", "You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.", "access_agent")
+
+@trino_agent.tool_plain
+def query_error(query_id: str) -> str:
+    """Get the error message of a failed Trino query."""
+    return "Access Denied: Cannot select from table hive.finance.revenue_daily"
+
+@access_agent.tool_plain
+def request_access(table: str, privilege: str) -> dict:
+    """Open a ticket asking for a privilege on a table."""
+    return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
+
+AGENTS = {"triage": triage, "trino_agent": trino_agent, "access_agent": access_agent}
+HANDOFFS = {"triage": ["trino_agent", "access_agent"], "trino_agent": ["access_agent", "triage"], "access_agent": ["triage"]}
+
+def run_turn(state, user_text, max_handoffs=3):
+    """One user turn. The active agent answers or returns a Transfer; state remembers who is active."""
+    prompt, handoffs = user_text, 0
+    while True:
+        result = AGENTS[state["active"]].run_sync(prompt, message_history=state["history"])   # shared history
+        state["history"] = result.all_messages()
+        if isinstance(result.output, str):
+            return f'[{state["active"]}] ' + result.output
+        target = result.output.target
+        if target not in HANDOFFS[state["active"]] or handoffs >= max_handoffs:
+            return "stopped: handoff not allowed"
+        print(f'handoff {state["active"]} -> {target}: {result.output.reason}')
+        state["active"], handoffs = target, handoffs + 1
+        prompt = f"The conversation was transferred to you ({result.output.reason}). Continue."
+
+state = {"active": "triage", "history": []}
+print(run_turn(state, "My Trino query 20261124_0317_00042 fails. Can you fix it?"))
+print(run_turn(state, "Has it been approved yet?"))
+# handoff triage -> trino_agent: failing Trino query
+# handoff trino_agent -> access_agent: missing SELECT privilege
+# [access_agent] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+@@ Microsoft Agent Framework
+`HandoffBuilder` with `add_handoff` sets the allow-lists. The workflow then waits for the next user message, which `HandoffAgentUserRequest.create_response` supplies, and it goes back to the agent that asked; this tab prints only the answers.
+
+```python
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+from agent_framework.orchestrations import HandoffAgentUserRequest, HandoffBuilder
+
+# --- domain tools ---
+@tool(approval_mode="never_require")
+def query_error(query_id: str) -> str:
+    """Get the error message of a failed Trino query."""
+    return "Access Denied: Cannot select from table hive.finance.revenue_daily"
+
+@tool(approval_mode="never_require")
+def request_access(table: str, privilege: str) -> dict:
+    """Open a ticket asking for a privilege on a table."""
+    return {"ticket": "ACC-4821", "status": "pending approval by finance data owner"}
+
+haiku = AnthropicClient(model="claude-haiku-5-5")
+sonnet = AnthropicClient(model="claude-sonnet-5-6")
+def make_agent(client, name, description, instructions, tools=None):
+    return Agent(client=client, name=name, description=description, instructions=instructions, tools=tools,
+                 default_options={"max_tokens": 1000}, require_per_service_call_history_persistence=True)
+
+triage = make_agent(haiku, "triage", "Receives requests and routes them.", "You are the help desk triage agent. Never answer yourself: hand every question to the right specialist.")
+trino_agent = make_agent(sonnet, "trino_agent", "Failing or slow Trino queries.", "You are the Trino specialist. Look up the query error with query_error. If the cause is a missing permission, hand over to access_agent.", [query_error])
+access_agent = make_agent(sonnet, "access_agent", "Permission and access requests.", "You are the access specialist. File access requests with request_access and answer from the ticket. If asked about a ticket you already filed, report its status from the conversation. Reply in two sentences.", [request_access])
+
+workflow = (HandoffBuilder(name="helpdesk", participants=[triage, trino_agent, access_agent])
+            .with_start_agent(triage)
+            .add_handoff(triage, [trino_agent, access_agent])           # the allow-lists
+            .add_handoff(trino_agent, [access_agent, triage])
+            .add_handoff(access_agent, [triage])
+            .build())
+
+async def run_turn(message=None, responses=None):
+    text, request_id = {}, None
+    async for event in workflow.run(message, responses=responses, stream=True):
+        if event.type == "output":
+            text[event.executor_id] = text.get(event.executor_id, "") + event.data.text
+        elif event.type == "request_info":                     # the workflow now waits for the next user message
+            request_id = event.request_id
+    speaker, reply = [(k, v) for k, v in text.items() if v][-1]
+    return f"[{speaker}] {reply}", request_id
+
+async def main():
+    reply, request_id = await run_turn("My Trino query 20261124_0317_00042 fails. Can you fix it?")
+    print(reply)
+    reply, _ = await run_turn(responses={request_id: HandoffAgentUserRequest.create_response("Has it been approved yet?")})
+    print(reply)
+
+asyncio.run(main())
+# [access_agent] Your query failed on a missing permission. I opened ACC-4821 for read access; the finance data owner must approve it.
+# [access_agent] Ticket ACC-4821 is still waiting for the finance data owner.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. The LangGraph, OpenAI Agents SDK and PydanticAI tabs printed the same four lines as the original. The Google ADK tab printed the handoffs without reasons, the Microsoft Agent Framework tab printed only the two answers, and the CrewAI and Claude Agent SDK tabs delegated, so the front desk answered both turns. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (the ADK "Multi-agent collaboration", OpenAI Agents SDK "Handoffs", Microsoft Learn "Handoff orchestration", PydanticAI "Multi-agent applications" and CrewAI "Hierarchical process" pages were read for this topic; ADK's page does not describe `disallow_transfer_to_peers` or which agent receives the next message, so those two points rest on the run, not on the page). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (six requests: one `claude-haiku-5-5` routing call and five `claude-sonnet-5-6` calls for the two specialists across both turns; no key or network was used). The handoff checks, the allow-lists and the tools ran for real; a live model words its answers differently. Each agent is one `claude_model(system, tools)` wrapper with only its own tools and transfers, so a free model from `make_model` in [Building agents with real models](#realmodels) can replace any of them.
 
@@ -717,6 +1555,12 @@ A manager asks three analysts to each read one department's 300-page data invent
 
 **From scratch.** A data governance check before sharing three datasets externally: does any of them contain PII? Each subagent profiles one dataset (300 lines of column profile, a stand-in for thousands), finds email and phone columns, saves its full transcript to an artifact store, and returns one line. The subagents run in parallel.
 
+The lead, the thread pool and the artifact store are plain Python in all eight tabs. Only the subagent call changes: a new run with no history, its own instructions and one tool.
+
+::: tabs
+@@ Claude SDK
+The original code: a hand-written loop with one Haiku 5.5 tool.
+
 ```python
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -788,6 +1632,521 @@ print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
 print("subagent context chars:", sum(used for _, used in results))
 # subagent context chars: 19577
 ```
+@@ Claude Agent SDK
+Each `query()` call is a new session, and the tool lives in an in-process MCP server.
+
+```python
+import json
+from concurrent.futures import ThreadPoolExecutor
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query, tool
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+@tool("profile_columns", "Column profile of one dataset: one line per column, with a sample value.", {"dataset": str})
+async def profile_tool(args):
+    return {"content": [{"type": "text", "text": profile_columns(args["dataset"])}]}
+
+pii_server = create_sdk_mcp_server("pii", tools=[profile_tool])
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+def ask_subagent(task):
+    """The subagent: one query() call is one fresh session with its own system prompt and its one tool."""
+    options = ClaudeAgentOptions(model="claude-haiku-5-5", system_prompt=SUBAGENT_SYSTEM, tools=[],
+                                 mcp_servers={"pii": pii_server}, allowed_tools=["mcp__pii__profile_columns"], max_turns=4)
+    async def go():
+        reply = ""
+        async for message in query(prompt=task, options=options):
+            if isinstance(message, ResultMessage):
+                reply = message.result
+        return reply
+    return asyncio.run(go())
+
+def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    with ThreadPoolExecutor(max_workers=3) as pool:                  # subagents run in parallel
+        results = list(pool.map(run_subagent, tasks, datasets))
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = lead(["sales", "marketing", "ops"])
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+@@ LangGraph
+A `create_agent` agent invoked with a new message list is the subagent.
+
+```python
+import json
+from concurrent.futures import ThreadPoolExecutor
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_anthropic import ChatAnthropic
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+@tool
+def profile_tool(dataset: str) -> str:
+    """Column profile of one dataset: one line per column, with a sample value."""
+    return profile_columns(dataset)
+
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+subagent = create_agent(ChatAnthropic(model="claude-haiku-5-5", max_tokens=500), [profile_tool],
+                        system_prompt=SUBAGENT_SYSTEM)
+
+def ask_subagent(task):
+    """The subagent: a fresh message list, its own system prompt and its one tool."""
+    result = subagent.invoke({"messages": [{"role": "user", "content": task}]})
+    return result["messages"][-1].content
+
+def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    with ThreadPoolExecutor(max_workers=3) as pool:                  # subagents run in parallel
+        results = list(pool.map(run_subagent, tasks, datasets))
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = lead(["sales", "marketing", "ops"])
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+@@ Google ADK
+A new session per run is the clean context. The lead uses `asyncio.gather` instead of the thread pool, because ADK and LiteLLM keep state tied to one event loop.
+
+```python
+import json
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+def profile_tool(dataset: str) -> str:
+    """Column profile of one dataset: one line per column, with a sample value.
+
+    Args:
+        dataset: The dataset name.
+    """
+    return profile_columns(dataset)
+
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+subagent = Agent(name="pii_scanner", model=LiteLlm(model="anthropic/claude-haiku-5-5", max_tokens=500),
+                 instruction=SUBAGENT_SYSTEM, tools=[profile_tool])
+
+async def ask_subagent(task):
+    """The subagent: a fresh session, its own instruction and its one tool."""
+    runner = InMemoryRunner(agent=subagent, app_name="pii")
+    session = await runner.session_service.create_session(app_name="pii", user_id="de")
+    message = types.Content(role="user", parts=[types.Part(text=task)])
+    reply = ""
+    async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+        if event.is_final_response():
+            reply = event.content.parts[0].text
+    return reply
+
+async def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = await ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+async def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    results = await asyncio.gather(*(run_subagent(t, d) for t, d in zip(tasks, datasets)))   # subagents run in parallel
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = asyncio.run(lead(["sales", "marketing", "ops"]))
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+@@ OpenAI Agents SDK
+`Runner.run` with no session starts clean. The lead uses `asyncio.gather` instead of the thread pool, as in the ADK tab.
+
+```python
+import json
+import asyncio
+from agents import Agent, ModelSettings, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+@function_tool
+def profile_tool(dataset: str) -> str:
+    """Column profile of one dataset: one line per column, with a sample value.
+
+    Args:
+        dataset: The dataset name.
+    """
+    return profile_columns(dataset)
+
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+subagent = Agent(name="PII scanner", instructions=SUBAGENT_SYSTEM, tools=[profile_tool],
+                 model=LitellmModel(model="anthropic/claude-haiku-5-5"), model_settings=ModelSettings(max_tokens=500))
+
+async def ask_subagent(task):
+    """The subagent: a fresh run with its own instructions and its one tool."""
+    return (await Runner.run(subagent, task, max_turns=4)).final_output
+
+async def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = await ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+async def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    results = await asyncio.gather(*(run_subagent(t, d) for t, d in zip(tasks, datasets)))   # subagents run in parallel
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = asyncio.run(lead(["sales", "marketing", "ops"]))
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+@@ CrewAI
+A one-task crew is the subagent, and `max_iter=4` caps its loop.
+
+```python
+import json
+from concurrent.futures import ThreadPoolExecutor
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+@tool("profile_columns")
+def profile_tool(dataset: str) -> str:
+    """Column profile of one dataset: one line per column, with a sample value."""
+    return profile_columns(dataset)
+
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+scanner = Agent(role="PII scanner", goal="Find columns that hold emails or phone numbers.", backstory=SUBAGENT_SYSTEM,
+                llm=LLM(model="anthropic/claude-haiku-5-5", max_tokens=500), tools=[profile_tool], max_iter=4)
+
+def ask_subagent(task):
+    """The subagent: a one-task crew, so a fresh context with its own role and its one tool."""
+    job = Task(description=task, expected_output="JSON only: {\"pii\": [column names]}", agent=scanner)
+    return Crew(agents=[scanner], tasks=[job]).kickoff().raw
+
+def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    with ThreadPoolExecutor(max_workers=3) as pool:                  # subagents run in parallel
+        results = list(pool.map(run_subagent, tasks, datasets))
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = lead(["sales", "marketing", "ops"])
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+@@ PydanticAI
+A run with no `message_history` starts clean. The agent is built per task because its async client belongs to one event loop and each thread has its own.
+
+```python
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pydantic_ai import Agent
+from pydantic_ai.usage import UsageLimits
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+def profile_tool(dataset: str) -> str:
+    """Column profile of one dataset: one line per column, with a sample value."""
+    return profile_columns(dataset)
+
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+def ask_subagent(task):
+    """The subagent: a new agent with no message_history, so a fresh context (built per task, because each thread has its own event loop)."""
+    subagent = Agent("anthropic:claude-haiku-5-5", instructions=SUBAGENT_SYSTEM, tools=[profile_tool],
+                     model_settings={"max_tokens": 500})
+    return subagent.run_sync(task, usage_limits=UsageLimits(request_limit=4)).output
+
+def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    with ThreadPoolExecutor(max_workers=3) as pool:                  # subagents run in parallel
+        results = list(pool.map(run_subagent, tasks, datasets))
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = lead(["sales", "marketing", "ops"])
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+@@ Microsoft Agent Framework
+A run with no session starts clean. The agent is built per task for the same reason as in the PydanticAI tab.
+
+```python
+import json
+from concurrent.futures import ThreadPoolExecutor
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+# Column profiles per dataset: large, noisy tool output (imagine thousands of lines).
+PROFILES = {
+    "sales":     ["order_id BIGINT", "customer_email VARCHAR sample=a.b@x.com", "amount NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "marketing": ["campaign_id BIGINT", "phone VARCHAR sample=+44 7700 900123", "spend NUMERIC"] + ["filler_col VARCHAR"] * 300,
+    "ops":       ["run_id VARCHAR", "dag_id VARCHAR", "duration_s BIGINT"] + ["filler_col VARCHAR"] * 300,
+}
+ARTIFACTS = {}                                    # shared store: full outputs live here
+
+PROFILE_OUT = {}                                 # what each subagent saw: it stays here, not in the lead
+
+def profile_columns(dataset):
+    out = "\n".join(PROFILES[dataset])
+    PROFILE_OUT[dataset] = out
+    return out
+
+@tool(approval_mode="never_require")
+def profile_tool(dataset: str) -> str:
+    """Column profile of one dataset: one line per column, with a sample value."""
+    return profile_columns(dataset)
+
+SUBAGENT_SYSTEM = ("You check one dataset for personal data. Call profile_columns for the dataset in the task, "
+                   "then reply with JSON only, no code fence: {\"pii\": [column names that hold emails or phone numbers]}.")
+
+def ask_subagent(task):
+    """The subagent: a new agent and a run with no session, so a fresh context (built per task, because each thread has its own event loop)."""
+    subagent = Agent(client=AnthropicClient(model="claude-haiku-5-5"), name="pii_scanner", instructions=SUBAGENT_SYSTEM,
+                     tools=[profile_tool], default_options={"max_tokens": 500})
+    return asyncio.run(subagent.run(task)).text
+
+def run_subagent(task, key):
+    """Fresh context, own tools, own budget. Only a short summary goes back to the lead."""
+    reply = ask_subagent(task)
+    found = json.loads(reply)["pii"]
+    ref = f"artifact://pii/{key}"
+    ARTIFACTS[ref] = {"task": task, "profile": PROFILE_OUT[key], "reply": reply}      # full detail kept outside
+    used = len(task) + len(PROFILE_OUT[key]) + len(reply)
+    summary = f"{len(found)} PII column(s): {', '.join(found) or 'none'}. Details: {ref}"
+    return summary, used
+
+def lead(datasets):
+    tasks = [f"Scan dataset {d} for PII columns (emails, phone numbers). "
+             f"Return column names only. Do not query row data." for d in datasets]
+    with ThreadPoolExecutor(max_workers=3) as pool:                  # subagents run in parallel
+        results = list(pool.map(run_subagent, tasks, datasets))
+    lead_context = [{"role": "user", "content": "Can we share sales, marketing, ops externally?"}]
+    for (summary, _), d in zip(results, datasets):
+        lead_context.append({"role": "user", "content": f"{d}: {summary}"})
+    return lead_context, results
+
+ctx, results = lead(["sales", "marketing", "ops"])
+for m in ctx[1:]:
+    print(m["content"])
+# sales: 1 PII column(s): customer_email. Details: artifact://pii/sales
+# marketing: 1 PII column(s): phone. Details: artifact://pii/marketing
+# ops: 0 PII column(s): none. Details: artifact://pii/ops
+print("lead context chars:", sum(len(json.dumps(m)) for m in ctx))
+# lead context chars: 362
+print("subagent context chars:", sum(used for _, used in results))
+# subagent context chars: 17668
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same three summaries and the same lead context of 362 characters. The last number differs from the original (about 17,668 against 19,577), because the other tabs count the task, the profile and the reply, not the whole transcript. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (the PydanticAI "Multi-agent applications" and CrewAI pages were read for this topic; the rest reuse the pages checked for [Same task, every framework](#rosetta)). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport (six `claude-haiku-5-5` requests, a tool call and an answer for each of the three subagents; no key or network was used). The profile tool, the thread pool, the artifact store and the character counts ran for real; the counts depend on the id strings and wording, so a live run gives slightly different numbers. A cheap model is enough for a subagent that only reads a profile and names columns. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 

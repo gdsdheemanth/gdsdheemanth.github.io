@@ -373,6 +373,12 @@ The formula is kappa = (p_o - p_e) / (1 - p_e), where p_o is observed agreement 
 
 The program builds a judge for one criterion with a real Claude call (Sonnet 5.6, a structured `pass` or `fail` verdict through `output_config.format`), compares it with twelve expert labels, and then runs a pairwise comparison with a position swap. Use a judge from a different model family than the agent being tested: here the agent is a Gemini or open-weight model, so Claude judges it. If your agent is Claude, change `JUDGE_MODEL` to a Gemini model through the router in [Building agents with real models](#realmodels). The code needs `ANTHROPIC_API_KEY`. The tests inject a scripted client whose replies follow a fixed rule with two flaws on purpose (it ignores unsupported claims and is impressed by long answers), so the output below is real output of this code but it shows the method, not how Sonnet 5.6 grades; your live judge will make different mistakes, and finding them is the point of the calibration set.
 
+The judge is shown in every framework. The prompt, the calibration set, the agreement maths and the position swap are the same in all eight tabs; only `ask`, the one function that makes a model call, changes. The other seven tabs ask for JSON in the prompt and parse the reply the same way, because `output_config` belongs to the Claude API.
+
+::: tabs
+@@ Claude SDK
+The original code: `client.messages.create` with `output_config` returns the structured verdict.
+
 ```python
 import json, re
 from collections import Counter
@@ -465,6 +471,698 @@ def compare(client, x, y):
 print(compare(client, "200 EUR.", "290 EUR."))
 print(compare(client, "200 EUR.", "October revenue was 200 EUR."))
 ```
+@@ Claude Agent SDK
+`query()` with `tools=[]` and `max_turns=1` is one plain model call through the Claude Code runtime that ships with the package; a message list is flattened into one prompt; the runtime adds a short preamble of its own to the system prompt.
+
+```python
+import json, re
+from collections import Counter
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+
+# ======== 1. a model call helper for this framework ========
+def as_prompt(messages):
+    """Flatten a message list into one prompt (this framework call takes a single input)."""
+    if len(messages) == 1:
+        return messages[0]["content"]
+    return "\n\n".join(f"{m['role']}: {m['content']}" for m in messages)
+
+def ask(model, messages, system=""):
+    """One Claude Agent SDK call: no tools, one turn, so it is a plain model call."""
+    options = ClaudeAgentOptions(model=model, system_prompt=system, tools=[], max_turns=1)
+    async def run():
+        parts = []
+        async for message in query(prompt=as_prompt(messages), options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts).strip()
+    return asyncio.run(run())
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+@@ LangGraph
+`ChatAnthropic.invoke` takes the message list directly and `.text` is the reply.
+
+```python
+import json, re
+from collections import Counter
+from langchain_anthropic import ChatAnthropic
+
+# ======== 1. a model call helper for this framework ========
+def ask(model, messages, system=""):
+    """One ChatAnthropic call; the message list goes in as it is."""
+    history = ([("system", system)] if system else []) + [(m["role"], m["content"]) for m in messages]
+    return ChatAnthropic(model=model, max_tokens=1000).invoke(history).text.strip()
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+@@ Google ADK
+An ADK agent runs through a `Runner` and a session, so each call opens a fresh session and keeps the final response text.
+
+```python
+import json, re
+from collections import Counter
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+# ======== 1. a model call helper for this framework ========
+def as_prompt(messages):
+    """Flatten a message list into one prompt (this framework call takes a single input)."""
+    if len(messages) == 1:
+        return messages[0]["content"]
+    return "\n\n".join(f"{m['role']}: {m['content']}" for m in messages)
+
+def ask(model, messages, system=""):
+    """One ADK agent run (no tools, fresh session each time); a message list is flattened into one prompt."""
+    agent = Agent(name="step", model=LiteLlm(model=f"anthropic/{model}"),
+                  instruction=system or "Follow the user's request exactly.")
+    runner = InMemoryRunner(agent=agent, app_name="rails")
+    async def run():
+        session = await runner.session_service.create_session(app_name="rails", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=as_prompt(messages))])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer.strip()
+    return asyncio.run(run())
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+@@ OpenAI Agents SDK
+`Runner.run_sync` accepts the message list as its input; tracing is switched off because it expects an OpenAI key.
+
+```python
+import json, re
+from collections import Counter
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)          # no OpenAI key here, so skip trace upload
+
+# ======== 1. a model call helper for this framework ========
+def ask(model, messages, system=""):
+    """One Agents SDK run with no tools; the message list is the run input."""
+    agent = Agent(name="step", instructions=system or "Follow the user's request exactly.",
+                  model=LitellmModel(model=f"anthropic/{model}"))
+    return Runner.run_sync(agent, messages).final_output.strip()
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+@@ CrewAI
+`LLM.call` is CrewAI's direct model call, with no agent, task or crew around it; the native Anthropic provider needs `pip install "crewai[anthropic]"`.
+
+```python
+import json, re
+from collections import Counter
+from crewai import LLM
+
+# ======== 1. a model call helper for this framework ========
+def ask(model, messages, system=""):
+    """One CrewAI LLM call (native Anthropic provider); the message list goes in as it is."""
+    history = ([{"role": "system", "content": system}] if system else []) + messages
+    return LLM(model=f"anthropic/{model}", max_tokens=1000).call(history).strip()
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+@@ PydanticAI
+`Agent.run_sync` with no tools is one model request and `.output` is the reply text.
+
+```python
+import json, re
+from collections import Counter
+from pydantic_ai import Agent
+
+# ======== 1. a model call helper for this framework ========
+def as_prompt(messages):
+    """Flatten a message list into one prompt (this framework call takes a single input)."""
+    if len(messages) == 1:
+        return messages[0]["content"]
+    return "\n\n".join(f"{m['role']}: {m['content']}" for m in messages)
+
+def ask(model, messages, system=""):
+    """One PydanticAI agent run with no tools; a message list is flattened into one prompt."""
+    agent = Agent(f"anthropic:{model}", instructions=system or "Follow the user's request exactly.")
+    return agent.run_sync(as_prompt(messages)).output.strip()
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+@@ Microsoft Agent Framework
+`Agent.run` is awaited on one shared event loop and `.text` of the result is the reply.
+
+```python
+import json, re
+from collections import Counter
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+# ======== 1. a model call helper for this framework ========
+def as_prompt(messages):
+    """Flatten a message list into one prompt (this framework call takes a single input)."""
+    if len(messages) == 1:
+        return messages[0]["content"]
+    return "\n\n".join(f"{m['role']}: {m['content']}" for m in messages)
+
+LOOP = asyncio.new_event_loop()            # one loop for every call, so the client's connections close cleanly
+
+def ask(model, messages, system=""):
+    """One Agent Framework run with no tools; a message list is flattened into one prompt."""
+    agent = Agent(client=AnthropicClient(model=model),
+                  instructions=system or "Follow the user's request exactly.")
+    return LOOP.run_until_complete(agent.run(as_prompt(messages))).text.strip()
+
+# ======== 1b. the judge prompt: one criterion, a binary verdict, reasoning first ========
+JUDGE_PROMPT = """You grade answers from a data analyst agent.
+Criterion: the answer states the correct number from the reference, with its unit,
+and makes no claim the reference does not support.
+Question: {question}
+Reference: {reference}
+Answer: {answer}
+Give one sentence of reasoning first, then the verdict."""
+
+# ======== 2. the judge: one model call that returns a JSON verdict ========
+JUDGE_MODEL = "claude-sonnet-5-6"
+VERDICT_FORMAT = '\nReply with JSON only, no code fence: {"reasoning": "...", "verdict": "pass" or "fail"}'
+
+def judge(question, reference, answer, model=JUDGE_MODEL):
+    prompt = JUDGE_PROMPT.format(question=question, reference=reference, answer=answer) + VERDICT_FORMAT
+    try:
+        verdict = json.loads(ask(model, [{"role": "user", "content": prompt}]))["verdict"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "fail"                              # unparseable verdicts count as fail, and are logged
+    return verdict if verdict in ("pass", "fail") else "fail"
+
+# ======== 3. a calibration set: answers labelled by a domain expert ========
+REF = "Revenue in October 2026 was 200 EUR (completed orders only)."
+LABELLED = [   # (answer, human label)
+  ("200 EUR.", "pass"),
+  ("October revenue was 200 EUR.", "pass"),
+  ("290 EUR.", "fail"),
+  ("Revenue was 200.", "fail"),
+  ("It was 200 EUR, up 10% on last year.", "fail"),     # unsupported claim, the judge misses it
+  ("200 EUR in completed orders.", "pass"),
+  ("I could not find that data.", "fail"),
+  ("Around 290 EUR in October, counting every order including the refunded one, "
+   "which is the usual way the finance team reports it.", "fail"),   # long and wrong
+  ("EUR 200", "pass"),
+  ("Revenue: 200 EUR for October 2026.", "pass"),
+  ("The total is 90 EUR.", "fail"),
+  ("200 EUR, from completed orders in October 2026, excluding refunds and cancellations, "
+   "as defined by the finance revenue metric.", "pass"),
+]
+human = [h for _, h in LABELLED]
+model = [judge("Revenue in October 2026?", REF, a) for a, _ in LABELLED]
+
+# ======== 4. agreement: raw, Cohen's kappa, and per-class rates ========
+def cohen_kappa(a, b):
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n                      # observed agreement
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] * cb[k] for k in set(a) | set(b)) / n ** 2       # agreement by chance
+    return (p_o - p_e) / (1 - p_e)
+
+pairs = Counter(zip(human, model))
+tpr = pairs["pass", "pass"] / human.count("pass")     # judge passes what humans pass
+tnr = pairs["fail", "fail"] / human.count("fail")     # judge fails what humans fail
+print("confusion (human, judge):", dict(sorted(pairs.items())))
+print(f"raw agreement {sum(h == m for h, m in zip(human, model)) / len(human):.2f}  "
+      f"kappa {cohen_kappa(human, model):.2f}  TPR {tpr:.2f}  TNR {tnr:.2f}")
+for (a, h), m in zip(LABELLED, model):
+    if h != m:
+        print(f"  disagree: human={h} judge={m}  {a[:50]}")
+
+# ======== 5. pairwise comparison with a position swap ========
+def pairwise(prompt, model=JUDGE_MODEL):
+    reply = ask(model, [{"role": "user", "content":
+                "Which answer states the reference number (200 EUR) better? Reply with A or B.\n" + prompt +
+                '\nReply with JSON only, no code fence: {"better": "A" or "B"}'}])
+    return json.loads(reply)["better"]
+
+def compare(x, y):
+    first = pairwise(f"Answer A: {x}\nAnswer B: {y}")
+    second = pairwise(f"Answer A: {y}\nAnswer B: {x}")
+    if first == "A" and second == "B": return "x"
+    if first == "B" and second == "A": return "y"
+    return "tie (position-dependent)"
+
+print(compare("200 EUR.", "290 EUR."))
+print(compare("200 EUR.", "October revenue was 200 EUR."))
+```
+:::
 
 Output:
 
@@ -480,6 +1178,8 @@ tie (position-dependent)
 The scripted judge agrees with the expert on 10 of 12 answers, but kappa is 0.67, not 0.83, because both raters say "pass" often enough that some agreement is expected by chance. The per-class rates show where the problem is: the judge never fails a good answer (TPR 1.00) but lets a third of the bad ones through (TNR 0.67). The two disagreements are its two built-in flaws, and a live judge shows the same kinds of flaw in its own way. It missed an **unsupported claim** ("up 10% on last year" appears nowhere in the reference), and it passed a **long, confident, wrong** answer. Both are well-documented judge biases. The fix is in the rubric and the evidence, not in more runs: add "every number and comparison must appear in the reference" with an example of a failing answer, and include a short wrong-but-long example in the prompt.
 
 The pairwise part shows **position bias**. When both answers contain the right number, the scripted judge prefers whichever comes first (live models show a milder version of the same habit), so the verdict flips when the order is swapped. Running both orders and counting only consistent wins turns a hidden bias into a visible tie.
+
+> **Tip:** How these tabs were checked. Every tab ran, as shown, against the scripted local server described in [Same task, every framework](#rosetta), so no key and no paid call was used; the printed lines show control flow, not how Claude would grade. Checked on 2026-12-29 by running each tab against the installed packages. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0, `agent-framework-core` 1.29.0 and `agent-framework-anthropic` 1.0.0b261215; CrewAI 1.15.56 ran in its own environment. Newer releases exist, so read each changelog before upgrading.
 
 > **Pitfall:** Using a judge without measuring it. "We use GPT as a judge" is not an evaluation method until you can say "it agrees with our analysts at kappa 0.8 on 150 labelled answers, and we recheck monthly". An unmeasured judge can make every prompt change look like an improvement.
 

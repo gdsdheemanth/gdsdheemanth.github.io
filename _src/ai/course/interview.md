@@ -282,6 +282,12 @@ Six messages: the question, then three assistant turns and two user turns of too
 
 **Step 5b: the same loop on the real SDK.** The scripted model is the right tool for the interview and for tests, but the loop was written for the Messages API shape, so a real Claude is only a different `model` function. This one converts the SDK's response objects to the dictionaries the loop uses:
 
+The first tab plugs the real SDK into the loop from step 4; the other tabs have their own agent loop, so each one replaces steps 4 and 5b and runs the same question with the same two tools.
+
+::: tabs
+@@ Claude SDK
+The original: `claude_model` makes the SDK the `model` function of the hand-written loop.
+
 ```python
 import anthropic
 
@@ -299,8 +305,233 @@ answer, messages = run_agent("How big is orders and is it fresh?", claude_model(
 print(answer)
 print(len(messages), "messages")
 ```
+@@ Claude Agent SDK
+The SDK runs its own loop, so there is no `model` function to plug in; the closest approach is the same two tools as an in-process MCP server, with `max_turns=6` as the step limit.
+
+```python
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query, tool
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+@tool("row_count", "Number of rows in a warehouse table. Tables: orders, customers.", {"table": str})
+async def row_count(args):
+    return {"content": [{"type": "text", "text": result_of("row_count", **args)}]}
+
+@tool("last_load", "UTC timestamp of the last successful load of a table.", {"table": str})
+async def last_load(args):
+    return {"content": [{"type": "text", "text": result_of("last_load", **args)}]}
+
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-6", system_prompt=SYSTEM, tools=[], max_turns=6,
+    mcp_servers={"warehouse": create_sdk_mcp_server("warehouse", tools=[row_count, last_load])},
+    allowed_tools=["mcp__warehouse__row_count", "mcp__warehouse__last_load"])
+
+async def main():
+    async for message in query(prompt="How big is orders and is it fresh?", options=options):
+        if isinstance(message, ResultMessage):
+            print(message.result)
+
+asyncio.run(main())
+```
+@@ LangGraph
+`create_agent` runs the loop and replaces `run_agent`. `result_of` keeps the rule from step 3, an error is a result, and prints each call.
+
+```python
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_anthropic import ChatAnthropic
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+@tool
+def row_count(table: str) -> str:
+    """Number of rows in a warehouse table. Tables: orders, customers."""
+    return result_of("row_count", table=table)
+
+@tool
+def last_load(table: str) -> str:
+    """UTC timestamp of the last successful load of a table."""
+    return result_of("last_load", table=table)
+
+agent = create_agent(model=ChatAnthropic(model="claude-sonnet-5-6"),      # reads ANTHROPIC_API_KEY
+                     tools=[row_count, last_load], system_prompt=SYSTEM)
+result = agent.invoke({"messages": [{"role": "user", "content": "How big is orders and is it fresh?"}]},
+                      config={"recursion_limit": 13})                     # about 6 model calls
+print(result["messages"][-1].text)
+```
+@@ Google ADK
+An ADK `Agent` and `Runner` replace the loop, and `RunConfig(max_llm_calls=6)` is the step limit. Plain functions are the tools, and `result_of` keeps step 3's rule.
+
+```python
+import asyncio
+from google.adk.agents import Agent
+from google.adk.agents.run_config import RunConfig
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+def row_count(table: str) -> str:
+    """Number of rows in a warehouse table. Tables: orders, customers."""
+    return result_of("row_count", table=table)
+
+
+def last_load(table: str) -> str:
+    """UTC timestamp of the last successful load of a table."""
+    return result_of("last_load", table=table)
+
+agent = Agent(name="warehouse_agent", model=LiteLlm(model="anthropic/claude-sonnet-5-6"),   # reads ANTHROPIC_API_KEY
+              instruction=SYSTEM, tools=[row_count, last_load])
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="warehouse")
+    session = await runner.session_service.create_session(app_name="warehouse", user_id="u1")
+    message = types.Content(role="user", parts=[types.Part(text="How big is orders and is it fresh?")])
+    async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=message,
+                                        run_config=RunConfig(max_llm_calls=6)):
+        if event.is_final_response():
+            print(event.content.parts[0].text)
+
+asyncio.run(main())
+```
+@@ OpenAI Agents SDK
+`Runner.run_sync` replaces the loop and `max_turns=6` is the step limit. Tracing is switched off because it expects an OpenAI key.
+
+```python
+from agents import Agent, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)           # no OpenAI key here, so skip trace upload
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+@function_tool
+def row_count(table: str) -> str:
+    """Number of rows in a warehouse table. Tables: orders, customers."""
+    return result_of("row_count", table=table)
+
+@function_tool
+def last_load(table: str) -> str:
+    """UTC timestamp of the last successful load of a table."""
+    return result_of("last_load", table=table)
+
+agent = Agent(name="Warehouse agent", instructions=SYSTEM, tools=[row_count, last_load],
+              model=LitellmModel(model="anthropic/claude-sonnet-5-6"))     # reads ANTHROPIC_API_KEY
+print(Runner.run_sync(agent, "How big is orders and is it fresh?", max_turns=6).final_output)
+```
+@@ CrewAI
+A CrewAI `Agent` with `max_iter=6` replaces the loop, and the role, goal and backstory act as the system prompt, so `SYSTEM` goes into the goal.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+@tool("row_count")
+def row_count(table: str) -> str:
+    """Number of rows in a warehouse table. Tables: orders, customers."""
+    return result_of("row_count", table=table)
+
+@tool("last_load")
+def last_load(table: str) -> str:
+    """UTC timestamp of the last successful load of a table."""
+    return result_of("last_load", table=table)
+
+analyst = Agent(role="Warehouse agent", goal=SYSTEM, backstory="You answer from tool results only.",
+                llm=LLM(model="anthropic/claude-sonnet-5-6"),              # reads ANTHROPIC_API_KEY
+                tools=[row_count, last_load], max_iter=6)
+task = Task(description="How big is orders and is it fresh?", agent=analyst,
+            expected_output="One sentence with the row count and the last load time.")
+print(Crew(agents=[analyst], tasks=[task]).kickoff().raw)
+```
+@@ PydanticAI
+`Agent.run_sync` replaces the loop and `UsageLimits(request_limit=6)` is the step limit.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.usage import UsageLimits
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+agent = Agent("anthropic:claude-sonnet-5-6", instructions=SYSTEM)           # reads ANTHROPIC_API_KEY
+
+@agent.tool_plain
+def row_count(table: str) -> str:
+    """Number of rows in a warehouse table. Tables: orders, customers."""
+    return result_of("row_count", table=table)
+
+@agent.tool_plain
+def last_load(table: str) -> str:
+    """UTC timestamp of the last successful load of a table."""
+    return result_of("last_load", table=table)
+
+print(agent.run_sync("How big is orders and is it fresh?", usage_limits=UsageLimits(request_limit=6)).output)
+```
+@@ Microsoft Agent Framework
+`Agent.run` replaces the loop, and `max_iterations` on the client is the step limit. The last message of the result is the final answer.
+
+```python
+import asyncio
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+def result_of(name, **args):
+    """Step 3 again: a failing tool becomes error text for the model, not a crash."""
+    out = run_tool(call("x", name, **args))["content"]
+    print(f"{name}({args}) -> {out}")
+    return out
+
+@tool(approval_mode="never_require")
+def row_count(table: str) -> str:
+    """Number of rows in a warehouse table. Tables: orders, customers."""
+    return result_of("row_count", table=table)
+
+@tool(approval_mode="never_require")
+def last_load(table: str) -> str:
+    """UTC timestamp of the last successful load of a table."""
+    return result_of("last_load", table=table)
+
+client = AnthropicClient(model="claude-sonnet-5-6")                        # reads ANTHROPIC_API_KEY
+client.function_invocation_configuration["max_iterations"] = 6             # tool-loop rounds per run
+agent = Agent(client=client, name="warehouse_agent", instructions=SYSTEM, tools=[row_count, last_load])
+
+async def main():
+    print((await agent.run("How big is orders and is it fresh?")).messages[-1].text)
+
+asyncio.run(main())
+```
+:::
 
 Needs `ANTHROPIC_API_KEY`. The three lines printed by this block are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that replayed the same three responses (so the run shows the same tool errors and the same six messages, and no key or network was used). A live Sonnet 5.6 will phrase its answer differently and may not make the typo in the first call. For a free run, write the same function around a Gemini or Ollama model, or use the OpenAI-compatible adapter in the follow-ups below.
+
+> **Tip:** How the framework tabs were checked. All eight tabs ran the same question and printed the same tool calls, including the failed first call, and the same answer. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. The framework calls are the ones checked against the official documentation on 2026-12-29 in that section. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 **Step 6: tests.** Three tests cover the behaviour that matters: an error reaches the model, an unknown tool is handled, and the loop stops. They use `model.seen` to check what the model was actually sent on its second turn.
 

@@ -855,6 +855,179 @@ invoice_1.png 1000 x 700 -> 900 visual tokens, base64 chars: 35280
 1,000 images of 1000x1000 at $4 per million input tokens (the vision page's Opus 5.6 example rate): $5.18
 ```
 
+**The same picture in every framework.** Sending one image with a question is an ordinary model call, and each framework has its own way to attach the bytes. Every tab below sends the 400 by 200 test invoice `invoice.png` with the same question to `claude-sonnet-5-6`; the checks that follow in this topic stay with the Claude API.
+
+::: tabs
+@@ Claude SDK
+The block shape from the helper above, written out. The image goes before the question, the order the vision page recommends.
+
+```python
+import base64, pathlib
+import anthropic
+
+data = base64.standard_b64encode(pathlib.Path("invoice.png").read_bytes()).decode()
+client = anthropic.Anthropic()                  # reads ANTHROPIC_API_KEY
+resp = client.messages.create(
+    model="claude-sonnet-5-6", max_tokens=512,
+    messages=[{"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}},
+        {"type": "text", "text": "What is the total on this invoice?"}]}])
+print(resp.content[0].text)
+# The invoice total is 1,240.00 EUR.
+```
+@@ Claude Agent SDK
+`query()` takes a plain string, so an image goes in through `ClaudeSDKClient` and an async generator that yields user message dicts. `tools=[]` keeps the built-in file tools off.
+
+```python
+import asyncio, base64, pathlib
+from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient,
+                              ResultMessage, TextBlock)
+
+async def image_message():
+    data = base64.b64encode(pathlib.Path("invoice.png").read_bytes()).decode()
+    yield {"type": "user", "message": {"role": "user", "content": [
+        {"type": "text", "text": "What is the total on this invoice?"},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}]}}
+
+async def main():
+    options = ClaudeAgentOptions(model="claude-sonnet-5-6", tools=[])
+    async with ClaudeSDKClient(options=options) as client:
+        await client.query(image_message())
+        async for message in client.receive_response():
+            if isinstance(message, AssistantMessage):
+                for block in message.content:
+                    if isinstance(block, TextBlock):
+                        print(block.text)
+            elif isinstance(message, ResultMessage):
+                print("result:", message.subtype)
+
+asyncio.run(main())
+# The invoice total is 1,240.00 EUR.
+```
+@@ LangGraph
+LangChain's standard content block for a picture is `{"type": "image", "base64": ..., "mime_type": ...}`; `ChatAnthropic` turns it into an Anthropic `image` block. The same message can go to `create_agent`.
+
+```python
+import base64, pathlib
+from langchain_anthropic import ChatAnthropic
+from langchain_core.messages import HumanMessage
+
+data = base64.standard_b64encode(pathlib.Path("invoice.png").read_bytes()).decode()
+model = ChatAnthropic(model="claude-sonnet-5-6")
+reply = model.invoke([HumanMessage(content=[
+    {"type": "text", "text": "What is the total on this invoice?"},
+    {"type": "image", "base64": data, "mime_type": "image/png"}])])
+print(reply.text)
+# The invoice total is 1,240.00 EUR.
+```
+@@ Google ADK
+An ADK message is a `types.Content` of parts, and `Part.from_bytes` carries the picture. LiteLLM converts it for Claude.
+
+```python
+import asyncio, pathlib
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+agent = Agent(name="reader", model=LiteLlm(model="anthropic/claude-sonnet-5-6"),
+              instruction="Answer questions about the document you are shown.")
+
+async def main():
+    runner = InMemoryRunner(agent=agent, app_name="docs")
+    session = await runner.session_service.create_session(app_name="docs", user_id="u1")
+    msg = types.Content(role="user", parts=[
+        types.Part(text="What is the total on this invoice?"),
+        types.Part.from_bytes(data=pathlib.Path("invoice.png").read_bytes(), mime_type="image/png")])
+    async for event in runner.run_async(user_id="u1", session_id=session.id, new_message=msg):
+        if event.is_final_response():
+            print(event.content.parts[0].text)
+
+asyncio.run(main())
+# The invoice total is 1,240.00 EUR.
+```
+@@ OpenAI Agents SDK
+The run input is a list of messages in the OpenAI Responses shape, with an `input_image` part holding a data URL. `LitellmModel` converts it for Claude.
+
+```python
+import asyncio, base64, pathlib
+from agents import Agent, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+data = base64.standard_b64encode(pathlib.Path("invoice.png").read_bytes()).decode()
+agent = Agent(name="Reader", instructions="Answer questions about the document you are shown.",
+              model=LitellmModel(model="anthropic/claude-sonnet-5-6"))
+
+async def main():
+    result = await Runner.run(agent, [{"role": "user", "content": [
+        {"type": "input_text", "text": "What is the total on this invoice?"},
+        {"type": "input_image", "image_url": f"data:image/png;base64,{data}"}]}])
+    print(result.final_output)
+
+asyncio.run(main())
+# The invoice total is 1,240.00 EUR.
+```
+@@ CrewAI
+Files go on the task as `input_files`, and the placeholder in the description names the key. This needs `pip install "crewai[anthropic,file-processing]"`, which adds the `crewai_files` package.
+
+```python
+from crewai import Agent, Crew, LLM, Task
+from crewai_files import ImageFile
+
+reader = Agent(
+    role="Document reader",
+    goal="Answer questions about the document you are shown.",
+    backstory="You read scanned documents and report only what is on them.",
+    llm=LLM(model="anthropic/claude-sonnet-5-6"),          # reads ANTHROPIC_API_KEY
+)
+task = Task(
+    description="What is the total on this invoice? The invoice is {invoice}",
+    expected_output="One sentence with the total.",
+    agent=reader,
+    input_files={"invoice": ImageFile(source="invoice.png")},
+)
+print(Crew(agents=[reader], tasks=[task]).kickoff().raw)
+# The invoice total is 1,240.00 EUR.
+```
+@@ PydanticAI
+A prompt can be a list: text plus `BinaryContent`. `ImageUrl` sends a link instead.
+
+```python
+import pathlib
+from pydantic_ai import Agent, BinaryContent
+
+agent = Agent("anthropic:claude-sonnet-5-6", instructions="Answer questions about the document you are shown.")
+result = agent.run_sync([
+    "What is the total on this invoice?",
+    BinaryContent(data=pathlib.Path("invoice.png").read_bytes(), media_type="image/png")])
+print(result.output)
+# The invoice total is 1,240.00 EUR.
+```
+@@ Microsoft Agent Framework
+A `Message` holds a list of `Content` items, and `Content.from_data` carries the bytes with their media type.
+
+```python
+import asyncio, pathlib
+from agent_framework import Agent, Content, Message
+from agent_framework.anthropic import AnthropicClient
+
+agent = Agent(client=AnthropicClient(model="claude-sonnet-5-6"), name="reader",
+              instructions="Answer questions about the document you are shown.")
+
+async def main():
+    message = Message(role="user", contents=[
+        Content.from_text("What is the total on this invoice?"),
+        Content.from_data(data=pathlib.Path("invoice.png").read_bytes(), media_type="image/png")])
+    print((await agent.run(message)).text)
+
+asyncio.run(main())
+# The invoice total is 1,240.00 EUR.
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs ran against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), and the server's request log showed one base64 PNG `image` block in the user message each time. The reply is scripted, so the printed line proves the bytes arrived and the answer was parsed, not that Claude read the invoice. Checked against the official documentation on 2026-12-29: the Agent SDK "Send messages to a running agent" page and the CrewAI "Files" page; the other tabs were confirmed by running them. Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0; CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
+
 **Extraction with a schema.** Structured outputs send a JSON schema in `output_config.format` and return JSON in the text block (see [Structured outputs](#claudeplatform)). Parse only when `stop_reason` is `end_turn`, because a refusal or `max_tokens` can leave text that does not match. Then run your own rules: a schema checks shape, not truth. A failure goes back to Claude once with the exact problems, and a second failure goes to a person.
 
 [[fig:multimodal_extract]]

@@ -172,6 +172,12 @@ The first two are nearly free and deterministic, so apply them first. Summarisat
 
 **A from-scratch manager.** The example below builds a realistic history (six rounds of SQL calls with large results), then applies the two steps in order: clear all but the last two tool results, then, if still over budget, summarise the middle of the conversation while keeping the goal and the most recent turns verbatim.
 
+The summary call is the only model call in the manager, so it is shown in every framework. The clearing, the budget check and the printed numbers are the same plain code in all eight tabs; only `summarize` changes.
+
+::: tabs
+@@ Claude SDK
+The original code: `client.messages.create` writes the summary.
+
 ```python
 import json
 import anthropic
@@ -230,6 +236,445 @@ step2 = compact(step1, budget=500)
 print("after compaction:", total(step2), "messages:", len(step2))
 # after compaction: 413 messages: 5
 ```
+@@ Claude Agent SDK
+`query()` with `tools=[]` and `max_turns=1` is one plain model call. The SDK takes no `max_tokens`, so the 80-word limit comes from the prompt alone.
+
+```python
+import json
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns: query() with no tools and one turn."""
+    options = ClaudeAgentOptions(
+        model="claude-haiku-5-5", tools=[], max_turns=1,
+        system_prompt="Summarise this agent transcript for the agent's own later use. Keep facts, "
+                      "numbers and what was ruled out. Under 80 words.")
+    async def ask():
+        parts = []
+        async for message in query(prompt=json.dumps(messages), options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts)
+    return asyncio.run(ask())
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+@@ LangGraph
+`ChatAnthropic.invoke` takes the system and user messages as tuples, and `.text` is the reply.
+
+```python
+import json
+from langchain_anthropic import ChatAnthropic
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+summarizer = ChatAnthropic(model="claude-haiku-5-5", max_tokens=400)
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns."""
+    reply = summarizer.invoke([
+        ("system", "Summarise this agent transcript for the agent's own later use. Keep facts, "
+                   "numbers and what was ruled out. Under 80 words."),
+        ("user", json.dumps(messages))])
+    return reply.text
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+@@ Google ADK
+An ADK agent runs through a `Runner` and a session, so each summary opens a new session and keeps the final response text. `LiteLlm` carries Claude and accepts `max_tokens`.
+
+```python
+import json
+import asyncio
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+summarizer = Agent(name="summarizer", model=LiteLlm(model="anthropic/claude-haiku-5-5", max_tokens=400),
+                   instruction="Summarise this agent transcript for the agent's own later use. Keep facts, "
+                               "numbers and what was ruled out. Under 80 words.")
+runner = InMemoryRunner(agent=summarizer, app_name="compaction")
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns (a fresh session per call)."""
+    async def ask():
+        session = await runner.session_service.create_session(app_name="compaction", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=json.dumps(messages))])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer
+    return asyncio.run(ask())
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+@@ OpenAI Agents SDK
+`LitellmModel` carries Claude, `ModelSettings(max_tokens=400)` sets the limit and `Runner.run_sync` returns `final_output`.
+
+```python
+import json
+from agents import Agent, ModelSettings, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+set_tracing_disabled(True)
+summarizer = Agent(name="Summarizer", model=LitellmModel(model="anthropic/claude-haiku-5-5"),
+                   model_settings=ModelSettings(max_tokens=400),
+                   instructions="Summarise this agent transcript for the agent's own later use. Keep facts, "
+                                "numbers and what was ruled out. Under 80 words.")
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns."""
+    return Runner.run_sync(summarizer, json.dumps(messages)).final_output
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+@@ CrewAI
+CrewAI has no single-call API, so the summary is a one-task crew and the instructions go into the task description.
+
+```python
+import json
+from crewai import Agent, Crew, LLM, Task
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+summarizer = Agent(role="Transcript summariser", goal="Summarise an agent transcript for the agent's own later use.",
+                   backstory="You keep facts, numbers and what was ruled out.",
+                   llm=LLM(model="anthropic/claude-haiku-5-5", max_tokens=400))
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns: a one-task crew."""
+    task = Task(description="Summarise this agent transcript for the agent's own later use. Keep facts, "
+                            "numbers and what was ruled out. Under 80 words.\n\n" + json.dumps(messages),
+                expected_output="A summary of under 80 words.", agent=summarizer)
+    return Crew(agents=[summarizer], tasks=[task]).kickoff().raw
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+@@ PydanticAI
+`run_sync` returns `.output`, and `model_settings` sets `max_tokens`.
+
+```python
+import json
+from pydantic_ai import Agent
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+summarizer = Agent("anthropic:claude-haiku-5-5", model_settings={"max_tokens": 400},
+                   instructions="Summarise this agent transcript for the agent's own later use. Keep facts, "
+                                "numbers and what was ruled out. Under 80 words.")
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns."""
+    return summarizer.run_sync(json.dumps(messages)).output
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+@@ Microsoft Agent Framework
+`default_options={"max_tokens": 400}` sets the limit. `agent.run` is async, so the call is wrapped in `asyncio.run`.
+
+```python
+import json
+import asyncio
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+
+def tokens(msg):
+    return max(1, len(json.dumps(msg)) // 4)
+
+def total(messages):
+    return sum(tokens(m) for m in messages)
+
+# An agent history: 6 rounds of tool use, each tool result a large JSON blob
+history = [{"role": "user", "content": "Find why orders_daily row counts dropped this week."}]
+for day in range(6):
+    history.append({"role": "assistant", "content": [
+        {"type": "tool_use", "id": f"tu_{day}", "name": "run_sql",
+         "input": {"query": f"SELECT ... WHERE load_date = '2026-11-{17 + day}'"}}]})
+    history.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": f"tu_{day}",
+         "content": json.dumps({"rows": [[f"psp_{i}", 1000 - day * 90] for i in range(25)]})}]})
+
+def clear_old_tool_results(messages, keep=2, placeholder="[result cleared; re-run the tool if needed]"):
+    """Step 1: replace all but the last `keep` tool results with a short placeholder."""
+    result_idx = [i for i, m in enumerate(messages) if isinstance(m["content"], list)
+                  and m["content"][0]["type"] == "tool_result"]
+    out = [dict(m) for m in messages]
+    for i in result_idx[:-keep]:
+        block = dict(out[i]["content"][0], content=placeholder)
+        out[i] = {"role": "user", "content": [block]}
+    return out
+
+summarizer = Agent(client=AnthropicClient(model="claude-haiku-5-5"), name="summarizer", default_options={"max_tokens": 400},
+                   instructions="Summarise this agent transcript for the agent's own later use. Keep facts, "
+                                "numbers and what was ruled out. Under 80 words.")
+
+def summarize(messages):
+    """One Haiku 5.5 call that writes the summary of the older turns."""
+    return asyncio.run(summarizer.run(json.dumps(messages))).text
+
+def compact(messages, budget, keep_last=4):
+    """Step 2: if still over budget, summarise everything except the goal and the last turns."""
+    if total(messages) <= budget:
+        return messages
+    goal, middle, recent = messages[0], messages[1:-keep_last], messages[-keep_last:]
+    first = {"role": "user", "content": goal["content"] + "\n\n" + summarize(middle)}
+    return [first] + recent          # recent starts with an assistant turn, so roles still alternate
+
+print("raw:", total(history))
+# raw: 1106
+step1 = clear_old_tool_results(history)
+print("after clearing:", total(step1))
+# after clearing: 664
+step2 = compact(step1, budget=500)
+print("after compaction:", total(step2), "messages:", len(step2))
+# after compaction: 413 messages: 5
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same three lines (1106, 664 and 413 estimated tokens); the clearing numbers come from plain code and the last one depends on the scripted summary, which a live model words differently. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (the calls reuse the pages already checked for [Same task, every framework](#rosetta)). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 This example needs `ANTHROPIC_API_KEY` for the summary call; the tests inject a scripted client that returns a fixed summary ("Summary of earlier work: ran run_sql for 2026-11-17..20; PSP rows fell from 1000 to 730 per PSP; no failed DAG runs found so far."), so the clearing and size numbers above are real output of this code and the compaction number depends on the length of the summary. A live Haiku writes its own summary, so expect a slightly different size. The free path is the same function pointed at a Gemini or Ollama model through the router in [Building agents with real models](#realmodels).
 
@@ -297,6 +742,8 @@ from google.adk.apps.app import EventsCompactionConfig
 compaction = EventsCompactionConfig(compaction_interval=5, overlap_size=1)
 # app = App(name="oncall", root_agent=root_agent, events_compaction_config=compaction)
 ```
+
+Other frameworks: see [Same task, every framework](#rosetta).
 
 The three Claude functions were run against a scripted transport that answered the first call with an `applied_edits` entry, the second with a `compaction` block and `stop_reason: "compaction"`, and the third with a normal reply. `managed_step` returned `['clear_tool_uses_20250919']`, `compact_on_demand` returned a one-message history holding a `BetaCompactionBlock`, and the request bodies carried exactly the `context_management` and `compaction` fields shown. Whether the live API clears or compacts at your sizes needs a real key and a long enough history. The details of both beta features are in [The Claude platform for agent builders](#claudeplatform). The LangChain block was run as far as building the `ChatAnthropic` summarizer and both middleware objects (`langchain-anthropic` 1.9.1); the summary call itself needs a key and a history past 60,000 tokens.
 
@@ -385,6 +832,12 @@ A bank teller handling your request across three visits does not ask for your st
 
 **A from-scratch checkpointer.** Here the state of each thread is saved to SQLite after every turn, keyed by `(thread_id, step)`. A new turn loads the latest checkpoint for its thread. Two threads never see each other's state.
 
+The checkpointer and the saved state are plain Python in all eight tabs. Only `model_reply`, which sends the saved messages to the model, changes.
+
+::: tabs
+@@ Claude SDK
+The original code: the saved messages go straight into `messages`.
+
 ```python
 import json, sqlite3
 import anthropic
@@ -438,6 +891,436 @@ print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
 print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
 # [1, 2] orders_daily
 ```
+@@ Claude Agent SDK
+`query()` takes one prompt, so the saved turns are written into it as a transcript, and the system prompt carries the focus field.
+
+```python
+import json, sqlite3
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, AssistantMessage, TextBlock, query
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    # query() takes one prompt, so the saved turns are written into it, and the last turn is the question
+    transcript = "\n".join(f"{m['role']}: {m['content']}" for m in state["messages"])
+    options = ClaudeAgentOptions(model="claude-haiku-5-5", system_prompt=system, tools=[], max_turns=1)
+    async def ask():
+        parts = []
+        async for message in query(prompt=transcript, options=options):
+            if isinstance(message, AssistantMessage):
+                parts += [b.text for b in message.content if isinstance(b, TextBlock)]
+        return "".join(parts)
+    return asyncio.run(ask()).strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+@@ LangGraph
+The saved turns go to `ChatAnthropic.invoke` as (role, text) tuples. The checkpointer is still the SQLite one defined above, not a LangGraph checkpointer.
+
+```python
+import json, sqlite3
+from langchain_anthropic import ChatAnthropic
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    model = ChatAnthropic(model="claude-haiku-5-5", max_tokens=200)
+    reply = model.invoke([("system", system)] + [(m["role"], m["content"]) for m in state["messages"]])
+    return reply.text.strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+@@ Google ADK
+The saved turns are appended to a fresh session as events before the new message runs. The instruction is a function, so ADK does not read the braces in the facts as state placeholders.
+
+```python
+import json, sqlite3
+import asyncio
+from google.adk.agents import Agent
+from google.adk.events import Event
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    # The instruction is a function, so ADK does not treat the braces in the facts as state placeholders.
+    agent = Agent(name="assistant", model=LiteLlm(model="anthropic/claude-haiku-5-5", max_tokens=200),
+                  instruction=lambda ctx: system)
+    runner = InMemoryRunner(agent=agent, app_name="chat")
+    async def ask():
+        session = await runner.session_service.create_session(app_name="chat", user_id="de")
+        for m in state["messages"][:-1]:                       # load the saved turns into a fresh session
+            role = "user" if m["role"] == "user" else "model"
+            await runner.session_service.append_event(session, Event(
+                author="user" if role == "user" else agent.name, invocation_id="saved",
+                content=types.Content(role=role, parts=[types.Part(text=m["content"])])))
+        message = types.Content(role="user", parts=[types.Part(text=state["messages"][-1]["content"])])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response() and event.content:
+                answer = event.content.parts[0].text
+        return answer
+    return asyncio.run(ask()).strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+@@ OpenAI Agents SDK
+`Runner.run_sync` accepts the list of saved messages as its input.
+
+```python
+import json, sqlite3
+from agents import Agent, ModelSettings, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+set_tracing_disabled(True)
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    agent = Agent(name="Assistant", instructions=system, model=LitellmModel(model="anthropic/claude-haiku-5-5"),
+                  model_settings=ModelSettings(max_tokens=200))
+    result = Runner.run_sync(agent, state["messages"])          # the input can be a list of messages
+    return result.final_output.strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+@@ CrewAI
+A crew run has no chat thread, so the saved turns go into the task description. CrewAI's own memory stores facts, not chat turns.
+
+```python
+import json, sqlite3
+from crewai import Agent, Crew, LLM, Task
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    # A crew run has no chat thread, so the saved turns go into the task description.
+    assistant = Agent(role="Data platform assistant", goal="Answer questions about the data platform.",
+                      backstory="You answer in one sentence.", llm=LLM(model="anthropic/claude-haiku-5-5", max_tokens=200))
+    transcript = "\n".join(f"{m['role']}: {m['content']}" for m in state["messages"])
+    task = Task(description=f"{system}\n\nConversation so far:\n{transcript}\n\nWrite the next assistant reply.",
+                expected_output="One sentence.", agent=assistant)
+    return Crew(agents=[assistant], tasks=[task]).kickoff().raw.strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+@@ PydanticAI
+The saved turns become `message_history` built from `ModelRequest` and `ModelResponse` objects, and the system text is passed as `instructions`.
+
+```python
+import json, sqlite3
+from pydantic_ai import Agent
+from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    history = [ModelRequest(parts=[UserPromptPart(content=m["content"])]) if m["role"] == "user"
+               else ModelResponse(parts=[TextPart(content=m["content"])]) for m in state["messages"][:-1]]
+    agent = Agent("anthropic:claude-haiku-5-5", instructions=system, model_settings={"max_tokens": 200})
+    result = agent.run_sync(state["messages"][-1]["content"], message_history=history)   # saved turns go in as history
+    return result.output.strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+@@ Microsoft Agent Framework
+`agent.run` takes a list of `Message` objects, one per saved turn.
+
+```python
+import json, sqlite3
+import asyncio
+from agent_framework import Agent, Message
+from agent_framework.anthropic import AnthropicClient
+
+class Checkpointer:
+    """Saves the full state of a thread after every step, keyed by (thread_id, step)."""
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS checkpoints ("
+                        "thread_id TEXT, step INTEGER, state TEXT, PRIMARY KEY (thread_id, step))")
+    def put(self, thread_id, step, state):
+        self.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)", (thread_id, step, json.dumps(state)))
+        self.db.commit()
+    def latest(self, thread_id):
+        row = self.db.execute("SELECT step, state FROM checkpoints WHERE thread_id = ? "
+                              "ORDER BY step DESC LIMIT 1", (thread_id,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else (0, None)
+    def history(self, thread_id):
+        return [s for (s,) in self.db.execute(
+            "SELECT step FROM checkpoints WHERE thread_id = ? ORDER BY step", (thread_id,))]
+
+FACTS = {"orders_daily": "last loaded 2026-11-24 05:10 UTC; 3 upstream tasks"}
+
+def model_reply(state):
+    """One Haiku 5.5 call. The typed `focus` field goes into the system prompt, so the thread's state decides what 'it' means."""
+    system = ("You are a data platform assistant. Answer in one sentence, only from these facts: "
+              f"{json.dumps(FACTS)}. Table in focus for this chat: {state['focus'] or 'none'}. "
+              "If no table is in focus and the user did not name one, ask which table they mean.")
+    agent = Agent(client=AnthropicClient(model="claude-haiku-5-5"), name="assistant", instructions=system,
+                  default_options={"max_tokens": 200})
+    turns = [Message(m["role"], [m["content"]]) for m in state["messages"]]
+    return asyncio.run(agent.run(turns)).text.strip()
+
+def chat_turn(cp, thread_id, user_text):
+    step, state = cp.latest(thread_id)
+    state = state or {"messages": [], "focus": None}           # new thread: empty state
+    state["messages"].append({"role": "user", "content": user_text})
+    if "orders_daily" in user_text:
+        state["focus"] = "orders_daily"                         # a typed field, not just chat text
+    state["messages"].append({"role": "assistant", "content": model_reply(state)})
+    cp.put(thread_id, step + 1, state)
+    return state["messages"][-1]["content"]
+
+cp = Checkpointer()
+print(chat_turn(cp, "t-1", "When did orders_daily last load?"))
+# orders_daily last loaded 2026-11-24 05:10 UTC.
+print(chat_turn(cp, "t-1", "How many upstream tasks does it have?"))
+# orders_daily has 3 upstream tasks.
+print(chat_turn(cp, "t-2", "How many upstream tasks does it have?"))
+# Which table do you mean?
+print(cp.history("t-1"), cp.latest("t-1")[1]["focus"])
+# [1, 2] orders_daily
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same four lines, and the second thread asked which table was meant in every one. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (the calls reuse the pages already checked for [Same task, every framework](#rosetta)). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The four printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that answered with the three replies shown (three `claude-haiku-5-5` requests, so no key or network was used); a live Haiku words its answers differently. What the example teaches does not depend on the wording: the saved `focus` field reaches the model through the system prompt, so thread `t-1` resolves "it" and the fresh thread `t-2` has to ask. For a free run, put a Gemini or Ollama model from `make_model` in [Building agents with real models](#realmodels) behind `model_reply`.
 
@@ -588,6 +1471,12 @@ Semantic memory answers "what is true?", episodic memory "what happened last tim
 
 **From scratch.** The store below keeps memories per user, keyed by kind and key. A semantic fact with an existing key is updated (the old value is kept for audit). Recall scores each memory by relevance (word overlap), recency (exponential decay since last use) and importance, the three signals used in the Generative Agents paper (Park et al., 2023). Forgetting drops episodic memories that have not been used for 180 days.
 
+The memory store, the scoring and the forgetting are plain Python in all eight tabs. Only `extract`, the structured-output model call, changes, and the other seven tabs describe the shape with a `Memories` Pydantic class where the original used a JSON schema.
+
+::: tabs
+@@ Claude SDK
+The original code: `output_config` with a JSON schema, and `json.loads` on the reply.
+
 ```python
 import json, math, re
 import anthropic
@@ -668,6 +1557,639 @@ print(store.items[("priya", "semantic", "billing_project")]["replaces"])
 print("forgotten:", store.forget(now=400))
 # forgotten: 1
 ```
+@@ Claude Agent SDK
+`output_format` takes the JSON schema of the class, and the data comes back as `structured_output` on the result message.
+
+```python
+import asyncio, json, math, re
+from typing import Literal
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+from pydantic import BaseModel
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    options = ClaudeAgentOptions(model="claude-haiku-5-5", tools=[], max_turns=5, system_prompt=INSTRUCTIONS,
+                                 output_format={"type": "json_schema", "schema": Memories.model_json_schema()})
+    async def ask():
+        data = None
+        async for message in query(prompt=conversation, options=options):
+            if isinstance(message, ResultMessage):
+                data = message.structured_output
+        return Memories.model_validate(data)
+    return [m.model_dump() for m in asyncio.run(ask()).memories]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+@@ LangGraph
+`response_format=Memories` on `create_agent`. For this Haiku 5.5 request LangChain sent a forced tool call (`tool_choice` `any`), which Haiku accepts and Sonnet and Opus models reject.
+
+```python
+import json, math, re
+from typing import Literal
+from langchain.agents import create_agent
+from langchain_anthropic import ChatAnthropic
+from pydantic import BaseModel
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+extractor = create_agent(model=ChatAnthropic(model="claude-haiku-5-5", max_tokens=1000), tools=[],
+                         system_prompt=INSTRUCTIONS, response_format=Memories)
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    result = extractor.invoke({"messages": [{"role": "user", "content": conversation}]})
+    return [m.model_dump() for m in result["structured_response"].memories]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+@@ Google ADK
+`output_schema=Memories` makes the final reply a JSON string, which `model_validate_json` reads.
+
+```python
+import asyncio, json, math, re
+from typing import Literal
+from google.adk.agents import Agent
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+from pydantic import BaseModel
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+extractor = Agent(name="extractor", model=LiteLlm(model="anthropic/claude-haiku-5-5", max_tokens=1000),
+                  instruction=INSTRUCTIONS, output_schema=Memories)     # the final reply is JSON for this schema
+runner = InMemoryRunner(agent=extractor, app_name="memory")
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    async def ask():
+        session = await runner.session_service.create_session(app_name="memory", user_id="de")
+        message = types.Content(role="user", parts=[types.Part(text=conversation)])
+        answer = ""
+        async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message):
+            if event.is_final_response():
+                answer = event.content.parts[0].text
+        return Memories.model_validate_json(answer)
+    return [m.model_dump() for m in asyncio.run(ask()).memories]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+@@ OpenAI Agents SDK
+`output_type=Memories` makes the final output a `Memories` object.
+
+```python
+import json, math, re
+from typing import Literal
+from agents import Agent, ModelSettings, Runner, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+from pydantic import BaseModel
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+set_tracing_disabled(True)
+extractor = Agent(name="Extractor", instructions=INSTRUCTIONS, output_type=Memories,
+                  model=LitellmModel(model="anthropic/claude-haiku-5-5"), model_settings=ModelSettings(max_tokens=1000))
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    result = Runner.run_sync(extractor, conversation)
+    return [m.model_dump() for m in result.final_output.memories]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+@@ CrewAI
+`output_pydantic=Memories` on the task, with the object on `result.pydantic`, which is `None` when conversion fails. This request also sent a forced tool call, which Haiku 5.5 accepts and Sonnet and Opus reject.
+
+```python
+import json, math, re
+from typing import Literal
+from crewai import Agent, Crew, LLM, Task
+from pydantic import BaseModel
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+extractor = Agent(role="Memory extractor", goal="Turn a finished conversation into durable memories.",
+                  backstory="You write short, self-contained memories.",
+                  llm=LLM(model="anthropic/claude-haiku-5-5", max_tokens=1000))
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    task = Task(description=INSTRUCTIONS + "\n\nConversation:\n" + conversation, expected_output="The memories.",
+                agent=extractor, output_pydantic=Memories)
+    result = Crew(agents=[extractor], tasks=[task]).kickoff()
+    return [m.model_dump() for m in result.pydantic.memories]     # result.pydantic is None if conversion failed
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+@@ PydanticAI
+`output_type=Memories` validates the reply and returns the object.
+
+```python
+import json, math, re
+from typing import Literal
+from pydantic import BaseModel
+from pydantic_ai import Agent
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+extractor = Agent("anthropic:claude-haiku-5-5", output_type=Memories, instructions=INSTRUCTIONS,
+                  model_settings={"max_tokens": 1000})
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    return [m.model_dump() for m in extractor.run_sync(conversation).output.memories]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+@@ Microsoft Agent Framework
+`options={"response_format": Memories}` on `run`, with the parsed object on `result.value`.
+
+```python
+import asyncio, json, math, re
+from typing import Literal
+from agent_framework import Agent
+from agent_framework.anthropic import AnthropicClient
+from pydantic import BaseModel
+
+def words(text):
+    return set(re.findall(r"[a-z0-9_]+", text.lower())) - {"the", "a", "for", "of", "to", "is", "on", "in"}
+
+class MemoryStore:
+    def __init__(self):
+        self.items = {}                      # (user, kind, key) -> memory
+    def write(self, user, mem, now):
+        k = (user, mem["kind"], mem["key"])
+        old = self.items.get(k)
+        if old and mem["kind"] == "semantic" and old["text"] != mem["text"]:
+            mem["replaces"] = old["text"]    # a fact changed: keep the newest, record the old one
+        self.items[k] = {**mem, "created": now, "last_used": now}
+    def recall(self, user, query, now, k=3, half_life_days=30):
+        q = words(query)
+        scored = []
+        for (u, kind, key), m in self.items.items():
+            if u != user:
+                continue                     # memories are scoped per user
+            relevance = len(q & words(m["text"])) / (len(q | words(m["text"])) or 1)
+            age = now - m["last_used"]
+            recency = 0.5 ** (age / half_life_days)            # exponential decay
+            score = 3.0 * relevance + 0.3 * recency + 0.2 * m["importance"]
+            scored.append((round(score, 2), kind, m["text"]))
+        top = sorted(scored, reverse=True)[:k]
+        for _, kind, text in top:                               # recalling refreshes a memory
+            for m in self.items.values():
+                if m["text"] == text:
+                    m["last_used"] = now
+        return top
+    def forget(self, now, max_idle_days=180):
+        stale = [k for k, m in self.items.items()
+                 if k[1] == "episodic" and now - m["last_used"] > max_idle_days]
+        for k in stale:
+            del self.items[k]
+        return len(stale)
+
+class Memory(BaseModel):
+    kind: Literal["semantic", "episodic", "procedural"]
+    key: str
+    importance: float
+    text: str
+
+class Memories(BaseModel):
+    memories: list[Memory]
+
+INSTRUCTIONS = ("Extract at most three durable memories from this conversation. Each text is one complete "
+                "sentence that makes sense alone. kind is semantic (a fact), episodic (an event with a date) or "
+                "procedural (a rule for how to answer). key is a short stable snake_case name for the fact. "
+                "importance is 0 to 1.")
+
+extractor = Agent(client=AnthropicClient(model="claude-haiku-5-5"), name="extractor", instructions=INSTRUCTIONS,
+                  default_options={"max_tokens": 1000})
+
+def extract(conversation):
+    """One Haiku 5.5 call that turns a finished conversation into candidate memories (structured output)."""
+    result = asyncio.run(extractor.run(conversation, options={"response_format": Memories}))
+    return [m.model_dump() for m in result.value.memories]
+
+CONVERSATION = """Priya: why was orders_daily late on 2026-11-03?
+Agent: the PSP file arrived after 06:00. I ran the check in the eu-billing project.
+Priya: right, that is where I run all my orders queries. And please show the SQL first, then a two-line explanation."""
+
+store = MemoryStore()
+for mem in extract(CONVERSATION):
+    store.write("priya", mem, now=0)                            # day 0
+store.write("priya", {"kind": "semantic", "key": "billing_project", "importance": 0.8,
+                      "text": "Priya runs orders queries in the us-billing project"}, now=40)
+
+for score, kind, text in store.recall("priya", "why is orders_daily late again", now=41):
+    print(score, kind, text)
+# 0.64 episodic orders_daily was late on 2026-11-03 because the PSP file arrived after 06:00
+# 0.45 semantic Priya runs orders queries in the us-billing project
+# 0.3 procedural Show the SQL first, then a two-line explanation
+print(store.items[("priya", "semantic", "billing_project")]["replaces"])
+# Priya runs orders queries in the eu-billing project
+print("forgotten:", store.forget(now=400))
+# forgotten: 1
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs printed the same five lines, including the replaced fact and the one forgotten memory. LangGraph and CrewAI sent a forced tool call to Haiku 5.5; the other tabs sent a JSON schema or a different tool. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (the calls reuse the pages already checked for [Same task, every framework](#rosetta)). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that answered the one `claude-haiku-5-5` extraction request with the three memories the output shows (no key or network was used). A live Haiku writes its own wording and keys, so the scores will differ a little; the structured output (`output_config` with a JSON schema) guarantees the shape, and stable keys are what make the day-40 update work, so keep the key instruction in the prompt. For a free run, ask a Gemini or Ollama model from `make_model` in [Building agents with real models](#realmodels) for the same JSON.
 
@@ -826,6 +2348,8 @@ print(handle({"command": "view", "path": "/memories/../../etc/passwd"}))     # w
 ```
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that played the commands shown, then a closing sentence in each session (seven `claude-sonnet-5-6` requests, and no key or network was used); the file handler and the path check ran for real. A live Sonnet chooses its own file names and wording, so expect a different file; the API also adds its memory instruction to the system prompt for you. The last line cannot come from the model in practice, so the example calls the handler directly with a traversal path: it is the one check your code must enforce whatever the model sends. For a free run, the memory tool is a Claude feature; with another model, expose the same handler as an ordinary function tool through `make_model` in [Building agents with real models](#realmodels).
+
+Other frameworks: see [Same task, every framework](#rosetta).
 
 With a real client, the tool definition is the whole configuration: `tools=[{"type": "memory_20250818", "name": "memory"}]`. The Python SDK (2.13.0) also ships `BetaAbstractMemoryTool` to subclass with your own storage and a ready-made `BetaLocalFilesystemMemoryTool(base_path=...)` that works with `client.beta.messages.tool_runner`. The memory tool pairs naturally with context editing: clear old tool results, but exclude `memory`, so the agent's notes survive while bulky results go.
 
@@ -1244,6 +2768,12 @@ The cost is more model calls and more latency. Use it when questions are open, m
 
 **From scratch.** The agent below has one tool, `search_docs`, that grades its own hits and returns `no_relevant_results` with a hint when nothing passes the threshold. Claude calls it through `tools=[...]` in a plain loop. Told to use exact names, it starts with a vague query, rewrites it after an empty result, then makes a second hop from the lineage document to the owners of the source tables. A final check in code confirms that every citation in the answer was actually retrieved.
 
+The search function, its grading and the citation check are plain Python in all eight tabs. Only the tool registration and the loop that calls it change; in the other seven tabs the search function is `find_chunks` and the model-facing tool `search_docs` wraps it, so every tab can record what was retrieved.
+
+::: tabs
+@@ Claude SDK
+The original code: a hand-written loop over `stop_reason`.
+
 ```python
 import json, re
 import anthropic
@@ -1307,6 +2837,452 @@ retrieved = {h["id"] for m in messages if m["role"] == "user" and isinstance(m["
 print("all citations retrieved:", cited <= retrieved)
 # all citations retrieved: True
 ```
+@@ Claude Agent SDK
+The tool lives in an in-process MCP server and reaches the model as `mcp__docs__search_docs`. `max_turns=6` is the cap.
+
+```python
+import asyncio, json, re
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query, tool
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+@tool("search_docs", "Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names.", {"query": str})
+async def search_docs(args):
+    return {"content": [{"type": "text", "text": log_search(args["query"])}]}
+
+docs = create_sdk_mcp_server("docs", tools=[search_docs])      # the model sees it as mcp__docs__search_docs
+options = ClaudeAgentOptions(model="claude-sonnet-5-6", system_prompt=SYSTEM, mcp_servers={"docs": docs},
+                             allowed_tools=["mcp__docs__search_docs"], tools=[], max_turns=6)
+
+async def run(question):
+    answer = ""
+    async for message in query(prompt=question, options=options):
+        if isinstance(message, ResultMessage):
+            answer = message.result
+    return answer
+
+answer = asyncio.run(run("Who should I contact about finance.revenue_daily being wrong?"))
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+@@ LangGraph
+`create_agent` runs the loop, and `recursion_limit` 13 allows six model calls.
+
+```python
+import json, re
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_anthropic import ChatAnthropic
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+@tool
+def search_docs(query: str) -> str:
+    """Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names."""
+    return log_search(query)
+
+agent = create_agent(model=ChatAnthropic(model="claude-sonnet-5-6", max_tokens=1000), tools=[search_docs], system_prompt=SYSTEM)
+result = agent.invoke({"messages": [{"role": "user", "content": "Who should I contact about finance.revenue_daily being wrong?"}]},
+                      config={"recursion_limit": 13})        # at most six model calls
+answer = result["messages"][-1].content
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+@@ Google ADK
+The docstring is the tool description, and `RunConfig(max_llm_calls=6)` is the cap.
+
+```python
+import asyncio, json, re
+from google.adk.agents import Agent
+from google.adk.agents.run_config import RunConfig
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+def search_docs(query: str) -> str:
+    """Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names.
+
+    Args:
+        query: What to look for.
+    """
+    return log_search(query)
+
+agent = Agent(name="docs_agent", model=LiteLlm(model="anthropic/claude-sonnet-5-6", max_tokens=1000),
+              instruction=SYSTEM, tools=[search_docs])
+
+async def run(question):
+    runner = InMemoryRunner(agent=agent, app_name="docs")
+    session = await runner.session_service.create_session(app_name="docs", user_id="de")
+    message = types.Content(role="user", parts=[types.Part(text=question)])
+    answer = ""
+    async for event in runner.run_async(user_id="de", session_id=session.id, new_message=message,
+                                        run_config=RunConfig(max_llm_calls=6)):
+        if event.is_final_response():
+            answer = event.content.parts[0].text
+    return answer
+
+answer = asyncio.run(run("Who should I contact about finance.revenue_daily being wrong?"))
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+@@ OpenAI Agents SDK
+`@function_tool` reads the docstring, and `max_turns=6` is the cap.
+
+```python
+import asyncio, json, re
+from agents import Agent, ModelSettings, Runner, function_tool, set_tracing_disabled
+from agents.extensions.models.litellm_model import LitellmModel
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+set_tracing_disabled(True)
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+@function_tool
+def search_docs(query: str) -> str:
+    """Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names.
+
+    Args:
+        query: What to look for.
+    """
+    return log_search(query)
+
+agent = Agent(name="Docs agent", instructions=SYSTEM, tools=[search_docs],
+              model=LitellmModel(model="anthropic/claude-sonnet-5-6"), model_settings=ModelSettings(max_tokens=1000))
+result = asyncio.run(Runner.run(agent, "Who should I contact about finance.revenue_daily being wrong?", max_turns=6))
+answer = result.final_output
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+@@ CrewAI
+The question is the task description, the answer is `.raw`, and `max_iter=6` is the cap.
+
+```python
+import json, re
+from crewai import Agent, Crew, LLM, Task
+from crewai.tools import tool
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+@tool("search_docs")
+def search_docs(query: str) -> str:
+    """Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names."""
+    return log_search(query)
+
+docs_agent = Agent(role="Data platform docs agent", goal=SYSTEM, backstory="You answer only from what search_docs returns.",
+                   llm=LLM(model="anthropic/claude-sonnet-5-6", max_tokens=1000), tools=[search_docs], max_iter=6)
+task = Task(description="Who should I contact about finance.revenue_daily being wrong?", expected_output="A short answer with [chunk_id] citations.", agent=docs_agent)
+answer = Crew(agents=[docs_agent], tasks=[task]).kickoff().raw
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+@@ PydanticAI
+`@agent.tool_plain` registers the tool, and `UsageLimits(request_limit=6)` is the cap.
+
+```python
+import json, re
+from pydantic_ai import Agent
+from pydantic_ai.usage import UsageLimits
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+agent = Agent("anthropic:claude-sonnet-5-6", instructions=SYSTEM, model_settings={"max_tokens": 1000})
+
+@agent.tool_plain
+def search_docs(query: str) -> str:
+    """Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names."""
+    return log_search(query)
+
+result = agent.run_sync("Who should I contact about finance.revenue_daily being wrong?", usage_limits=UsageLimits(request_limit=6))
+answer = result.output
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+@@ Microsoft Agent Framework
+The cap is `function_invocation_configuration["max_iterations"]` on the client.
+
+```python
+import asyncio, json, re
+from agent_framework import Agent, tool
+from agent_framework.anthropic import AnthropicClient
+
+CHUNKS = {
+    "lineage/revenue_daily": "finance.revenue_daily is built by the revenue_daily DAG from raw.orders and raw.refunds.",
+    "runbook/orders_daily": "orders_daily loads raw.orders. Owner: payments data team, channel #payments-data.",
+    "runbook/refunds_daily": "refunds_daily loads raw.refunds. Owner: finance engineering, channel #fin-eng.",
+    "policy/retention": "Raw tables keep 400 days of partitions.",
+}
+
+def terms(text):
+    return {w.strip(".") for w in re.findall(r"[a-z0-9_.]+", text.lower())}
+
+def score(query, text):
+    q, t = terms(query), terms(text)
+    return len(q & t) / len(q) if q else 0.0
+
+def find_chunks(query, k=2, min_score=0.5):
+    """The retrieval function. It grades its own hits and says so when nothing is relevant."""
+    hits = sorted(((score(query, t), cid, t) for cid, t in CHUNKS.items()), reverse=True)[:k]
+    good = [{"id": cid, "text": t} for s, cid, t in hits if s >= min_score]
+    return good or {"no_relevant_results": True, "hint": "use exact table or DAG names"}
+
+SYSTEM = ("Answer data platform questions from search_docs only. If a search finds nothing, rewrite the query with "
+          "exact names. Follow references to other documents. Cite every claim as [chunk_id]. Never cite a chunk "
+          "you did not retrieve.")
+retrieved = set()      # every chunk id the agent has actually seen
+
+def log_search(query):
+    out = find_chunks(query)
+    print("search:", query, "->", "none" if isinstance(out, dict) else [h["id"] for h in out])
+    if isinstance(out, list):
+        retrieved.update(h["id"] for h in out)
+    return json.dumps(out)
+
+@tool(approval_mode="never_require")
+def search_docs(query: str) -> str:
+    """Search the data platform docs. Returns the best matching chunks with their ids, or no_relevant_results with a hint. Use exact table and DAG names."""
+    return log_search(query)
+
+client = AnthropicClient(model="claude-sonnet-5-6")
+client.function_invocation_configuration["max_iterations"] = 6        # tool-loop rounds per run
+agent = Agent(client=client, name="docs_agent", instructions=SYSTEM, tools=[search_docs],
+              default_options={"max_tokens": 1000})
+answer = asyncio.run(agent.run("Who should I contact about finance.revenue_daily being wrong?")).text
+# search: who owns revenue -> none
+# search: finance.revenue_daily built from -> ['lineage/revenue_daily']
+# search: raw.orders raw.refunds owner -> ['runbook/refunds_daily', 'runbook/orders_daily']
+
+print(answer)
+# finance.revenue_daily is built from raw.orders and raw.refunds [lineage/revenue_daily]. Contact #payments-data for orders [runbook/orders_daily] and #fin-eng for refunds [runbook/refunds_daily].
+cited = set(re.findall(r"\[([\w/]+)\]", answer))
+print("all citations retrieved:", cited <= retrieved)
+# all citations retrieved: True
+```
+:::
+
+> **Tip:** How the framework tabs were checked. All eight tabs made the same three searches (one empty, two hits) and printed the same answer and the same citation check. Every tab was run against the scripted local Messages API server from [Same task, every framework](#rosetta) (no key, no paid call), so request building and response parsing are real while the replies are scripted. Checked against the official documentation on 2026-12-29 (the calls reuse the pages already checked for [Same task, every framework](#rosetta)). Python 3.12.13 with `anthropic` 2.25.0, `claude-agent-sdk` 0.2.205, `langchain` 1.7.1, `langchain-anthropic` 1.9.3, `langgraph` 1.3.6, `google-adk` 2.17.1, `litellm` 1.115.1, `openai-agents` 0.30.0, `pydantic-ai` 2.85.0 and `agent-framework-core` 1.29.0 (with `agent-framework-anthropic` 1.0.0b261215 and `agent-framework-orchestrations` 1.4.2); CrewAI 1.15.56 ran in its own environment. Tabs run with the real API need `ANTHROPIC_API_KEY`.
 
 Needs `ANTHROPIC_API_KEY`. The printed lines are real output of this code on `anthropic` 2.14.0 against a scripted local HTTP transport that played the three searches and the final answer (four `claude-sonnet-5-6` requests; the retrieval tool and the citation check ran for real). A live Sonnet picks its own queries, so the first search may already use exact names and skip the empty result; the grading in the tool and the citation check do the same work either way. For a free run, use a Gemini or Ollama model through `make_model` in [Building agents with real models](#realmodels).
 
