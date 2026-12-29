@@ -18,6 +18,8 @@ A coding agent is an ordinary agent loop with three special properties. Its tool
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Coding agents
 
 A coding agent is the easiest kind of agent to evaluate and the easiest to misuse, for the same reason: it works on files, and files can be tested, diffed and rolled back. The first topic opens one up. It builds a small agent from scratch, with six tools, a permission gate, a test check and a budget, so that every product in the second topic can be read as a variation on parts you have already seen.
@@ -421,6 +423,8 @@ Nobody is there to approve. Some tools approve everything by default in headless
 - Docs: [Cline documentation](https://docs.cline.bot/) · CLI, rules, providers
 - Docs: [OpenHands documentation](https://docs.openhands.dev/) · Agent Canvas, SDK, Cloud
 - Repo: [SWE-agent](https://github.com/SWE-agent/SWE-agent) · the research agent, now maintenance only
+- Video: [Claude Code best practices | Code w/ Claude (Anthropic)](https://www.youtube.com/watch?v=gv0WHhKelSE) · Claude Code best practices from Code w/ Claude
+- Video: [Andrej Karpathy: From Vibe Coding to Agentic Engineering w/ Stephanie Zhan (Sequoia Capital)](https://www.youtube.com/watch?v=96jN2OCOfLs) · Karpathy interview titled From Vibe Coding to Agentic Engineering
 :::
 
 ### Measuring coding agents

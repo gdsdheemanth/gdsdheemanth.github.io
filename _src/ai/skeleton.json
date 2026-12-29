@@ -1,6 +1,227 @@
 [
  {
   "part": [
+   "Prerequisites",
+   "stream",
+   "What to learn before agents: machine learning, neural networks, transformers and reinforcement learning, with the best free video courses."
+  ],
+  "id": "learnpath",
+  "t": "Start here: a learning path and the best video courses",
+  "d": "A path from maths to agents, with verified university courses on YouTube and the researchers and educators worth following.",
+  "groups": [
+   {
+    "t": "The path and the courses",
+    "topics": [
+     {
+      "t": "A learning path from zero to agents",
+      "sub": "what to learn in what order, how much of each is needed for agent work, and how to use video courses well"
+     },
+     {
+      "t": "University courses on YouTube: maths, machine learning and deep learning",
+      "sub": "full courses from Stanford, MIT and others, who teaches them, what each covers and which to pick"
+     },
+     {
+      "t": "Courses on language models, transformers and reinforcement learning",
+      "sub": "Stanford CS224N, CS25 and CS336, Karpathy's series, DeepMind and Berkeley RL, and what each teaches"
+     },
+     {
+      "t": "Courses and lectures on LLM agents and agentic AI",
+      "sub": "university agent courses and lecture series, vendor and lab talks, how to learn from them alongside this course"
+     },
+     {
+      "t": "Researchers and educators to follow",
+      "sub": "who built the courses and series, what each made, and where to find their work"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Prerequisites",
+   "stream",
+   ""
+  ],
+  "id": "mlbasics",
+  "t": "Machine learning foundations",
+  "d": "The maths and the machine learning ideas that every later topic builds on, explained for data engineers with code you can run.",
+  "groups": [
+   {
+    "t": "The maths you need",
+    "topics": [
+     {
+      "t": "Linear algebra for machine learning",
+      "sub": "vectors, matrices, dot products, similarity, why embeddings and neural networks are matrix maths"
+     },
+     {
+      "t": "Probability and statistics for machine learning",
+      "sub": "distributions, expectation, variance, Bayes rule, sampling, why models output probabilities"
+     },
+     {
+      "t": "Calculus and gradients",
+      "sub": "derivatives, partial derivatives, the chain rule, gradient descent from scratch"
+     }
+    ]
+   },
+   {
+    "t": "Core machine learning",
+    "topics": [
+     {
+      "t": "What machine learning is: learning from data",
+      "sub": "the learning problem, training and inference, parameters and hyperparameters, types of learning"
+     },
+     {
+      "t": "Supervised learning: regression, classification, trees and ensembles",
+      "sub": "linear and logistic regression, decision trees, random forests, gradient boosting"
+     },
+     {
+      "t": "Evaluating models: overfitting, metrics and validation",
+      "sub": "train and test sets, cross-validation, bias and variance, precision, recall, ROC, calibration"
+     },
+     {
+      "t": "Unsupervised learning: clustering and dimensionality reduction",
+      "sub": "k-means, hierarchical clustering, PCA, nearest neighbours, why this leads to embeddings and vector search"
+     },
+     {
+      "t": "The machine learning workflow for data engineers",
+      "sub": "features, pipelines, leakage, data quality, training and serving, MLOps basics, how this connects to agent systems"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Prerequisites",
+   "stream",
+   ""
+  ],
+  "id": "deeplearning",
+  "t": "Neural networks and deep learning",
+  "d": "How neural networks learn, from a single neuron to convolutional and recurrent networks, with PyTorch code.",
+  "groups": [
+   {
+    "t": "Neural network basics",
+    "topics": [
+     {
+      "t": "Neurons, layers and activation functions",
+      "sub": "the perceptron, multilayer networks, why non-linearity matters, universal approximation in plain words"
+     },
+     {
+      "t": "Training a network: loss, gradient descent and backpropagation",
+      "sub": "loss functions, the forward and backward pass, backpropagation worked by hand and in code"
+     },
+     {
+      "t": "Optimisers and training practice",
+      "sub": "SGD, momentum, Adam, learning rate schedules, batch size, regularisation, dropout, normalisation, debugging training"
+     },
+     {
+      "t": "Building and training a network in PyTorch",
+      "sub": "tensors, autograd, modules, datasets and data loaders, a training loop, GPUs, saving models"
+     }
+    ]
+   },
+   {
+    "t": "Architectures",
+    "topics": [
+     {
+      "t": "Convolutional networks and computer vision",
+      "sub": "convolutions, pooling, classic architectures, transfer learning, what vision models give agents"
+     },
+     {
+      "t": "Sequence models: RNNs, LSTMs and why they gave way to attention",
+      "sub": "recurrent networks, vanishing gradients, gating, sequence to sequence, the limits that led to transformers"
+     },
+     {
+      "t": "Embeddings and representation learning",
+      "sub": "word and sentence embeddings, similarity, contrastive learning, how embeddings power search and RAG"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Prerequisites",
+   "stream",
+   ""
+  ],
+  "id": "transformers",
+  "t": "Transformers and language models",
+  "d": "How modern language models work and are trained, deeper than the agent-builder overview, with code.",
+  "groups": [
+   {
+    "t": "How language models work",
+    "topics": [
+     {
+      "t": "Tokenisation and language modelling",
+      "sub": "subword tokens, byte-pair encoding, next-token prediction, perplexity, why token counts matter for cost"
+     },
+     {
+      "t": "Attention and the transformer architecture",
+      "sub": "queries, keys and values, self-attention, multi-head attention, positional information, the transformer block, a small transformer in code"
+     }
+    ]
+   },
+   {
+    "t": "How language models are trained and served",
+    "topics": [
+     {
+      "t": "Pretraining and scaling laws",
+      "sub": "data, objectives, compute, scaling laws, what pretraining teaches and what it does not"
+     },
+     {
+      "t": "Post-training: instruction tuning, RLHF and preference optimisation",
+      "sub": "supervised fine-tuning, reward models, RLHF, DPO, constitutional methods, why assistants behave as they do"
+     },
+     {
+      "t": "Inference: decoding, sampling, the KV cache and long context",
+      "sub": "greedy and sampled decoding, temperature and top-p, the KV cache, batching, why long context costs memory"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Prerequisites",
+   "stream",
+   ""
+  ],
+  "id": "rlbasics",
+  "t": "Reinforcement learning basics",
+  "d": "Agents, environments and rewards: the ideas behind the word agent, and how they reach language models.",
+  "groups": [
+   {
+    "t": "Reinforcement learning foundations",
+    "topics": [
+     {
+      "t": "Agents, environments, rewards and Markov decision processes",
+      "sub": "states, actions, rewards, policies, return, the MDP, exploration versus exploitation"
+     },
+     {
+      "t": "Value functions and Q-learning",
+      "sub": "value and action-value, Bellman equations, tabular Q-learning with a runnable example, deep Q-networks in outline"
+     },
+     {
+      "t": "Policy gradients and PPO",
+      "sub": "learning a policy directly, REINFORCE, actor-critic, PPO, why training is unstable"
+     }
+    ]
+   },
+   {
+    "t": "From reinforcement learning to language models",
+    "topics": [
+     {
+      "t": "Reinforcement learning for language models: RLHF, RLVR and agents",
+      "sub": "reward models and verifiers, GRPO in outline, long-horizon agent training, how this links to the course's tuning section"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
    "Foundations",
    "spark",
    "What agents are, how LLMs behave, and how agents call tools."

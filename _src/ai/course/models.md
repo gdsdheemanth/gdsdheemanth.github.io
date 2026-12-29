@@ -415,7 +415,8 @@ The task is written into the text itself, for example `task: search result | que
 - Docs: [Structured outputs](https://aistudio.google.com/docs/structured-output) · response_format and supported keywords
 - Docs: [Grounding with Google Search](https://aistudio.google.com/docs/google-search) · citations and billing
 - Docs: [Live API](https://aistudio.google.com/docs/live-api) · transports, models, audio formats
-- Docs: [Pricing](https://aistudio.google.com/docs/pricing) and [rate limits](https://aistudio.google.com/docs/rate-limits) · free tier and tiers
+- Docs: [Pricing](https://aistudio.google.com/docs/pricing) · free tier and paid tiers
+- Docs: [Rate limits](https://aistudio.google.com/docs/rate-limits) · limits per tier
 - Docs: [Agent Development Kit](https://adk.dev/) · Gemini-first agent framework
 :::
 

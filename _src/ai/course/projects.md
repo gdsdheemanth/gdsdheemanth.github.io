@@ -68,6 +68,8 @@ The default model is a free one: Gemini on the free tier (`gemini-3.6-flash`) or
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Assistants and knowledge
 
 The first three projects are about answering people. They differ in how much the answer must be grounded. A support agent must follow policy and may change an order. A document Q and A system must answer only from your documents and prove it. A research agent must find its own documents, read them and write something other people can check.
@@ -663,6 +665,7 @@ Because the fix is different. Low recall means change chunking or search. Good r
 - Repo: [pgvector](https://github.com/pgvector/pgvector) · vector search inside PostgreSQL
 - Docs: [Ragas](https://docs.ragas.io/) · retrieval and faithfulness metrics
 - Docs: [PostgreSQL full-text search](https://www.postgresql.org/docs/current/textsearch.html) · `tsvector`, `tsquery` and ranking
+- Video: [RAG Explained: From BM25 to Agentic RAG | Stanford CS329Z Lecture 3 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=psLc-46GqY0) · CS329Z lecture 3 on RAG
 :::
 
 ### Research agent that searches, reads and writes a report
@@ -2754,8 +2757,8 @@ It is the model's own opinion. The code adds checks that do not depend on it: da
 - Docs: [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) · 1-hour lifetime and minimums
 - Docs: [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · `output_config.format`
 - Docs: [Usage and Cost Analytics API](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api) · spend by model and workspace
-- Project: [Microsoft Presidio](https://microsoft.github.io/presidio/) · open-source personal data detection and anonymization
-- Library: [pypdf](https://pypdf.readthedocs.io/) · text extraction from PDFs
+- Repo: [Microsoft Presidio](https://microsoft.github.io/presidio/) · open-source personal data detection and anonymization
+- Repo: [pypdf](https://pypdf.readthedocs.io/) · text extraction from PDFs
 :::
 
 ### Finance ledger MCP server with Agent Skills
@@ -3056,8 +3059,8 @@ Only its name and description, which are always loaded. The body and script load
 - Spec: [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) · resource server rules
 - Docs: [MCP connector](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector) · `mcp_servers` and `mcp_toolset`
 - Docs: [Agent Skills overview](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) · `SKILL.md` format
-- Site: [AGENTS.md](https://agents.md) · the open format for coding agent notes
-- Library: [PyJWT](https://pyjwt.readthedocs.io/) · token decoding and validation
+- Docs: [AGENTS.md](https://agents.md) · the open format for coding agent notes
+- Repo: [PyJWT](https://pyjwt.readthedocs.io/) · token decoding and validation
 :::
 
 ### Release engineer on Claude Managed Agents
@@ -3905,7 +3908,7 @@ Nowhere. `draft_email` writes a row, `approve` changes its status, and a separat
 - Docs: [Context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing) · clearing old tool results
 - Docs: [Mem0](https://docs.mem0.ai/) · add, search, configuration
 - Docs: [Qdrant](https://qdrant.tech/documentation/) · local mode and filtering
-- Library: [FastEmbed](https://qdrant.github.io/fastembed/) · local embedding and reranking models
+- Repo: [FastEmbed](https://qdrant.github.io/fastembed/) · local embedding and reranking models
 - Blog: [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) · just-in-time context
 :::
 
@@ -4584,7 +4587,7 @@ Quotes and clause numbers the model invented or never saw.
 - Docs: [NetworkX](https://networkx.org/documentation/stable/) · directed graphs and traversal
 - Docs: [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · typed verdicts
 - Paper: [From Local to Global: A Graph RAG Approach](https://arxiv.org/abs/2404.16130) · Microsoft's GraphRAG
-- Project: [Microsoft GraphRAG](https://microsoft.github.io/graphrag/) · the model-extracted variant
+- Repo: [Microsoft GraphRAG](https://microsoft.github.io/graphrag/) · the model-extracted variant
 :::
 
 ### Study-coach squad in four agent frameworks
@@ -5422,7 +5425,7 @@ The rows the agent's query returns with the rows the gold query returns. The SQL
 - Docs: [Apache Airflow](https://airflow.apache.org/docs/apache-airflow/stable/) · DAGs and callbacks
 - Docs: [DuckDB](https://duckdb.org/docs/stable/) · `SUMMARIZE` and read-only connections
 - Docs: [Debezium PostgreSQL connector](https://debezium.io/documentation/reference/stable/connectors/postgresql.html) · change event format
-- Benchmark: [BIRD](https://bird-bench.github.io/) · text-to-SQL with execution accuracy
+- Tool: [BIRD](https://bird-bench.github.io/) · text-to-SQL with execution accuracy
 :::
 
 ### Agent evaluation lab with CI gates and observability
@@ -5635,6 +5638,8 @@ It is free, fast and deterministic, so it can block merges. The live run is slow
 - Docs: [Langfuse and OpenTelemetry](https://langfuse.com/docs/opentelemetry/get-started) · OTLP endpoint
 - Docs: [Arize Phoenix](https://arize.com/docs/phoenix) · tracing and evaluation
 - Article: [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) · Anthropic's eval guidance
+- Video: [AI Eval Concepts Explained in 15 Minutes (Hamel Husain)](https://www.youtube.com/watch?v=3rlYBCDK0K4) · Hamel Husain 14 min evals concepts
+- Video: [How to Evaluate AI Agents: Benchmark Design | Stanford CS329Z Lecture 12 with John Yang (Stanford Online)](https://www.youtube.com/watch?v=_iVIugwpiUI) · CS329Z benchmark design lecture
 :::
 
 ### Sales call-prep agent with routing, caching and a cost dashboard
@@ -6372,6 +6377,8 @@ A missing verdict is not evidence that the text is safe.
 - Docs: [EU AI Act Service Desk](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-14) · article texts, by article number
 - Docs: [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · the typed classifier result
 - Docs: [promptfoo red teaming](https://www.promptfoo.dev/docs/red-team/) · generating attacks at scale
+- Video: [AI Agent Safety: Prompt Injection & Guardrails | Stanford CS329Z Lecture 14 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=svGRZtwuUs4) · CS329Z safety lecture
+- Video: [Keynote: Towards Building Safe and Secure Agentic AI - Dawn Song, Professor, UC Berkeley (PyTorch Foundation)](https://www.youtube.com/watch?v=sfZkHOoZ07k) · keynote on safe and secure agentic AI
 :::
 
 ### Capstone: smart-building operations desk

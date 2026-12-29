@@ -19,6 +19,8 @@ Improving an agent is a ladder with three rungs. The prompt and the tool descrip
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Improving the model
 
 Changing the model is the most powerful lever on an agent and the one most often pulled too early. The three topics in this group follow one decision from the start to the end. The first asks whether to tune at all, using an error analysis of tool calls, and states what the model providers allow today. The second shows how it is done for an open-weight model: build training data from traces, train a LoRA adapter, evaluate before and after, and serve it. The third covers distillation, where a large model teaches a small one, and the routers that decide which model handles a request.
@@ -1022,6 +1024,8 @@ No GPUs or hosted service it can use, and a base model that rarely succeeds, whi
 - Paper: [DeepSeekMath](https://arxiv.org/abs/2402.03300) · the paper that introduced GRPO
 - Paper: [Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347) · the policy gradient method GRPO builds on
 - Paper: [Concrete Problems in AI Safety](https://arxiv.org/abs/1606.06565) · the reward hacking section
+- Video: [Stanford CS224R Deep Reinforcement Learning (Stanford Online)](https://www.youtube.com/playlist?list=PLoROMvodv4rPwxE0ONYRa_itZFdaKCylL) · CS224R lecture videos linked from the course page
+- Video: [Reinforcement Learning with Human Feedback (RLHF), Clearly Explained!!! (StatQuest with Josh Starmer)](https://www.youtube.com/watch?v=qPN_XZcJf_s) · StatQuest RLHF explainer
 :::
 
 
@@ -1179,6 +1183,7 @@ A design bug in the environment: the answer key reachable by the agent. Any read
 - Paper: [Tulu 3 (arXiv 2411.15124)](https://arxiv.org/abs/2411.15124) · introduces Reinforcement Learning with Verifiable Rewards
 - Paper: [DeepSeek-R1 (arXiv 2501.12948)](https://arxiv.org/abs/2501.12948) · reinforcement learning for reasoning without human-labelled trajectories
 - Docs: [TRL: GRPO Trainer](https://huggingface.co/docs/trl/grpo_trainer) · tools and the experimental environment factory
+- Video: [CS 185/285: Deep Reinforcement Learning (Spring 2026) (RAIL)](https://www.youtube.com/playlist?list=PLKq1TCpsv3Y4) · CS 185/285 Spring 2026 recordings linked from the course page
 :::
 
 ## Wrap-up

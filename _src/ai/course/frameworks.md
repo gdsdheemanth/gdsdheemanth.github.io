@@ -22,6 +22,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** How the examples were checked. The baseline, OpenAI Agents SDK and PydanticAI examples ran for real, against a small scripted server that speaks the OpenAI Chat Completions API on `localhost:8000`, the same way vLLM does. The LangGraph, LangChain and ADK scenario examples use real Claude classes (`ChatAnthropic`, `AnthropicLlm`) and were run against a scripted local HTTP server that speaks the Anthropic Messages API, so no key or network was needed; the DSPy example ran offline with DSPy's dummy model. The Claude Agent SDK objects were constructed and their tool and hook were called directly; running the agent needs the Claude Code runtime and a model. CrewAI, Microsoft Agent Framework and LlamaIndex are not installed in the check environment, so their examples were written from the current official docs and syntax-checked with `python3 -m py_compile`. Versions: `openai` 3.58.0, `openai-agents` 0.26.0, `langgraph` 1.2.24, `langchain` 1.5.2, `langchain-core` 1.8.4, `google-adk` 2.15.0, `claude-agent-sdk` 0.2.188, `pydantic-ai` 2.71.0, `dspy` 3.5.0. DuckDB was not installed either, so the checks ran `shop.py` with Python's built-in `sqlite3` standing in for it; both accept this SQL and return the same rows.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Choosing
 
 Before the tour, the decision. Most teams pick a framework because a tutorial used it, then spend months working around its assumptions. This group gives you the questions to ask first, the plain-SDK baseline every framework must beat, and a decision table. The topics after it show each framework on the same scenario, so you can check the table against real code.
@@ -161,6 +163,7 @@ It speaks the Anthropic Messages API, not the OpenAI Chat Completions API. It ne
 - Article: [A practical guide to building agents](https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf) · OpenAI's guide to single and multi-agent designs
 - Docs: [Tool calling in vLLM](https://docs.vllm.ai/en/latest/features/tool_calling.html) · `--enable-auto-tool-choice` and tool parsers for open-weight models
 - Docs: [OpenAI compatibility in Ollama](https://docs.ollama.com/api/openai-compatibility) · the `/v1` endpoint most frameworks can use
+- Video: [The Agents Course (Hugging Face)](https://www.youtube.com/playlist?list=PLo2EIpI_JMQvNwIEfFWkqFrKdFr-ikRUP) · The Agents Course playlist on the HF channel
 :::
 
 ## Graph and code-first frameworks
@@ -273,6 +276,8 @@ Approve with `app.invoke(None, cfg)`, which resumes from the checkpoint. To reje
 - Docs: [Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) · pausing for humans and resuming with `Command`
 - Repo: [langgraph](https://github.com/langchain-ai/langgraph) · source, examples and checkpointer packages
 - Paper: [Pregel: a system for large-scale graph processing](https://research.google/pubs/pregel-a-system-for-large-scale-graph-processing/) · the superstep model LangGraph follows
+- Video: [LangChain Academy New Course: Introduction to LangGraph (LangChain)](https://www.youtube.com/watch?v=29XE10U6ooc) · LangChain Academy intro to LangGraph trailer
+- Video: [Deep Agents Quickstarts (LangChain)](https://www.youtube.com/playlist?list=PLfaIDFEXuae2wxMwj_UOgjml3OCfIfsrl) · LangChain official channel playlist
 :::
 
 ### LangChain core concepts for agents
@@ -380,6 +385,7 @@ Any component with the standard `invoke`, `stream` and `batch` interface. The `|
 - Docs: [Middleware](https://docs.langchain.com/oss/python/langchain/middleware) · prebuilt and custom middleware
 - Docs: [ChatOllama](https://docs.langchain.com/oss/python/integrations/chat/ollama) · local models through `langchain-ollama`
 - Repo: [langchain](https://github.com/langchain-ai/langchain) · source of `langchain` and `langchain-core`
+- Video: [Deep Agents Quickstarts (LangChain)](https://www.youtube.com/playlist?list=PLfaIDFEXuae2wxMwj_UOgjml3OCfIfsrl) · LangChain official channel playlist
 :::
 
 ### Google Agent Development Kit (ADK)
@@ -526,6 +532,7 @@ The graph-based `google.adk.workflow.Workflow`, whose edges connect functions, t
 - Docs: [Sessions](https://adk.dev/sessions/) · sessions, state prefixes and session services
 - Docs: [LiteLLM models](https://adk.dev/agents/models/litellm/) · using Ollama, vLLM and other providers
 - Repo: [adk-python](https://github.com/google/adk-python) · source, samples and release notes
+- Video: [Getting started with Agent Developer Kit (ADK) (Google for Developers)](https://www.youtube.com/playlist?list=PLOU2XLYxmsIIAPgM8FmtEcFTXLLzmh4DK) · Getting started with Agent Developer Kit (ADK)
 :::
 
 ### Claude Agent SDK
@@ -1146,6 +1153,7 @@ When most of the agent's work is retrieving from your data: many document source
 - Paper: [GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457) · the reflective prompt optimiser in DSPy
 - Docs: [LlamaIndex agents](https://developers.llamaindex.ai/python/framework/use_cases/agents/) · `FunctionAgent`, workflows and tools
 - Repo: [llama_index](https://github.com/run-llama/llama_index) · source, integrations and examples
+- Video: [LlamaAgents (LlamaIndex)](https://www.youtube.com/playlist?list=PLTZkGHtR085b1xUOPO3jcZut94PWj9muH) · LlamaIndex official channel playlist
 :::
 
 ## Wrap-up

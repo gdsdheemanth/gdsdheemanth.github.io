@@ -19,6 +19,8 @@ Data engineers have an edge in both roles. Agents fail on bad data, slow queries
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## The roles
 
 This group describes the two roles and then gives you a skills map and a plan. The first two topics are about daily work: what a normal week contains, what the deliverables are and who the person talks to. The third turns that into a list of skills by level and a schedule to build them.
@@ -85,6 +87,7 @@ Because the quality of an agent depends on the quality, freshness and access con
 - Blog: [Patterns for building LLM-based systems](https://eugeneyan.com/writing/llm-patterns/) · evals, retrieval, guardrails and feedback loops
 - Blog: [Your AI product needs evals](https://hamel.dev/blog/posts/evals/) · why evaluation is the core skill
 - Docs: [Anthropic documentation](https://docs.anthropic.com/) · model and API reference for the real code in this course
+- Video: [AI Engineering with Chip Huyen (The Pragmatic Engineer)](https://www.youtube.com/watch?v=98o_L3jlixw) · interview
 :::
 
 ### What a forward deployed engineer does

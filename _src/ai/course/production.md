@@ -21,6 +21,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** From-scratch examples run with plain `python3` and the standard library, with scripted stand-ins for outages and for a model that obeys injected text (a real model cannot be made to fail on demand). The examples that call a model use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`; their printed outputs came from a scripted local HTTP transport under the real SDK, so no key or bill was involved. Library snippets were checked in separate virtual environments: temporalio 1.37.0, guardrails-ai 0.10.2, presidio-analyzer and presidio-anonymizer 2.2.366 on Python 3.14, and nemoguardrails 0.17.0 on Python 3.12 (its LangChain 0.3 dependency does not import on 3.14). The Anthropic and OpenAI snippets match anthropic 2.13.0 and openai 3.58.0. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Reliability
 
 An agent run is a chain of remote calls: a model call, a tool call, another model call, often ten or more. If each call succeeds 99% of the time, a twelve-call run fails about one time in nine. Model APIs return 429 (rate limited) and 529 or 503 (overloaded) under load, self-hosted vLLM servers restart during deploys, and the warehouse times out at month end. Reliability engineering for agents is about making that chain finish, or fail cleanly, without doing anything twice that should happen once.
@@ -1424,6 +1426,8 @@ No. Llama Guard classifies harmful content; it does not know who may see which d
 - Docs: [Llama Guard 4 model card](https://huggingface.co/meta-llama/Llama-Guard-4-12B) · categories, prompt format and usage
 - Docs: [Microsoft Presidio](https://microsoft.github.io/presidio/) · detection and anonymisation of personal data
 - Docs: [vLLM structured outputs](https://docs.vllm.ai/en/latest/features/structured_outputs.html) · constraining a local model to a JSON Schema or grammar
+- Video: [AI Agent Safety: Prompt Injection & Guardrails | Stanford CS329Z Lecture 14 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=svGRZtwuUs4) · CS329Z safety lecture
+- Video: [Keynote: Towards Building Safe and Secure Agentic AI - Dawn Song, Professor, UC Berkeley (PyTorch Foundation)](https://www.youtube.com/watch?v=sfZkHOoZ07k) · keynote on safe and secure agentic AI
 :::
 
 ## Security
@@ -1652,6 +1656,8 @@ Steer the agent within the allowed perimeter: write the customer list into an in
 - Paper: [AgentDojo](https://arxiv.org/abs/2406.13352) · a benchmark for attacks and defences on tool-using agents
 - Blog: [The Dual LLM pattern](https://simonwillison.net/2023/Apr/25/dual-llm-pattern/) · the privileged and quarantined model split
 - Article: [OWASP LLM01: Prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) · definitions, examples and mitigations
+- Video: [AI Agent Safety: Prompt Injection & Guardrails | Stanford CS329Z Lecture 14 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=svGRZtwuUs4) · CS329Z safety lecture
+- Video: [Keynote: Towards Building Safe and Secure Agentic AI - Dawn Song, Professor, UC Berkeley (PyTorch Foundation)](https://www.youtube.com/watch?v=sfZkHOoZ07k) · keynote on safe and secure agentic AI
 :::
 
 ### Identity, authorisation and secrets for agents

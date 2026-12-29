@@ -59,6 +59,9 @@ for sid in sids:
                 if not re.search(r"^:::\s*" + k + r"\s*$", b, re.M): P(sid, "missing", k, "in", tp["t"][:50])
             m = re.search(r"^:::\s*resources\s*$(.*?)^:::\s*$", b, re.M | re.S)
             if m and len(re.findall(r"^\s*-\s+", m.group(1), re.M)) < 3: P(sid, "fewer than 3 resources in", tp["t"][:50])
+            if m:
+                for ln in re.findall(r"^\s*-\s+(.*)$", m.group(1), re.M):
+                    if not re.match(r"(Book|Docs|Paper|Course|Video|Article|Repo|Talk|Blog|Spec|Tool): \[((?:[^\[\]]|\[[^\]]*\])+)\]\([^)\s]+\)", ln): P(sid, "resource line the page cannot render in", tp["t"][:40] + ": " + ln[:50])
             # AWS and Azure documentation links are allowed here: Bedrock, AgentCore and Foundry are topics of this course.
             w = len(re.sub(r"^```.*?^```", "", b, flags=re.M | re.S).split()); total_t += 1; total_w += w
     print(f"{sid}: {sum(len(g['items']) for g in groups[:len(want)])} topics, {len(t.split())} words")

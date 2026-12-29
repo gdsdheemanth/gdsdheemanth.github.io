@@ -23,6 +23,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** From-scratch examples run with plain `python3` and a scripted **mock model** in the Messages API shape, as in earlier sections, so you see the real control flow without an API key. Framework examples were checked offline against the installed packages: `langgraph` 1.2.24 and `langchain` 1.5.2 graphs were built and run with a fake chat model (except the handoff and subagent examples, which use `ChatAnthropic` against a scripted local HTTP transport), while `openai-agents` 0.26.0, `google-adk` 2.15.0 and `claude-agent-sdk` 0.2.188 objects were constructed but not run, since running them calls a model. The model behind any example can be a hosted API such as Claude or an open-weight model you serve yourself with vLLM or Ollama; no example depends on a cloud data service. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Architectures
 
 The orchestrator-workers pattern from [Agent design patterns](#patterns) is a workflow: one model call plans, workers are single calls, code combines the results. This group covers what happens when you give the pieces more autonomy. Workers become agents with their own loops and tools. The coordinator becomes an agent that reacts to results and sends more work. Or there is no coordinator at all, and agents pass the conversation between themselves.
@@ -129,6 +131,8 @@ Tasks with tightly coupled decisions such as writing code, because each action c
 - Docs: [Multi-agent](https://docs.langchain.com/oss/python/langchain/multi-agent) · LangChain: subagents, handoffs, router, custom workflows
 - Paper: [Large Language Model based Multi-Agents: A Survey of Progress and Challenges](https://arxiv.org/abs/2402.01680) · Guo et al., 2024
 - Paper: [AutoGen](https://arxiv.org/abs/2308.08155) · multi-agent conversation as a programming model
+- Video: [LLM Agents MOOC Fall 2024 (Berkeley RDI)](https://www.youtube.com/playlist?list=PLS01nW3RtgopsNLeM936V4TNSsvvVglLc) · CS294/194-196 LLM Agents
+- Video: [Agentic AI MOOC Fall 2025 (Berkeley RDI)](https://www.youtube.com/playlist?list=PLS01nW3RtgoqGkm4UeqNeZLccW-OGc1fJ) · CS294/194-196 Agentic AI
 :::
 
 ### Supervisor and hierarchical architectures

@@ -22,6 +22,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** The model-calling examples use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`; the tests inject a scripted local HTTP transport (see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. The MCP server examples were built and run with the official SDK (`mcp` 2.3.0, which speaks protocol revision 2026-07-28) against SQLite, both in-process and over stdio. Framework snippets were checked against the installed versions named next to them. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Model Context Protocol
 
 MCP is an open protocol, started by Anthropic in November 2024 and donated in December 2025 to the Agentic AI Foundation (AAIF), a Linux Foundation project. It is now supported by every major model provider and most agent frameworks. The specification is versioned by date; the current revision at the time of writing is **2026-07-28**, and it made the biggest change in the protocol's history: MCP became stateless.
@@ -216,6 +218,9 @@ No. A tool that runs and fails returns a normal result with `isError: true` so t
 - Docs: [JSON-RPC 2.0 specification](https://www.jsonrpc.org/specification) · the message format underneath MCP
 - Blog: [Introducing the Model Context Protocol](https://www.anthropic.com/news/model-context-protocol) · Anthropic's launch post and the N times M motivation
 - Article: [Agentic AI Foundation launch](https://www.linuxfoundation.org/press/linux-foundation-announces-the-formation-of-the-agentic-ai-foundation) · MCP's move to neutral governance
+- Video: [The Model Context Protocol (MCP) (Anthropic)](https://www.youtube.com/watch?v=CQywdSdi5iA) · official MCP talk
+- Video: [Building Agents with Model Context Protocol - Full Workshop with Mahesh Murag of Anthropic (AI Engineer)](https://www.youtube.com/watch?v=kQmXtrmQ5Zg) · 1h44 workshop on MCP
+- Video: [MCP Course (Hugging Face)](https://www.youtube.com/playlist?list=PLo2EIpI_JMQsPJATwtcwi0Kw0io7Izloi) · MCP Course playlist on the HF channel
 :::
 
 ### MCP primitives: tools, resources, prompts, sampling and elicitation
@@ -376,6 +381,8 @@ Because it travels through the client, which may be malicious or compromised. If
 - Spec: [Elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation) · form and URL modes, security rules
 - Spec: [Multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) · `input_required`, `inputResponses` and `requestState`
 - Repo: [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) · `MCPServer`, `Client` and examples
+- Video: [The Model Context Protocol (MCP) (Anthropic)](https://www.youtube.com/watch?v=CQywdSdi5iA) · official MCP talk
+- Video: [Building Agents with Model Context Protocol - Full Workshop with Mahesh Murag of Anthropic (AI Engineer)](https://www.youtube.com/watch?v=kQmXtrmQ5Zg) · 1h44 workshop on MCP
 :::
 
 ### MCP transports, authorization and security
@@ -1030,6 +1037,8 @@ It exercises the real MCP surface (tool listing, schema generation, validation, 
 - Docs: [OpenAI Agents SDK: MCP](https://openai.github.io/openai-agents-python/mcp/) · stdio and HTTP servers, tool filters and approvals
 - Docs: [Ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility) · pointing OpenAI-style clients at a local model
 - Docs: [SQLite authorizer callbacks](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.set_authorizer) · the per-operation allowlist used above
+- Video: [Building Agents with Model Context Protocol - Full Workshop with Mahesh Murag of Anthropic (AI Engineer)](https://www.youtube.com/watch?v=kQmXtrmQ5Zg) · 1h44 workshop on MCP
+- Video: [MCP Course (Hugging Face)](https://www.youtube.com/playlist?list=PLo2EIpI_JMQsPJATwtcwi0Kw0io7Izloi) · MCP Course playlist on the HF channel
 :::
 
 ### MCP for data platforms
@@ -1412,6 +1421,7 @@ A well-defined, quick operation such as "run this query" or "get this table's sc
 - Docs: [ADK with A2A](https://google.github.io/adk-docs/a2a/) · exposing and consuming A2A agents in ADK
 - Blog: [Announcing the Agent2Agent protocol](https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/) · Google's launch post and design principles
 - Repo: [A2A samples](https://github.com/a2aproject/a2a-samples) · example agents in several frameworks
+- Video: [Introduction to Agent2Agent (A2A) Protocol (Google Cloud Tech)](https://www.youtube.com/watch?v=Fbr_Solax1w) · Introduction to A2A, Google Cloud Tech
 :::
 
 ### Other standards: agent skills, AGENTS.md and OpenAPI tools
@@ -1663,6 +1673,7 @@ Too many tools: every definition costs tokens on every request and the model cho
 - Docs: [ADK OpenAPI tools](https://google.github.io/adk-docs/tools-custom/openapi-tools/) · `OpenAPIToolset` from a spec
 - Spec: [OpenAPI Specification](https://spec.openapis.org/oas/latest.html) · the API description format behind OpenAPI tools
 - Docs: [MCP Registry](https://registry.modelcontextprotocol.io/) · the official catalog of public MCP servers
+- Video: [Don't Build Agents, Build Skills Instead – Barry Zhang & Mahesh Murag, Anthropic (AI Engineer)](https://www.youtube.com/watch?v=CEvIs9y1uog) · talk on skills
 :::
 
 ## Other agent protocols and conventions
@@ -2427,7 +2438,7 @@ The amount limit: the mandate was signed for the old total, so the merchant's co
 - Docs: [Visa Trusted Agent Protocol](https://developer.visa.com/capabilities/trusted-agent-protocol) · signed agent requests
 - Repo: [visa/trusted-agent-protocol](https://github.com/visa/trusted-agent-protocol) · sample implementation
 - Docs: [x402](https://docs.x402.org/) · HTTP 402 payments and facilitators
-- Post: [OpenAI: Powering Product Discovery in ChatGPT](https://openai.com/index/powering-product-discovery-in-chatgpt/) · the March 24, 2026 change to checkout
+- Blog: [OpenAI: Powering Product Discovery in ChatGPT](https://openai.com/index/powering-product-discovery-in-chatgpt/) · the March 24, 2026 change to checkout
 :::
 
 ### Registries, catalogs and discovery for agents and tools
@@ -2542,7 +2553,7 @@ Namespace verification and signature pass, but it is not on the organisation's a
 - Docs: [MCP Registry aggregators](https://modelcontextprotocol.io/registry/registry-aggregators) · REST API, sync and subregistries
 - Docs: [A2A specification](https://a2a-protocol.org/latest/specification/) · Agent Card, discovery and signing
 - Docs: [OpenAI: custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · admin approval and RBAC
-- Post: [OpenAI: Introducing AgentKit](https://openai.com/index/introducing-agentkit/) · the Connector Registry announcement
+- Blog: [OpenAI: Introducing AgentKit](https://openai.com/index/introducing-agentkit/) · the Connector Registry announcement
 - Docs: [Databricks: AI governance](https://docs.databricks.com/aws/en/ai-gateway/ai-governance) · Unity Catalog, MCP services and service policies
 - Docs: [Universal Commerce Protocol](https://ucp.dev) · `/.well-known/ucp` profiles for shops
 :::

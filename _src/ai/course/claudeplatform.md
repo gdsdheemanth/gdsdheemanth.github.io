@@ -19,6 +19,8 @@ The Claude API is stateless. Every request carries the whole conversation, and e
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## The Messages API in depth
 
 The first group is the raw API. It starts with the choice you make before any code: which model and which pinned id. Then it opens the request and the reply: content blocks, stop reasons, streaming, errors. The third topic covers the controls for how hard Claude works, and the fourth the one feature that most changes cost, prompt caching.
@@ -1305,6 +1307,8 @@ The code execution tool and a `container.skills` entry with `type` and `skill_id
 - Docs: [Using Agent Skills with the API](https://platform.claude.com/docs/en/build-with-claude/skills-guide) · container.skills and upload
 - Spec: [Agent Skills](https://agentskills.io/home) · the open format
 - Blog: [Equipping agents for the real world with Agent Skills](https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills) · design background
+- Video: [Don't Build Agents, Build Skills Instead – Barry Zhang & Mahesh Murag, Anthropic (AI Engineer)](https://www.youtube.com/watch?v=CEvIs9y1uog) · talk on skills
+- Video: [The Model Context Protocol (MCP) (Anthropic)](https://www.youtube.com/watch?v=CQywdSdi5iA) · official MCP talk
 :::
 
 ## Managed Agents, the Agent SDK and Claude Code
@@ -1651,9 +1655,11 @@ It exits with code 2, and stderr is the reason. Or it prints JSON with `permissi
 - Docs: [Hooks reference](https://code.claude.com/docs/en/hooks) · events, input, exit codes
 - Docs: [Subagents](https://code.claude.com/docs/en/sub-agents) · file format
 - Docs: [Skills](https://code.claude.com/docs/en/skills) · SKILL.md and slash commands
-- Docs: [Plugins](https://code.claude.com/docs/en/plugins) · and [marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)
+- Docs: [Plugins](https://code.claude.com/docs/en/plugins) · building and installing plugins
+- Docs: [Plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces) · publishing and sharing plugins
 - Docs: [Run Claude Code programmatically](https://code.claude.com/docs/en/headless) · headless flags
 - Docs: [GitHub Actions](https://code.claude.com/docs/en/github-actions) · claude-code-action
+- Video: [Claude Code best practices | Code w/ Claude (Anthropic)](https://www.youtube.com/watch?v=gv0WHhKelSE) · Claude Code best practices from Code w/ Claude
 :::
 
 ### Claude on Bedrock, Google Cloud, Microsoft Foundry and AWS

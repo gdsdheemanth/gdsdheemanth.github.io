@@ -21,6 +21,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** The model-API examples in this section use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Agents and LLMs
 
 Before writing an agent you need two things: a clear idea of what the word means (it is used loosely, and interviewers test whether you can be precise), and a working model of the engine underneath, the large language model. This group covers both, then the practical side: how to call a model API, and how to write prompts that an agent can act on.
@@ -133,6 +135,9 @@ Their work can be checked cheaply and objectively (the code compiles, the tests 
 - Blog: [LLM Powered Autonomous Agents](https://lilianweng.github.io/posts/2023-06-23-agent/) · Lilian Weng's classic survey of planning, memory and tool use
 - Course: [What is an agent?](https://huggingface.co/learn/agents-course/unit1/what-are-agents) · the opening unit of Hugging Face's free, open-source agents course
 - Paper: [ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629) · the paper behind the reason-then-act loop
+- Video: [Building more effective AI agents (Anthropic)](https://www.youtube.com/watch?v=uhJJgc-0iTQ) · official Anthropic channel video
+- Video: [How We Build Effective Agents: Barry Zhang, Anthropic (AI Engineer)](https://www.youtube.com/watch?v=D7_ipDqhtwk) · talk on building effective agents
+- Video: [LLM Agents MOOC Fall 2024 (Berkeley RDI)](https://www.youtube.com/playlist?list=PLS01nW3RtgopsNLeM936V4TNSsvvVglLc) · CS294/194-196 LLM Agents
 :::
 
 ### LLM fundamentals for agent builders
@@ -249,6 +254,9 @@ Give it a tool that returns the real schema (grounding), and validate the query 
 - Paper: [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) · why position in a long context matters
 - Paper: [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664) · the statistical argument and the role of benchmark scoring
 - Blog: [Effective context engineering for AI agents](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents) · context as a finite budget
+- Video: [[1hr Talk] Intro to Large Language Models (Andrej Karpathy)](https://www.youtube.com/watch?v=zjkBMFhNj_g) · Karpathy's 1 hour intro to LLMs, named on his site
+- Video: [Deep Dive into LLMs like ChatGPT (Andrej Karpathy)](https://www.youtube.com/watch?v=7xTGNNLPyMI) · Karpathy's long general-audience LLM video named on his site
+- Video: [Stanford CME295: Transformers and Large Language Models I Autumn 2025 (Stanford Online)](https://www.youtube.com/playlist?list=PLoROMvodv4rOCXd21gf0CF4xr35yINeOy) · CME295 playlist
 :::
 
 ### Working with model APIs
@@ -609,6 +617,9 @@ The model can generalise from the reason to situations the rule does not list, i
 - Blog: [Writing effective tools for agents](https://www.anthropic.com/research/writing-tools-for-agents) · how tool names and descriptions steer agents
 - Paper: [The Prompt Report: A Systematic Survey of Prompting Techniques](https://arxiv.org/abs/2406.06608) · a catalogue of prompting techniques and terms
 - Paper: [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903) · the original step-by-step reasoning result
+- Video: [Prompting 101 | Code w/ Claude (Anthropic)](https://www.youtube.com/watch?v=ysPbXH0LpIE) · Prompting 101 from Code w/ Claude
+- Video: [Prompting for Agents | Code w/ Claude (Anthropic)](https://www.youtube.com/watch?v=XSZP9GhhuAc) · Anthropic Prompting for Agents
+- Video: [AI prompt engineering: A deep dive (Anthropic)](https://www.youtube.com/watch?v=T9aRN5JkmL8) · Anthropic channel video, 1h16m
 :::
 
 ## The agent loop
@@ -1050,6 +1061,8 @@ Back to the model as `tool_result` blocks marked `is_error`, so it can read the 
 - Docs: [Tool calling in vLLM](https://docs.vllm.ai/en/latest/features/tool_calling.html) · the same loop against a self-hosted open-weight model
 - Docs: [Agent Development Kit](https://google.github.io/adk-docs/) · Google's framework that wraps this loop
 - Repo: [12-Factor Agents](https://github.com/humanlayer/12-factor-agents) · principles for owning your loop, state and control flow in production
+- Video: [How We Build Effective Agents: Barry Zhang, Anthropic (AI Engineer)](https://www.youtube.com/watch?v=D7_ipDqhtwk) · talk on building effective agents
+- Video: [Stanford CS329Z Engineering AI Agents | Autumn 2026 (Stanford Online)](https://www.youtube.com/playlist?list=PLPRcF5HR02_U) · Stanford CS329Z Engineering AI Agents
 :::
 
 ### Structured outputs and JSON schemas
@@ -1365,7 +1378,7 @@ Any two of: classification or routing, simple extraction into a schema, summaris
 :::
 
 ::: resources
-- Docs: [Thinking](https://platform.claude.com/docs/en/build-with-claude/thinking) · adaptive thinking, thinking blocks, interleaved thinking and tool use (the older manual mode is on the [extended thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking) page)
+- Docs: [Thinking](https://platform.claude.com/docs/en/build-with-claude/thinking) · adaptive thinking, thinking blocks, interleaved thinking and tool use
 - Docs: [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) · trading thoroughness for tokens on current Claude models
 - Docs: [Reasoning outputs in vLLM](https://docs.vllm.ai/en/latest/features/reasoning_outputs.html) · reasoning parsers for open-weight models
 - Docs: [Thinking in Ollama](https://docs.ollama.com/capabilities/thinking) · the `think` option and the separate thinking field
@@ -1622,6 +1635,8 @@ Any two of: the steps cannot be known in advance; results can be verified cheapl
 - Article: [Agents](https://huyenchip.com/2025/01/07/agents.html) · Chip Huyen on planning, failure modes and compounding errors
 - Blog: [Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/) · Hamel Husain on why evaluation comes before complexity
 - Article: [A practical guide to building agents](https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf) · OpenAI's guide to when an agent is worth it and how to keep it bounded
+- Video: [Building more effective AI agents (Anthropic)](https://www.youtube.com/watch?v=uhJJgc-0iTQ) · official Anthropic channel video
+- Video: [What's next for AI agentic workflows ft. Andrew Ng of AI Fund (Sequoia Capital)](https://www.youtube.com/watch?v=sal78ACtGTc) · short Sequoia talk on agentic workflows
 :::
 
 ## Wrap-up

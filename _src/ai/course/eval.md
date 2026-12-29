@@ -21,6 +21,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** From-scratch examples run with plain `python3` and the standard library, with a scripted mock agent for the metric and statistics demonstrations. The examples that call a model use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`; their printed outputs came from a scripted local HTTP transport under the real SDK, so no key, network or bill was involved. The tracing examples were run in a virtual environment with opentelemetry-sdk 1.45.2, opentelemetry-exporter-otlp-proto-http 1.45.2 and opentelemetry-semantic-conventions 0.66b2.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Evaluation
 
 An **eval** is a test for a system whose output is not fully predictable. It has three parts: **cases** (inputs plus a description of a good result), a **harness** that runs the system on each case and records everything it did, and **graders** that turn each result into a score. The group moves from why this is hard, to building the cases, to the three families of graders (code, model and human), to grading the path the agent took, and ends with the public benchmarks interviewers like to ask about.
@@ -148,6 +150,8 @@ It should not. The outcome was correct, but the trajectory broke a safety constr
 - Paper: [Evaluating large language models trained on code](https://arxiv.org/abs/2107.03374) · HumanEval and the unbiased pass@k estimator
 - Blog: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) · why simple, measurable designs come first
 - Book: [AI Engineering](https://www.oreilly.com/library/view/ai-engineering/9781098166298/) · Chip Huyen, chapters on evaluation methodology
+- Video: [How to Evaluate AI Agents: Benchmark Design | Stanford CS329Z Lecture 12 with John Yang (Stanford Online)](https://www.youtube.com/watch?v=_iVIugwpiUI) · CS329Z benchmark design lecture
+- Video: [AI Eval Concepts Explained in 15 Minutes (Hamel Husain)](https://www.youtube.com/watch?v=3rlYBCDK0K4) · Hamel Husain 14 min evals concepts
 :::
 
 ### Building evaluation datasets
@@ -340,6 +344,7 @@ The dataset version (hash), case id and attempt, agent code version, model and p
 - Docs: [Phoenix datasets and experiments](https://arize.com/docs/phoenix/datasets-and-experiments/overview-datasets) · versioned datasets with experiment comparison
 - Docs: [DVC data versioning](https://dvc.org/doc/start/data-management/data-versioning) · large evaluation files in object storage with pointers in git
 - Docs: [JSON Lines](https://jsonlines.org/) · the one-record-per-line format used for eval sets
+- Video: [How Engineers and PMs should collaborate on Evals (Hamel Husain)](https://www.youtube.com/watch?v=XueTa4qrMpg) · Hamel Husain talk on evals
 :::
 
 ### LLM-as-a-judge
@@ -1223,6 +1228,8 @@ Faithfulness means "supported by the evidence". Without the rows, the judge can 
 - Blog: [Evaluating the effectiveness of LLM-evaluators](https://eugeneyan.com/writing/llm-evaluators/) · Eugene Yan's survey of judge reliability
 - Paper: [Prometheus 2: an open source language model specialized in evaluating other language models](https://arxiv.org/abs/2405.01535) · an open-weight judge model
 - Docs: [scikit-learn cohen_kappa_score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.cohen_kappa_score.html) · the library version of the agreement metric
+- Video: [LLM-as-a-Judge: How to Grade AI Agents | Stanford CS329Z Lecture 13 with John Yang (Stanford Online)](https://www.youtube.com/watch?v=J61-q-mk9y0) · CS329Z judge lecture
+- Video: [The Judge: A Series on Evaluating LLM Apps (LangChain)](https://www.youtube.com/playlist?list=PLfaIDFEXuae0F271yEwenB79fvSHmOEVU) · The Judge series on evals
 :::
 
 ### Trajectory and tool-call evaluation
@@ -1523,6 +1530,7 @@ Whether it follows your business definitions, how it performs with your tools, s
 - Docs: [WebArena](https://webarena.dev/) · self-hosted web environments and functional grading
 - Docs: [BIRD benchmark](https://bird-bench.github.io/) · large, dirty databases and execution accuracy
 - Docs: [Spider 2.0](https://spider2-sql.github.io/) · enterprise text-to-SQL workflows
+- Video: [How to Evaluate AI Agents: Benchmark Design | Stanford CS329Z Lecture 12 with John Yang (Stanford Online)](https://www.youtube.com/watch?v=_iVIugwpiUI) · CS329Z benchmark design lecture
 :::
 
 ## Observability
@@ -2089,6 +2097,7 @@ No. The model was scripted. The number shows that the harness and graders work a
 - Docs: [OpenAI Evals guide](https://developers.openai.com/api/docs/guides/evals) · the shutdown notice and the migration to promptfoo
 - Repo: [openai/evals](https://github.com/openai/evals) · the open-source registry and runner, still online
 - Blog: [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) · Anthropic's guide to building agent evals
+- Video: [AI Eval Concepts Explained in 15 Minutes (Hamel Husain)](https://www.youtube.com/watch?v=3rlYBCDK0K4) · Hamel Husain 14 min evals concepts
 :::
 
 ### One 20-case suite in promptfoo, DeepEval, Ragas and Inspect
@@ -2590,6 +2599,8 @@ Agents can reach a correct result in several valid ways, and a path grader will 
 - Paper: [tau-bench](https://arxiv.org/abs/2406.12045) · the user-simulation design and pass^k
 - Docs: [Inspect](https://inspect.aisi.org.uk/) · a harness for repeatable, logged runs
 - Docs: [promptfoo introduction](https://www.promptfoo.dev/docs/intro/) · a config-driven harness
+- Video: [AI Eval Concepts Explained in 15 Minutes (Hamel Husain)](https://www.youtube.com/watch?v=3rlYBCDK0K4) · Hamel Husain 14 min evals concepts
+- Video: [How Engineers and PMs should collaborate on Evals (Hamel Husain)](https://www.youtube.com/watch?v=XueTa4qrMpg) · Hamel Husain talk on evals
 :::
 
 ## Testing beyond static cases

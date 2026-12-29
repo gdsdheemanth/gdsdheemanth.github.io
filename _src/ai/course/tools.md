@@ -20,6 +20,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** As in the foundations section, the model-calling examples use the real `anthropic` SDK and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. Framework snippets were checked against the installed package versions named next to them.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Function calling
 
 Function calling (Anthropic says **tool use**; the two terms mean the same thing) is the contract that lets a model ask your program to do something. This group goes from the wire format to the design decisions that sit on top of it: what exactly is sent and received, how to design tools that a model uses correctly, how to handle the results and failures, and how to run several calls at once.
@@ -1318,7 +1320,7 @@ Controls outside the model: a host allowlist enforced by the harness, minimal cr
 ::: resources
 - Docs: [Computer use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool) · the toolset, the harness you build and safety guidance
 - Docs: [Browser use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool) · browser-specific actions and batching
-- Code: [Playwright MCP](https://github.com/microsoft/playwright-mcp) · an open-source MCP server that gives any agent a browser through accessibility snapshots
+- Repo: [Playwright MCP](https://github.com/microsoft/playwright-mcp) · an open-source MCP server that gives any agent a browser through accessibility snapshots
 - Paper: [OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments](https://arxiv.org/abs/2404.07972) · the standard desktop benchmark
 - Paper: [WebArena: A Realistic Web Environment for Building Autonomous Agents](https://arxiv.org/abs/2307.13854) · the standard web benchmark
 - Docs: [Playwright for Python](https://playwright.dev/python/docs/intro) · the browser automation library behind many browser agents
@@ -1506,8 +1508,9 @@ For open, multi-hop questions where the right next query depends on what the fir
 - Docs: [Web fetch tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool) · retrieving full pages and PDFs
 - Docs: [Search results](https://platform.claude.com/docs/en/build-with-claude/search-results) · returning your own search hits as citable blocks
 - Docs: [SearXNG search API](https://docs.searxng.org/dev/search_api.html) · a self-hosted meta-search engine with JSON results for a web search tool
-- Code: [pgvector](https://github.com/pgvector/pgvector) · vector search inside PostgreSQL, an internal search backend you already run
+- Repo: [pgvector](https://github.com/pgvector/pgvector) · vector search inside PostgreSQL, an internal search backend you already run
 - Blog: [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) · agentic search at scale, lessons on queries and sources
+- Video: [RAG Explained: From BM25 to Agentic RAG | Stanford CS329Z Lecture 3 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=psLc-46GqY0) · CS329Z lecture 3 on RAG
 :::
 
 ### Tool security and permissions
@@ -1681,6 +1684,8 @@ Irreversible or high-impact ones: writes to production data, deletes, payments, 
 - Docs: [Claude Agent SDK permissions](https://platform.claude.com/docs/en/agent-sdk/permissions) · permission modes, allow and deny rules, `can_use_tool`
 - Docs: [PostgreSQL privileges](https://www.postgresql.org/docs/current/ddl-priv.html) · `GRANT` and roles for least-privilege agent identities
 - Docs: [Vault database secrets engine](https://developer.hashicorp.com/vault/docs/secrets/databases) · short-lived database credentials for each agent run
+- Video: [AI Agent Safety: Prompt Injection & Guardrails | Stanford CS329Z Lecture 14 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=svGRZtwuUs4) · CS329Z safety lecture
+- Video: [Keynote: Towards Building Safe and Secure Agentic AI - Dawn Song, Professor, UC Berkeley (PyTorch Foundation)](https://www.youtube.com/watch?v=sfZkHOoZ07k) · keynote on safe and secure agentic AI
 :::
 
 ## Wrap-up

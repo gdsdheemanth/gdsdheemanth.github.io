@@ -25,6 +25,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** From-scratch examples run with plain `python3` and a scripted **mock model**, as in earlier sections. Framework examples were run offline against the installed packages: `langgraph` 1.2.24 (with `langgraph-checkpoint-postgres` 3.2.1), `langchain` 1.5.2, `google-adk` 2.15.0, `anthropic` 2.13.0, `qdrant-client` 1.20.0 and `mem0ai` 2.2.1. The default stack is one you can run on your own servers: PostgreSQL with pgvector, Qdrant, Redis, and local embedding and chat models served with Ollama, vLLM or sentence-transformers. Where an example needs a running server (PostgreSQL, Ollama), it was import-checked and its configuration validated, but not run; Qdrant examples run in its embedded local mode. Checked with these versions; newer releases exist, so read the changelog before upgrading.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Context
 
 The context window is the model's whole world for one call. This group is about filling it well. The first topic is the discipline itself: what belongs in the window, in what order, and why more is not better. The second handles growth: long conversations and long agent runs that would overflow the window or cost too much, and the tools for that (clearing, compaction, summarisation, prompt caching). The third is the simplest form of memory: keeping the state of one conversation or one run across steps and restarts, with threads and checkpoints.
@@ -2742,8 +2744,9 @@ At retrieval time, with filters or separate indexes per tenant, so that unauthor
 - Blog: [Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) · adding context to chunks before embedding, with BM25 and reranking
 - Docs: [Sentence Transformers](https://sbert.net/) · loading and running open embedding and reranking models locally
 - Docs: [Embeddings in Ollama](https://docs.ollama.com/capabilities/embeddings) · serving embedding models over a local HTTP API
-- Leaderboard: [MTEB](https://huggingface.co/spaces/mteb/leaderboard) · a starting list of open embedding models by task and language
+- Tool: [MTEB](https://huggingface.co/spaces/mteb/leaderboard) · a starting list of open embedding models by task and language
 - Course: [AI and ML for data engineers](index.html#aiml) · embedding pipelines, vector databases and RAG infrastructure in the data engineering course
+- Video: [RAG Explained: From BM25 to Agentic RAG | Stanford CS329Z Lecture 3 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=psLc-46GqY0) · CS329Z lecture 3 on RAG
 :::
 
 ### Agentic RAG
@@ -3384,6 +3387,7 @@ Retrieval where the second query depends on what the first returned. Example: fi
 - Paper: [Precise Zero-Shot Dense Retrieval without Relevance Labels (HyDE)](https://arxiv.org/abs/2212.10496) · searching with a hypothetical answer
 - Paper: [Agentic Retrieval-Augmented Generation: A Survey](https://arxiv.org/abs/2501.09136) · patterns and architectures of agentic RAG
 - Docs: [Workflows and agents in LangGraph](https://docs.langchain.com/oss/python/langgraph/workflows-agents) · building retrieval loops as graphs or agents
+- Video: [RAG Explained: From BM25 to Agentic RAG | Stanford CS329Z Lecture 3 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=psLc-46GqY0) · CS329Z lecture 3 on RAG
 :::
 
 ### Hybrid search, reranking and evaluation of retrieval
@@ -3549,7 +3553,7 @@ Retrieval: 40% of the time the needed chunk never reaches the model. Check chunk
 - Paper: [BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models](https://arxiv.org/abs/2104.08663) · BM25 versus dense models across domains
 - Paper: [ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction](https://arxiv.org/abs/2004.12832) · late interaction between bi-encoders and cross-encoders
 - Blog: [Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) · contextual chunks, hybrid BM25 and reranking measured together
-- Model: [bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) · an open multilingual cross-encoder reranker you can host
+- Repo: [bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) · an open multilingual cross-encoder reranker you can host
 - Docs: [Cross-encoder usage](https://sbert.net/docs/cross_encoder/usage/usage.html) · reranking candidates with `CrossEncoder` in sentence-transformers
 - Paper: [Ragas: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217) · context precision, recall and faithfulness metrics
 :::
@@ -3878,7 +3882,7 @@ pgvector with PostgreSQL full-text search fused by RRF in SQL, or OpenSearch wit
 - Docs: [Milvus architecture](https://milvus.io/docs/architecture_overview.md) · query and data nodes, object storage and the write-ahead log
 - Docs: [Milvus multi-tenancy](https://milvus.io/docs/multi_tenancy.md) · database, collection, partition and partition-key strategies
 - Docs: [OpenSearch vector search](https://docs.opensearch.org/latest/vector-search/) · `knn_vector` fields, engines, filtering and hybrid search
-- Benchmark: [ANN-Benchmarks](https://ann-benchmarks.com/) · recall against throughput for nearest-neighbour algorithms
+- Tool: [ANN-Benchmarks](https://ann-benchmarks.com/) · recall against throughput for nearest-neighbour algorithms
 :::
 
 ## Vector stores, embeddings and rerankers beyond the big four
@@ -4025,8 +4029,8 @@ Stores differ and change; the table lets you rebuild an index, switch stores or 
 - Docs: [Chroma documentation](https://docs.trychroma.com/) · clients, collections, metadata and full-text filters
 - Docs: [LanceDB documentation](https://lancedb.github.io/lancedb/) · tables, search, full-text and hybrid queries
 - Docs: [FAISS](https://faiss.ai/) · index types and installation
-- Wiki: [FAISS indexes](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) · Flat, HNSW, IVF and PQ index classes
-- Wiki: [Searching with a subset of ids](https://github.com/facebookresearch/faiss/wiki/Setting-search-parameters-for-one-query) · id selectors and search parameters
+- Article: [FAISS indexes](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) · Flat, HNSW, IVF and PQ index classes
+- Article: [Searching with a subset of ids](https://github.com/facebookresearch/faiss/wiki/Setting-search-parameters-for-one-query) · id selectors and search parameters
 :::
 
 ### Embedding and reranker models: Voyage, Cohere and BGE
@@ -4145,8 +4149,8 @@ Re-run the labelled set at the shorter dimension and compare recall@k and MRR wi
 - Docs: [Voyage AI pricing](https://docs.voyageai.com/docs/pricing) · price per million tokens
 - Docs: [Cohere Embed](https://docs.cohere.com/docs/cohere-embed) · models, dimensions, input types
 - Docs: [Cohere Rerank](https://docs.cohere.com/docs/rerank) · rerank models and parameters
-- Model: [bge-m3](https://huggingface.co/BAAI/bge-m3) · multilingual open embedding model
-- Model: [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) · small English model and its query instruction
+- Repo: [bge-m3](https://huggingface.co/BAAI/bge-m3) · multilingual open embedding model
+- Repo: [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) · small English model and its query instruction
 - Docs: [Matryoshka embeddings in sentence-transformers](https://sbert.net/examples/sentence_transformer/training/matryoshka/README.html) · training and truncating with `truncate_dim`
 :::
 

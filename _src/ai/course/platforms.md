@@ -23,6 +23,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** How the examples were checked. The sizing calculator, the mini gateway and the identity example ran with plain `python3`. The FastAPI service ran with `fastapi` 0.165.0 through its `TestClient`, both with a scripted model and with the `openai` 3.58.0 client talking to a small scripted server that speaks the OpenAI Chat Completions API on `localhost:8000`, the same way vLLM does; the tool-calling smoke test ran against that server too. The LiteLLM `Router` example ran with `litellm` 1.110.3 using its built-in mock responses, so no model was called. The Google Cloud snippet was written from the current Agent Platform docs and syntax-checked; the `adk deploy` commands match `google-adk` 2.15.0. Shell commands, Dockerfiles and Kubernetes manifests were not run against a cluster. As in the frameworks section, `shop.py` ran with Python's built-in `sqlite3` standing in for DuckDB.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## On-prem and open source
 
 On-prem means you own the whole stack: the GPUs, the model weights, the serving engine, the gateway and the deployment. That is more work than calling a hosted API, but it is often the only option when data may not leave the building, and it turns a per-token bill into a fixed hardware cost. This group goes bottom up: serving a model, putting a gateway in front of it, and deploying the agent itself.
@@ -198,6 +200,8 @@ For developers' laptops, small shared servers, CPU or Apple Silicon machines, or
 - Docs: [Ollama documentation](https://docs.ollama.com/) · local serving, Modelfile, OpenAI compatibility
 - Repo: [llama.cpp](https://github.com/ggml-org/llama.cpp) · GGUF, `llama-server`, quantisation types
 - Paper: [AWQ: Activation-aware Weight Quantization](https://arxiv.org/abs/2306.00978) · how 4-bit weight quantisation keeps quality
+- Video: [vLLM Office Hours - Distributed Inference with vLLM - January 23, 2025 (Neural Magic)](https://www.youtube.com/watch?v=LH2QZehVJoc) · vLLM Office Hours
+- Video: [vLLM: Easy, Fast, and Cheap LLM Serving for Everyone - Woosuk Kwon & Xiaoxuan Liu, UC Berkeley (PyTorch Foundation)](https://www.youtube.com/watch?v=9ih0EmcXRHE) · talk on vLLM
 :::
 
 ### LLM gateways and model routing: LiteLLM and alternatives

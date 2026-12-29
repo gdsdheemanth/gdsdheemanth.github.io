@@ -23,6 +23,8 @@ Each topic follows the usual order: plain words, explanation, Go deeper, Check y
 
 > **Tip:** The model-calling examples use the real `anthropic` SDK (or `ChatAnthropic` for LangChain) and need `ANTHROPIC_API_KEY`. The tests inject a scripted client (a fake HTTP transport, see [Building agents with real models](#realmodels)), so the printed outputs were produced offline with no key and no bill. The LangGraph and ADK examples with plain functions in place of model calls were run offline against `langgraph` 1.2.24, `langchain` 1.5.2 and `google-adk` 2.15.0. Swapping a function for a real model call or an ADK `LlmAgent` node does not change the graph.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Workflow patterns
 
 A **workflow**, in Anthropic's terms, is a system where model calls and tools are arranged by predefined code paths. You can draw it before it runs. That makes it cheap to test, easy to cost and simple to schedule, which is why most production LLM features are workflows, even when they are marketed as agents.
@@ -819,6 +821,7 @@ An `EXPLAIN` (which validates syntax and references without running the query an
 - Docs: [Graph workflows in ADK](https://adk.dev/graphs/) · `Workflow`, edges and nodes in ADK 2.x
 - Docs: [Sequential agents](https://adk.dev/agents/workflow-agents/sequential-agents/) · the older ADK template agent for fixed sequences
 - Article: [Agentic design patterns](https://www.deeplearning.ai/the-batch/how-agents-can-improve-llm-performance/) · Andrew Ng's short series on reflection, tool use, planning and multi-agent patterns
+- Video: [Building more effective AI agents (Anthropic)](https://www.youtube.com/watch?v=uhJJgc-0iTQ) · official Anthropic channel video
 :::
 
 ### Routing
@@ -2906,6 +2909,7 @@ A reducer on the field, such as `Annotated[list[str], operator.add]`, which appe
 - Docs: [Dynamic workflows](https://adk.dev/graphs/dynamic/) · run-time nodes in ADK workflows
 - Paper: [HuggingGPT](https://arxiv.org/abs/2303.17580) · a model that plans subtasks and dispatches them to specialist models
 - Repo: [Agent pattern notebooks](https://github.com/anthropics/claude-cookbooks/tree/main/patterns/agents) · orchestrator-workers reference code
+- Video: [How We Build Effective Agents: Barry Zhang, Anthropic (AI Engineer)](https://www.youtube.com/watch?v=D7_ipDqhtwk) · talk on building effective agents
 :::
 
 ### Evaluator-optimizer
@@ -4100,6 +4104,7 @@ Myopia on long tasks (add a plan: plan-and-execute), cost growth with history (c
 - Docs: [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) · the native tool-calling loop ReAct runs on today
 - Article: [LLM Powered Autonomous Agents](https://lilianweng.github.io/posts/2023-06-23-agent/) · Lilian Weng on ReAct, Reflexion and planning
 - Paper: [ReWOO](https://arxiv.org/abs/2305.18323) · planning tool calls up front instead of step by step
+- Video: [Language Agents (Shunyu Yao PhD Defense) (Shunyu Yao)](https://www.youtube.com/watch?v=zwfE6J2BIR4) · Shunyu Yao's PhD defense on Language Agents
 :::
 
 ### Plan-and-execute
@@ -6192,6 +6197,7 @@ Poisoning, where untrusted input leads to stored code that later runs with real 
 - Docs: [Tool use with Claude](https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview) · the `tool_use` blocks the example's `submit_skill` relies on
 - Paper: [Language Agent Tree Search](https://arxiv.org/abs/2310.04406) · reflections and environment feedback inside a search
 - Paper: [Reflexion](https://arxiv.org/abs/2303.11366) · verbal lessons from failed attempts, the reflection-store idea
+- Video: [CS329A Self-Improving AI Agents (Stanford Online)](https://www.youtube.com/playlist?list=PLangBM27OtEA) · Stanford CS329A on Stanford Online
 :::
 
 ## Wrap-up

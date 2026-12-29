@@ -15,6 +15,8 @@ Most of the material comes from primary sources that were read in full for this 
 
 Each topic follows the usual order: plain words, explanation, Go deeper, Check yourself, and resources to learn more.
 
+Video courses for this subject: see [Start here: a learning path and the best video courses](#learnpath).
+
 ## Containing and overseeing agents
 
 This group covers what happens between "the model decided to act" and "the action happened". The first topic stacks the limits: where code runs, what it can touch, and which actions need a person or classifier. The second is about people: how much autonomy to give and how to tell whether oversight still works. The third reads the safety research as failure modes, each with a design rule.
@@ -289,7 +291,7 @@ It may mean the action is safe to automate, or that people stopped reading. Revi
 :::
 
 ::: resources
-- Research: [Measuring AI agent autonomy in practice](https://www.anthropic.com/research/measuring-agent-autonomy) · method, findings and recommendations
+- Article: [Measuring AI agent autonomy in practice](https://www.anthropic.com/research/measuring-agent-autonomy) · method, findings and recommendations
 - Article: [How we built Claude Code auto mode](https://www.anthropic.com/engineering/claude-code-auto-mode) · deny-and-continue and escalation limits
 - Docs: [Fabric data agent: governance and intent layers](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) · precedence of organisational, role, developer and user intent, and operational oversight
 - Docs: [Snowflake Cortex Agents](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents) · orchestration budgets and per-user quotas
@@ -390,11 +392,13 @@ It recasts the exploit as acceptable in the training prompt, which in the study 
 :::
 
 ::: resources
-- Research: [Agentic misalignment: how LLMs could be insider threats](https://www.anthropic.com/research/agentic-misalignment) · scenarios, results and limits
-- Research: [From shortcuts to sabotage: natural emergent misalignment from reward hacking](https://www.anthropic.com/research/emergent-misalignment-reward-hacking) · setup, findings and mitigations (check the page for the exact title)
-- Research: [Sabotage evaluations for frontier models](https://www.anthropic.com/news/sabotage-evaluations) · four evaluations and their results
+- Article: [Agentic misalignment: how LLMs could be insider threats](https://www.anthropic.com/research/agentic-misalignment) · scenarios, results and limits
+- Article: [From shortcuts to sabotage: natural emergent misalignment from reward hacking](https://www.anthropic.com/research/emergent-misalignment-reward-hacking) · setup, findings and mitigations (check the page for the exact title)
+- Article: [Sabotage evaluations for frontier models](https://www.anthropic.com/news/sabotage-evaluations) · four evaluations and their results
 - Article: [Eval awareness in Claude Opus 4.6's BrowseComp performance](https://www.anthropic.com/engineering/eval-awareness-browsecomp) · answer-key retrieval and mitigations
 - Paper: [Concrete Problems in AI Safety](https://arxiv.org/abs/1606.06565) · the reward hacking framing
+- Video: [Keynote: Towards Building Safe and Secure Agentic AI - Dawn Song, Professor, UC Berkeley (PyTorch Foundation)](https://www.youtube.com/watch?v=sfZkHOoZ07k) · keynote on safe and secure agentic AI
+- Video: [AI Agent Safety: Prompt Injection & Guardrails | Stanford CS329Z Lecture 14 with Diyi Yang (Stanford Online)](https://www.youtube.com/watch?v=svGRZtwuUs4) · CS329Z safety lecture
 :::
 
 ## Privacy and enterprise evidence
@@ -502,7 +506,7 @@ A research sketch and design. The authors say it is too early to forecast which 
 - Docs: [Fabric data agent tenant settings](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-tenant-settings) · cross-geo processing and storage settings
 - Docs: [Fabric data agent: governance and security](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) · Purview, outbound access protection, limits
 - Docs: [Snowflake Cortex Agents](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents) · roles, secure agents, cross-region inference
-- Law: [GDPR Article 44](https://gdpr-info.eu/art-44-gdpr/) · general principle for transfers (a reference site, not the official journal)
+- Spec: [GDPR Article 44](https://gdpr-info.eu/art-44-gdpr/) · general principle for transfers (a reference site, not the official journal)
 - Docs: [AICPA SOC suite of services](https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services) · the SOC reports as the AICPA describes them
 :::
 
