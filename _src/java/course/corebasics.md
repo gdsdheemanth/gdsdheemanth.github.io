@@ -2160,7 +2160,7 @@ Any two of: thread safety without locks, safe use as `HashMap` keys and in sets,
 - Docs: [A strategy for defining immutable objects](https://docs.oracle.com/javase/tutorial/essential/concurrency/imstrat.html) · the official recipe
 - Article: [Immutable objects in Java](https://www.baeldung.com/java-immutable-object) · Baeldung on final, defensive copies and benefits
 - Article: [Inheritance and composition (is-a vs has-a)](https://www.baeldung.com/java-inheritance-composition) · Baeldung comparison with examples
-- Docs: [List.copyOf (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#copyOf(java.util.Collection)) · unmodifiable copies
+- Docs: [List.copyOf (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#copyOf%28java.util.Collection%29) · unmodifiable copies
 - Book: *Effective Java* (3rd edition) by Joshua Bloch · Item 17: minimize mutability; Item 18: favor composition over inheritance
 :::
 

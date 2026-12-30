@@ -164,6 +164,7 @@ body.hidedone .topic.done{ display:none; }
 .res h4{ margin:0 0 6px; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
 .res ul{ list-style:none; margin:0; padding:0; display:grid; gap:4px; }
 .res li{ display:flex; gap:8px; align-items:baseline; font-size:13.5px; }
+.res li > span:last-child{ min-width:0; overflow-wrap:anywhere; }
 .res .ty{ flex:none; font:600 10px var(--mono); text-transform:uppercase; letter-spacing:.04em; padding:1px 6px; border-radius:4px; background:var(--surface); color:var(--k); border:1px solid var(--rule); min-width:52px; text-align:center; }
 .res a{ font-weight:600; text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--k) 45%, transparent); text-underline-offset:2px; }
 .res cite{ font-style:normal; font-weight:600; }
@@ -23887,7 +23888,7 @@ It saves storage (1.5x instead of 3x for RS-6-3) but loses data locality, becaus
 - Docs: [HDFS Erasure Coding](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HDFSErasureCoding.html) · striping, policies, hardware needs and the `hdfs ec` command
 - Paper: [The Hadoop Distributed File System (MSST 2010)](https://pages.cs.wisc.edu/~akella/CS838/F15/838-CloudPapers/hdfs.pdf) · the original paper by the Yahoo! team, short and readable
 - Paper: [The Google File System](https://research.google/pubs/the-google-file-system/) · the 2003 design HDFS copied, and why it made the choices it did
-- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) by Tom White · chapter 3 walks through HDFS reads, writes and coherency in detail
+- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) · by Tom White; chapter 3 walks through HDFS reads, writes and coherency in detail
 :::
 
 ### HDFS operations: replication, balancing and failure handling
@@ -23990,7 +23991,7 @@ Every file and block is an object in NameNode memory, so heap and RPC load grow 
 - Docs: [HDFS Disk Balancer](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HDFSDiskbalancer.html) · planning and running intra-node balancing
 - Docs: [HDFS Snapshots](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsSnapshots.html) · how copy-on-write snapshots work and how to manage them
 - Paper: [The Hadoop Distributed File System (MSST 2010)](https://pages.cs.wisc.edu/~akella/CS838/F15/838-CloudPapers/hdfs.pdf) · the replication, balancer and block scanner design from Yahoo!'s large clusters
-- Book: [Hadoop Operations](https://www.oreilly.com/library/view/hadoop-operations/9781449327279/) by Eric Sammer · a practitioner's guide to running clusters; old versions, still-valid habits
+- Book: [Hadoop Operations](https://www.oreilly.com/library/view/hadoop-operations/9781449327279/) · by Eric Sammer; a practitioner's guide to running clusters; old versions, still-valid habits
 :::
 
 ### Hadoop Federation & Namespace
@@ -24082,7 +24083,7 @@ Rename is a metadata operation inside one NameNode, and namespaces share no meta
 - Docs: [HDFS Router-based Federation](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs-rbf/HDFSRouterFederation.html) · Routers, the State Store, mount tables and `dfsrouteradmin`
 - Docs: [ViewFs Guide](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/ViewFs.html) · client-side mount tables and the overload scheme
 - Docs: [DistCp Guide](https://hadoop.apache.org/docs/stable/hadoop-distcp/DistCp.html) · options for incremental, preserving and cross-cluster copies
-- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) by Tom White · the HDFS chapter covers federation and HA together
+- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) · by Tom White; the HDFS chapter covers federation and HA together
 - Docs: [Cloud Storage connector](https://docs.cloud.google.com/dataproc/docs/concepts/connectors/cloud-storage) · how `gs://` paths behave as a Hadoop file system on Google Cloud
 :::
 
@@ -24200,7 +24201,7 @@ YARN enforces the container's limit on the whole process's memory, including off
 - Docs: [Capacity Scheduler](https://hadoop.apache.org/docs/stable/hadoop-yarn/hadoop-yarn-site/CapacityScheduler.html) · every queue property, preemption and ordering policies
 - Docs: [YARN Node Labels](https://hadoop.apache.org/docs/stable/hadoop-yarn/hadoop-yarn-site/NodeLabel.html) · exclusive and non-exclusive partitions and how queues use them
 - Paper: [Apache Hadoop YARN: Yet Another Resource Negotiator (SoCC 2013)](https://dl.acm.org/doi/10.1145/2523616.2523633) · the design paper explaining why the JobTracker was split
-- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) by Tom White · chapter 4 on YARN and its schedulers
+- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) · by Tom White; chapter 4 on YARN and its schedulers
 - Docs: [Autoscaling clusters on Managed Service for Apache Spark](https://docs.cloud.google.com/dataproc/docs/concepts/configuring-clusters/autoscaling) · how YARN metrics drive cluster scaling on Google Cloud
 :::
 
@@ -24334,9 +24335,9 @@ It needs no shuffle: each mapper holds the small table in memory and joins local
 - Paper: [MapReduce: Simplified Data Processing on Large Clusters (OSDI 2004)](https://research.google/pubs/mapreduce-simplified-data-processing-on-large-clusters/) · the original paper by Dean and Ghemawat, still the clearest explanation
 - Docs: [MapReduce Tutorial](https://hadoop.apache.org/docs/stable/hadoop-mapreduce-client/hadoop-mapreduce-client-core/MapReduceTutorial.html) · the Java API, word count and job configuration
 - Docs: [Hadoop Streaming](https://hadoop.apache.org/docs/stable/hadoop-streaming/HadoopStreaming.html) · writing mappers and reducers in Python or any language
-- Book: [Data-Intensive Text Processing with MapReduce](https://lintool.github.io/MapReduceAlgorithms/) by Jimmy Lin and Chris Dyer · free book on combiners, secondary sort and join patterns
-- Book: [Designing Data-Intensive Applications](https://dataintensive.net/) by Martin Kleppmann · the batch processing chapter compares MapReduce with dataflow engines
-- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) by Tom White · chapters 7 to 9 on how jobs run, shuffle and sort, and MapReduce features
+- Book: [Data-Intensive Text Processing with MapReduce](https://lintool.github.io/MapReduceAlgorithms/) · by Jimmy Lin and Chris Dyer; free book on combiners, secondary sort and join patterns
+- Book: [Designing Data-Intensive Applications](https://dataintensive.net/) · by Martin Kleppmann; the batch processing chapter compares MapReduce with dataflow engines
+- Book: [Hadoop: The Definitive Guide, 4th edition](https://www.oreilly.com/library/view/hadoop-the-definitive/9781491901687/) · by Tom White; chapters 7 to 9 on how jobs run, shuffle and sort, and MapReduce features
 :::
 
 ### Hadoop Security — Kerberos, Ranger, Knox
@@ -24457,7 +24458,7 @@ Perimeter access: it gives outside users one HTTPS entry point with familiar aut
 - Docs: [Apache Ranger](https://ranger.apache.org/) · architecture, supported plugins and the policy model
 - Docs: [Apache Knox](https://knox.apache.org/) · gateway topologies, providers and the user guide
 - Docs: [Transparent Encryption in HDFS](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/TransparentEncryption.html) · encryption zones and the KMS design
-- Book: [Hadoop Security](https://www.oreilly.com/library/view/hadoop-security/9781491900970/) by Ben Spivey and Joey Echeverria · the full picture of authentication, authorization and auditing on Hadoop
+- Book: [Hadoop Security](https://www.oreilly.com/library/view/hadoop-security/9781491900970/) · by Ben Spivey and Joey Echeverria; the full picture of authentication, authorization and auditing on Hadoop
 - Docs: [Ranger component on Managed Service for Apache Spark](https://docs.cloud.google.com/dataproc/docs/concepts/components/ranger) · installing and configuring Ranger on Google Cloud clusters
 :::
 
@@ -24581,7 +24582,7 @@ It merges the delta directories written by each transaction: minor compaction co
 - Docs: [Hive Design](https://cwiki.apache.org/confluence/display/Hive/Design) · the architecture of the driver, compiler, metastore and execution
 - Docs: [Dataproc Metastore overview](https://docs.cloud.google.com/dataproc-metastore/docs/overview) · the managed Hive Metastore on Google Cloud
 - Paper: [Major Technical Advancements in Apache Hive (SIGMOD 2014)](https://dl.acm.org/doi/10.1145/2588555.2595630) · ORC, vectorization and the move beyond MapReduce, by the Hive developers
-- Book: [Programming Hive](https://www.oreilly.com/library/view/programming-hive/9781449326944/) by Edward Capriolo, Dean Wampler and Jason Rutherglen · HiveQL, partitioning and tuning; old versions, still-valid ideas
+- Book: [Programming Hive](https://www.oreilly.com/library/view/programming-hive/9781449326944/) · by Edward Capriolo, Dean Wampler and Jason Rutherglen; HiveQL, partitioning and tuning; old versions, still-valid ideas
 - Docs: [Apache ORC specification](https://orc.apache.org/specification/) · stripes, indexes, encodings and Bloom filters in detail
 :::
 
@@ -24875,7 +24876,7 @@ New events always have the largest keys, so they all go to the last region. Lead
 ::: resources
 - Docs: [Apache HBase Reference Guide](https://hbase.apache.org/book.html) · the official book: architecture, schema design, compactions and operations
 - Paper: [Bigtable: A Distributed Storage System for Structured Data (OSDI 2006)](https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/) · the design HBase reimplemented
-- Book: [HBase: The Definitive Guide](https://www.oreilly.com/library/view/hbase-the-definitive/9781449399795/) by Lars George · the data model, storage internals and row key design in depth
+- Book: [HBase: The Definitive Guide](https://www.oreilly.com/library/view/hbase-the-definitive/9781449399795/) · by Lars George; the data model, storage internals and row key design in depth
 - Docs: [Bigtable for HBase users](https://docs.cloud.google.com/bigtable/docs/hbase-differences) · what differs between HBase and Bigtable when you migrate
 - Docs: [Bigtable schema design](https://docs.cloud.google.com/bigtable/docs/schema-design) · row key design rules that apply equally to HBase
 :::

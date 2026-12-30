@@ -879,7 +879,7 @@ Generics are invariant, so `List<String>` is not a `List<Object>` (you could oth
 - Docs: [Wildcard capture and helper methods](https://docs.oracle.com/javase/tutorial/java/generics/capture.html) · the `CAP#1` error explained
 - Article: [Type parameter vs wildcard in Java generics](https://www.baeldung.com/java-generics-type-parameter-vs-wildcard) · Baeldung on when to use each
 - Book: *Effective Java* (3rd edition) by Joshua Bloch · Item 31: use bounded wildcards to increase API flexibility
-- Docs: [Collections.copy (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html#copy(java.util.List,java.util.List)) · PECS in a real JDK signature
+- Docs: [Collections.copy (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html#copy%28java.util.List,java.util.List%29) · PECS in a real JDK signature
 :::
 
 ### Type erasure and its limitations

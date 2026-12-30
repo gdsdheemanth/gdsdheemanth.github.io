@@ -168,6 +168,8 @@ body.hidedone .topic.done{ display:none; }
 .res a{ font-weight:600; text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--k) 45%, transparent); text-underline-offset:2px; }
 .res cite{ font-style:normal; font-weight:600; }
 .res em{ font-style:normal; color:var(--muted); }
+.lh3 > span, .res li > span:last-child, .lbody p, .lbody li, .lbody td, .lbody th{ min-width:0; overflow-wrap:anywhere; }
+.lbody :not(pre) > code{ overflow-wrap:anywhere; }
 figure.fig{ margin:18px 0 8px; background:var(--surface); border:1px solid var(--rule); border-radius:12px; overflow:hidden; }
 .fig .canvas{ overflow-x:auto; padding:14px; cursor:zoom-in; }
 .fig .canvas svg{ display:block; width:100%; height:auto; min-width:560px; }

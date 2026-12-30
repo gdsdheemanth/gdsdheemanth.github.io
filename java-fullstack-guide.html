@@ -168,6 +168,8 @@ body.hidedone .topic.done{ display:none; }
 .res a{ font-weight:600; text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--k) 45%, transparent); text-underline-offset:2px; }
 .res cite{ font-style:normal; font-weight:600; }
 .res em{ font-style:normal; color:var(--muted); }
+.lh3 > span, .res li > span:last-child, .lbody p, .lbody li, .lbody td, .lbody th{ min-width:0; overflow-wrap:anywhere; }
+.lbody :not(pre) > code{ overflow-wrap:anywhere; }
 figure.fig{ margin:18px 0 8px; background:var(--surface); border:1px solid var(--rule); border-radius:12px; overflow:hidden; }
 .fig .canvas{ overflow-x:auto; padding:14px; cursor:zoom-in; }
 .fig .canvas svg{ display:block; width:100%; height:auto; min-width:560px; }
@@ -2826,7 +2828,7 @@ Any two of: thread safety without locks, safe use as `HashMap` keys and in sets,
 - Docs: [A strategy for defining immutable objects](https://docs.oracle.com/javase/tutorial/essential/concurrency/imstrat.html) · the official recipe
 - Article: [Immutable objects in Java](https://www.baeldung.com/java-immutable-object) · Baeldung on final, defensive copies and benefits
 - Article: [Inheritance and composition (is-a vs has-a)](https://www.baeldung.com/java-inheritance-composition) · Baeldung comparison with examples
-- Docs: [List.copyOf (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#copyOf(java.util.Collection)) · unmodifiable copies
+- Docs: [List.copyOf (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#copyOf%28java.util.Collection%29) · unmodifiable copies
 - Book: *Effective Java* (3rd edition) by Joshua Bloch · Item 17: minimize mutability; Item 18: favor composition over inheritance
 :::
 
@@ -4086,7 +4088,7 @@ Generics are invariant, so `List<String>` is not a `List<Object>` (you could oth
 - Docs: [Wildcard capture and helper methods](https://docs.oracle.com/javase/tutorial/java/generics/capture.html) · the `CAP#1` error explained
 - Article: [Type parameter vs wildcard in Java generics](https://www.baeldung.com/java-generics-type-parameter-vs-wildcard) · Baeldung on when to use each
 - Book: *Effective Java* (3rd edition) by Joshua Bloch · Item 31: use bounded wildcards to increase API flexibility
-- Docs: [Collections.copy (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html#copy(java.util.List,java.util.List)) · PECS in a real JDK signature
+- Docs: [Collections.copy (Java SE 21 API)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html#copy%28java.util.List,java.util.List%29) · PECS in a real JDK signature
 :::
 
 ### Type erasure and its limitations
