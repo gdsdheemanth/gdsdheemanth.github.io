@@ -1,6 +1,6 @@
 /* eventtime section diagrams */
 Object.assign(FIGS, {
-eventtime_axes: { t: "Event time against processing time", cap: "In a perfect world every event is processed the moment it happens and sits on the dashed diagonal. Real events arrive later, so they fall below it (the vertical gap is the skew). The watermark is a line that trails the newest data by the threshold; anything that falls below it is treated as too late.",
+eventtime_axes: { t: "Event time against processing time", cap: "In a perfect world every event is processed the moment it happens and sits on the dashed diagonal. Real events arrive later, so they fall below it (the vertical gap is the skew). The watermark is a line that trails the newest data by the threshold; anything far below it may be dropped as late.",
   svg: S("evt1", 300, "Event time versus processing time with a watermark line",
     A("evt1", "M70 262 L70 24") + A("evt1", "M70 262 L720 262") +
     T(80, 22, "event time", "sm") + T(720, 282, "processing time (arrival)", "sm", "end") +
@@ -12,20 +12,20 @@ eventtime_axes: { t: "Event time against processing time", cap: "In a perfect wo
     T(715, 236, "watermark = max event time - threshold", "b", "end") +
     A("evt1", "M392 152 L392 194", "dash") +
     T(402, 176, "skew of one late event", "sm") +
-    T(262, 280, "below the line: too late", "sm"))
+    T(262, 280, "below the line: may be dropped", "sm"))
 },
-eventtime_flow: { t: "What one micro-batch does with the watermark", cap: "Two different watermark values are in play. Late rows are filtered with the value in effect when the batch starts; state is evicted and finished windows are emitted with the new value computed from this batch's maximum event time.",
+eventtime_flow: { t: "What one micro-batch does with the watermark", cap: "Two different watermark values are in play. Late rows are filtered with the previous batch's value; state is evicted and finished windows are emitted with this batch's value, which came from the previous batch's data. This batch's maximum event time only sets the next value.",
   svg: S("evt2", 250, "Steps of a micro-batch relative to the watermark",
     B(10, 30, 140, 64, "box", ["1 Read", "new rows"]) + A("evt2", "M150 62 L166 62") +
     B(167, 30, 140, 64, "pr", ["2 Drop late", "ts below old WM"]) + A("evt2", "M307 62 L323 62") +
     B(324, 30, 140, 64, "sp", ["3 Aggregate", "update state"]) + A("evt2", "M464 62 L480 62") +
-    B(481, 30, 140, 64, "fill", ["4 New WM", "max ts - delay"]) + A("evt2", "M621 62 L637 62") +
-    B(638, 30, 112, 64, "okf", ["5 Evict", "emit (append)"]) +
+    B(481, 30, 140, 64, "fill", ["4 Evict", "emit (append)"]) + A("evt2", "M621 62 L637 62") +
+    B(638, 30, 112, 64, "okf", ["5 Next WM", "max ts - delay"]) +
     T(237, 122, "old WM (previous batch)", "sm", "middle") +
     A("evt2", "M237 126 L237 98", "dash") +
     T(551, 122, "new WM (this batch)", "sm", "middle") +
     A("evt2", "M551 126 L551 98", "dash") +
-    T(694, 122, "uses new WM", "sm", "middle") +
+    T(694, 122, "for next batch", "sm", "middle") +
     B(10, 150, 740, 78, "box", ["Why two values: a row is judged against what was already promised downstream.", "Rows that arrive in the batch that moves the watermark are still counted,", "and the finished windows are emitted straight away. Later batches drop them."], false))
 },
 eventtime_batches: { t: "A real run, batch by batch", cap: "Threshold 10 minutes, tumbling 5-minute windows, one file per batch. The 12:03 and 12:04 rows share the batch in which the watermark moves to 12:20, so they are still counted; the 12:02 row arrives one batch later and is dropped (numRowsDroppedByWatermark = 1).",

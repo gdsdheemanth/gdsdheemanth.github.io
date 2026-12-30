@@ -1,6 +1,6 @@
 /* df section diagrams */
 Object.assign(FIGS, {
-df_plan: { t: "A DataFrame is a plan; an action runs it", cap: "Each transformation returns a new DataFrame holding a slightly bigger logical plan and runs nothing. An action asks Catalyst to analyze, optimize and plan the whole tree, then the scheduler runs one or more jobs.",
+df_plan: { t: "A DataFrame is a plan; an action runs it", cap: "Each transformation returns a new DataFrame holding a slightly bigger logical plan and runs nothing. Names and types are resolved as each step is built. An action asks Catalyst to optimize and plan the whole tree, then the scheduler runs one or more jobs.",
   svg: S("dfp1", 250, "Transformations build a plan, an action executes it",
     T(20, 22, "Transformations: build a logical plan, no job runs", "b") +
     B(20, 36, 120, 46, "box", ["read.parquet", "Scan"]) +
@@ -14,7 +14,7 @@ df_plan: { t: "A DataFrame is a plan; an action runs it", cap: "Each transformat
     A("dfp1", "M610 59 L638 59", "dash") +
     A("dfp1", "M690 82 L690 118", "acc") +
     T(20, 120, "Action: Catalyst plans the whole tree, then jobs run", "b") +
-    B(20, 134, 130, 54, "sp", ["Analyzer", "resolve names, types"]) +
+    B(20, 134, 130, 54, "sp", ["Analyzer", "done at each step"]) +
     A("dfp1", "M150 161 L178 161") +
     B(180, 134, 130, 54, "sp", ["Optimizer", "pushdown, pruning"]) +
     A("dfp1", "M310 161 L338 161") +

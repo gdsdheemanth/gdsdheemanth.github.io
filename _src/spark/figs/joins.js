@@ -58,7 +58,7 @@ joins_traps: { t: "Three silent ways a join changes the row count", cap: "Duplic
     T(632, 262, "keep the stored type", "sm", "middle")
   ) },
 
-joins_asof: { t: "Range joins and ASOF: match each trade to the latest earlier quote", cap: "A plain range condition makes Spark compare many pairs. ASOF JOIN keeps one match per left row: the closest right row at or before it. It is planned as a sort-merge on the equality key plus the ordering column. The quote at t=30 is in the future of every trade, so it is never chosen.",
+joins_asof: { t: "Range joins and ASOF: match each trade to the latest earlier quote", cap: "A plain range condition makes Spark compare many pairs. ASOF JOIN (Spark 4.3, behind spark.sql.join.asofJoin.enabled) keeps at most one match per left row: the closest right row at or before it. It is planned as a sort-merge on the equality key plus the ordering column. The quote at t=30 is in the future of every trade, so it is never chosen.",
   svg: S("jas1", 300, "Timeline of quotes and trades with ASOF matching",
     B(40, 36, 80, 40, "sp", ["quote", "t=1  p=10"]) +
     B(220, 36, 80, 40, "sp", ["quote", "t=10  p=11"]) +

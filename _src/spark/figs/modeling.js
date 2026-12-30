@@ -17,7 +17,7 @@ Object.assign(FIGS, {
    B(150,185,150,44,"sp",["trip t1","request 10 Feb"])+B(480,185,150,44,"sp",["trip t2","request 5 Mar"])+
    A("ms1","M225 185 L225 84","acc")+A("ms1","M555 185 L555 84","acc")+
    T(740,252,"interval: >= valid_from, < valid_to","sm","end")) },
- modeling_ride:{ t:"Ride-sharing model", cap:"Three fact tables at three grains share conformed dimensions. The payment and the driver snapshot are separate facts because their grain differs from the trip.",
+ modeling_ride:{ t:"Ride-sharing model", cap:"Four fact tables at four grains share conformed dimensions. The payment, the driver snapshot and the offer are separate facts because their grain differs from the trip.",
   svg:S("mr1",300,"Ride-sharing schema with trip, payment and driver daily facts and shared dimensions",
    B(285,110,190,70,"ka",["fact_trip","one row per requested trip"],true)+
    B(20,20,150,44,"fill",["dim_rider"])+B(205,20,150,44,"st",["dim_driver","Type 2"])+B(405,20,150,44,"fill",["dim_city"])+B(590,20,150,44,"fill",["dim_date"])+

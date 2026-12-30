@@ -26,8 +26,8 @@ arch_modes: { t: "Client mode and cluster mode", cap: "In client mode the driver
     T(459, 170, "can exit once the", "sm", "middle") +
     T(459, 186, "driver is running", "sm", "middle") +
     T(459, 218, "production batch jobs", "sm", "middle") +
-    T(459, 234, "driver restarts on failure", "sm", "middle") +
-    T(459, 250, "(YARN, Kubernetes)", "sm", "middle")
+    T(459, 234, "YARN can retry the driver", "sm", "middle") +
+    T(459, 250, "(Standalone: --supervise)", "sm", "middle")
   ) },
 
 arch_runtime: { t: "Inside the driver and an executor", cap: "Your code calls DataFrame methods; an action reaches the DAGScheduler, which cuts the plan into stages and hands task sets to the TaskScheduler. A SchedulerBackend talks to the cluster manager and sends serialized tasks to executors over RPC. Executors run tasks on a thread pool, keep blocks in their BlockManager and send results, metrics and heartbeats back.",

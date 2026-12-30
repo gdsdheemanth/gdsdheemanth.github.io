@@ -25,7 +25,7 @@ pyruntime_worker: { t: "One task with a Python function: daemon, worker and batc
     B(190, 70, 140, 44, "box", ["PythonRunner", "writer thread"]) +
     B(40, 126, 290, 44, "fill", ["Reader: ColumnarBatch / rows", "back into the plan"]) +
     pyC(450, 30, 290, 150, "st", "Python, same host") +
-    B(470, 56, 250, 38, "box", ["pyspark.daemon", "listens, forks one worker per task slot"]) +
+    B(470, 56, 250, 38, "box", ["pyspark.daemon", "listens, forks a worker per task"]) +
     B(470, 114, 250, 54, "pr", ["worker.py (reused across tasks)", "deserialize, run your function, serialize"]) +
     A("pyw1", "M530 94 L530 112", "dash") +
     T(540, 107, "fork", "sm") +
@@ -34,7 +34,7 @@ pyruntime_worker: { t: "One task with a Python function: daemon, worker and batc
     A("pyw1", "M468 160 L332 160", "acc") +
     T(400, 176, "result batches", "sm", "middle") +
     B(20, 210, 350, 100, "box", ["Pickle path (BatchEvalPython)", "rows pickled in batches", "cloudpickle ships the function itself"]) +
-    B(390, 210, 350, 100, "okf", ["Arrow path (ArrowEvalPython)", "columnar batches, 10,000 rows by default", "pandas UDF, Arrow UDF, toPandas"])
+    B(390, 210, 350, 100, "okf", ["Arrow path (ArrowEvalPython)", "columnar batches, 10,000 rows by default", "pandas UDF, Arrow UDF, optimized UDF"])
   ) },
 
 pyruntime_ship: { t: "Getting the same Python onto every executor", cap: "A zip given to --py-files is added to sys.path of each worker, which is enough for pure Python. A packed environment given to --archives is unpacked into each container's working directory under the name after the #, and PYSPARK_PYTHON points at the interpreter inside it.",

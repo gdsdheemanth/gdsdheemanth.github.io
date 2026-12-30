@@ -36,7 +36,7 @@ statestore_maint: { t: "The maintenance loop on each executor", cap: "A backgrou
   svg: S("ssm1", 250, "State store maintenance loop",
     B(20, 40, 150, 56, "sp", ["Maintenance timer", "every 60 s"]) +
     A("ssm1", "M170 68 L198 68") +
-    B(200, 40, 160, 56, "box", ["For each store", "2 threads by default"]) +
+    B(200, 40, 160, 56, "box", ["For each store", "2 or cores/4 threads"]) +
     A("ssm1", "M360 68 L388 68") +
     B(390, 20, 170, 40, "fill", ["Snapshot due?", "or lagging"]) +
     B(390, 76, 170, 40, "fill", ["Old versions?", "past retention"]) +

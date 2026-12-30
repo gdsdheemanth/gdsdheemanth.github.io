@@ -41,7 +41,7 @@ partition_files: { t: "Why output file counts multiply", cap: "Each write task c
     T(20, 22, "Before: tasks hold mixed dates", "b") +
     (function(){ var s = ""; for (var r = 0; r < 4; r++) { s += T(20, 66 + r * 40, "task " + r, "sm"); for (var c = 0; c < 5; c++) { s += B(80 + c * 56, 46 + r * 40, 50, 30, "ka", ["d" + c], false); } } return s; })() +
     T(80, 218, "4 tasks x 5 dates = 20 small files", "sm") +
-    T(400, 22, "After repartition(dt): one task per date", "b") +
+    T(400, 22, "After repartition(dt): each date in one task", "b") +
     (function(){ var s = ""; for (var r = 0; r < 4; r++) { s += T(400, 66 + r * 40, "task " + r, "sm"); for (var c = 0; c < 5; c++) { if (c % 4 === r || (r === 0 && c === 4)) { s += B(460 + c * 56, 46 + r * 40, 50, 30, "okf", ["d" + c], false); } } } return s; })() +
     T(460, 218, "5 dates = 5 files (task 0 writes two)", "sm") +
     B(20, 246, 720, 54, "fill", ["Files = write tasks x partition values per task. Fix it before the write, not after:", "repartition(dt), or REBALANCE(dt), or spark.sql.files.maxRecordsPerFile to cap size"])
@@ -53,7 +53,7 @@ partition_persist: { t: "Persist, local checkpoint and reliable checkpoint", cap
     B(266, 14, 226, 40, "ka", ["localCheckpoint()"]) +
     B(512, 14, 228, 40, "okf", ["checkpoint()"]) +
     B(20, 70, 226, 56, "box", ["Stored on executors", "memory, then local disk"]) +
-    B(266, 70, 226, 56, "box", ["Stored on executors", "disk or memory, no replication"]) +
+    B(266, 70, 226, 56, "box", ["Stored on executors", "memory + disk, no replication"]) +
     B(512, 70, 228, 56, "box", ["Stored in checkpoint dir", "HDFS, S3 API, shared volume"]) +
     B(20, 142, 226, 56, "fill", ["Lineage kept", "plan still contains the source"]) +
     B(266, 142, 226, 56, "fill", ["Lineage cut", "plan starts at the stored RDD"]) +

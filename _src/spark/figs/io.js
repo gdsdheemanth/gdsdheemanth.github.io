@@ -19,7 +19,7 @@ io_skip: { t: "What a filtered Parquet read skips, layer by layer", cap: "Each l
     B(260, 142, 112, 54, "fill", ["Row group 2", "600k - 900k"]) +
     B(380, 142, 112, 54, "fill", ["Row group 3", "900k - 1.2M"]) +
     B(500, 142, 112, 54, "okf", ["Row group 4", "1.2M - 1.5M"]) +
-    B(620, 142, 112, 54, "fill", ["Row group 5", "1.5M - 1.8M"]) +
+    B(620, 142, 112, 54, "fill", ["Row group 5", "1.51M - 1.8M"]) +
     T(260, 218, "skipped: 1,500,000 is outside min/max", "sm", "middle") +
     A("io1", "M556 198 L556 236", "acc") +
     T(566, 232, "read this one", "sm") +

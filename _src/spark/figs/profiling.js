@@ -12,7 +12,7 @@ profiling_ladder: { t: "From symptom to tool", cap: "Start with the Spark UI. On
     B(270, 100, 220, 56, "pr", ["Task stuck, no progress", "2 or 3 thread dumps"]) +
     B(520, 100, 220, 56, "pr", ["Heap full or OOM", "heap dump, Eclipse MAT"]) +
     T(20, 186, "Python side", "sm") +
-    B(20, 194, 220, 56, "st", ["Python UDF slow", "spark.profile perf"]) +
+    B(20, 194, 220, 56, "st", ["Python UDF slow", "udf.profiler = perf"]) +
     B(270, 194, 220, 56, "st", ["Python memory grows", "memory profiler, memray"]) +
     B(520, 194, 220, 56, "st", ["Driver code slow", "cProfile or py-spy"]) +
     T(380, 280, "Profile one executor or one UDF at a time; whole-cluster profiling costs more than it teaches.", "sm", "middle")
@@ -34,7 +34,7 @@ profiling_flame: { t: "Reading an executor flame graph", cap: "Each box is a sta
     A("pff1", "M120 56 L120 66", "acc") +
     T(450, 90, "sorting and spilling", "sm", "middle") +
     T(642, 160, "time in Python workers", "sm", "middle") +
-    T(380, 24, "samples taken about every 10 ms per thread; width = time", "sm", "middle")
+    T(380, 24, "samples taken every few ms per thread; width = time", "sm", "middle")
   ) },
 
 profiling_udf: { t: "Where each Python tool attaches", cap: "A Python UDF runs in a separate worker process fed with Arrow batches. The unified profiler wraps the UDF function inside that worker and ships the result back to the driver, keyed by UDF id.",

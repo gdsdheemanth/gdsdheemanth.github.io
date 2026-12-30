@@ -24,7 +24,7 @@ aqe_loop: { t: "The AQE re-planning loop", cap: "AQE cuts the physical plan into
     T(380, 274, "Shown in the SQL tab after the query ends: AQEShuffleRead, ShuffleQueryStage, changed join operators", "sm", "middle")
   ) },
 
-aqe_coalesce: { t: "Coalescing post-shuffle partitions", cap: "The shuffle was planned with 12 reduce partitions, most of them tiny. AQE sees the real sizes and merges adjacent partitions up to the advisory size (64 MB by default), so 4 tasks run instead of 12. Only neighbours merge, and the count can never grow above the planned number.",
+aqe_coalesce: { t: "Coalescing post-shuffle partitions", cap: "The shuffle was planned with 12 reduce partitions, most of them tiny. AQE sees the real sizes and merges adjacent partitions up to the advisory size (64 MB by default; the picture assumes about 20 MB), so 4 tasks run instead of 12. Only neighbours merge, and the count can never grow above the planned number.",
   svg: S("aqc1", 290, "Coalescing small shuffle partitions into fewer tasks",
     T(20, 26, "As planned: spark.sql.shuffle.partitions = 12 reduce tasks", "b") +
     (function(){ var s = "", w = [8, 5, 3, 9, 4, 6, 2, 7, 5, 3, 8, 6]; for (var i = 0; i < 12; i++) { s += B(20 + i * 60, 40, 54, 44, "box", ["P" + i, w[i] + " MB"], false); } return s; })() +

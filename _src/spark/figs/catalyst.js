@@ -57,7 +57,7 @@ catalyst_rules: { t: "What the optimizer did to the join query", cap: "Left: the
     A("car1", "M480 190 L480 212") +
     A("car1", "M675 190 L675 212") +
     B(395, 214, 170, 50, "okf", ["Scan orders", "3 columns, IsNotNull"], false) +
-    B(600, 214, 150, 50, "okf", ["Scan users", "2 columns, pushed"], false) +
+    B(600, 214, 150, 50, "okf", ["Scan users", "3 columns, pushed"], false) +
     T(380, 296, "PushDownPredicates moved the filter, InferFiltersFromConstraints added the null checks,", "sm", "middle") +
     T(380, 314, "ColumnPruning and CollapseProject trimmed the columns.", "sm", "middle")
   ) },

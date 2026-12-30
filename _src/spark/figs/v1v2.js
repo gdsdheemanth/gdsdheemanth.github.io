@@ -43,7 +43,7 @@ v1v2_apilayers: { t: "From RDD to DataFrame to Dataset", cap: "Each step gave th
     T(380, 310, "RDDs remain the low-level layer under every one of them", "sm", "middle")
   ) },
 
-v1v2_streaming: { t: "DStreams versus Structured Streaming", cap: "A DStream program is a recurring batch job written with RDD code; time means arrival time. Structured Streaming runs the same DataFrame query the batch API would, incrementalized by Catalyst, with event time, watermarks and exactly-once file and Kafka sinks as first-class features.",
+v1v2_streaming: { t: "DStreams versus Structured Streaming", cap: "A DStream program is a recurring batch job written with RDD code; time means arrival time. Structured Streaming runs the same DataFrame query the batch API would, incrementalized by Catalyst, with event time, watermarks and an exactly-once file sink as first-class features.",
   svg: S("v12s1", 330, "Spark Streaming DStreams compared with Structured Streaming",
     T(20, 22, "Spark Streaming (DStreams, 1.x era)", "b") +
     B(20, 36, 120, 56, "box", ["Input stream", "socket, Kafka"]) +

@@ -18,7 +18,7 @@ agg_choose: { t: "Which aggregate operator the planner picks", cap: "The planner
     T(500, 222, "if false, SortAggregate is used", "sm")
   ) },
 
-agg_distinct: { t: "Two count(DISTINCT) columns: the Expand operator", cap: "Expand copies every input row once per distinct column, nulling the other columns and tagging the copy with a group id. A first aggregation removes duplicates per (key, value, gid), then partial counts use FILTER on the gid. The data that reaches the shuffle is multiplied by the number of distinct columns.",
+agg_distinct: { t: "Two count(DISTINCT) columns: the Expand operator", cap: "Expand copies every input row once per distinct column, nulling the other columns and tagging the copy with a group id. A first aggregation removes duplicates per (key, value, gid), then the final aggregation counts with FILTER on the gid. The data that reaches the shuffle is multiplied by the number of distinct columns.",
   svg: S("aggd1", 270, "Expand operator for multiple distinct aggregates",
     B(20, 40, 130, 70, "box", ["Input row", "k=1  a=x  b=y"]) +
     A("aggd1", "M150 75 L190 75") +
