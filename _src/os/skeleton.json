@@ -1,0 +1,884 @@
+[
+ {
+  "part": [
+   "Start here",
+   "spark",
+   "The study plan, the free learning resources, the hands-on lab project and how to use this guide."
+  ],
+  "id": "start",
+  "t": "The plan: 16-week roadmap and free resources",
+  "d": "How to use this guide, a week-by-week plan, the best free videos, books, labs and blogs, and a way to practise every topic.",
+  "groups": []
+ },
+ {
+  "part": [
+   "Start here",
+   "spark",
+   "The study plan, the free learning resources, the hands-on lab project and how to use this guide."
+  ],
+  "id": "labs",
+  "t": "The lab project: build a tiny Unix toolkit",
+  "d": "A hands-on project that uses the whole course: a shell, a process viewer, a memory allocator and a container built from scratch.",
+  "groups": []
+ },
+ {
+  "part": [
+   "Foundations",
+   "stream",
+   "What an operating system does, Linux from the command line, and C plus system calls so you can talk to the kernel."
+  ],
+  "id": "osintro",
+  "t": "How a computer and an operating system work",
+  "d": "Hardware in a nutshell, what the kernel does, the boundary between user space and kernel space, and what happens from power-on to login.",
+  "groups": [
+   {
+    "t": "What an operating system does",
+    "topics": [
+     {
+      "t": "What an OS is: resource manager, abstraction layer and referee",
+      "sub": "Virtualizing CPU, memory and disk; why every program does not talk to the hardware directly"
+     },
+     {
+      "t": "Computer hardware in 30 minutes: CPU, registers, caches, RAM, buses and storage",
+      "sub": "Latency numbers every programmer should know, the memory hierarchy"
+     },
+     {
+      "t": "Kernel space, user space, privilege rings and system calls",
+      "sub": "Modes of the CPU, the syscall instruction, why the boundary exists"
+     },
+     {
+      "t": "Kernel designs: monolithic, microkernel, hybrid and unikernel",
+      "sub": "Linux, Minix, XNU, NT, seL4 and the trade-offs"
+     },
+     {
+      "t": "A short history and map of operating systems: Unix, Linux, BSD, Windows and macOS",
+      "sub": "Which ideas came from where; distributions and what makes one"
+     }
+    ]
+   },
+   {
+    "t": "From power button to login",
+    "topics": [
+     {
+      "t": "The boot process: firmware, UEFI, bootloader, kernel and init",
+      "sub": "BIOS vs UEFI, GRUB, initramfs, PID 1"
+     },
+     {
+      "t": "Interrupts, exceptions and traps: how the CPU hands control to the kernel",
+      "sub": "Interrupt vectors, top and bottom halves, timer ticks"
+     },
+     {
+      "t": "The Linux kernel: source tree, modules, versions and how to read it",
+      "sub": "LTS kernels, uname, lsmod, a first look at kernel code"
+     },
+     {
+      "t": "Setting up a practice lab: Linux VM, Docker, Lima and a cloud shell",
+      "sub": "Apple silicon notes, what runs where, snapshots"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Foundations",
+   "stream",
+   "What an operating system does, Linux from the command line, and C plus system calls so you can talk to the kernel."
+  ],
+  "id": "linuxcli",
+  "t": "Linux from the command line",
+  "d": "The shell, the filesystem, permissions, text-processing pipelines, scripting and SSH: the daily toolkit of every engineer.",
+  "groups": [
+   {
+    "t": "The shell and the filesystem",
+    "topics": [
+     {
+      "t": "The shell: bash vs zsh, prompts, history, globbing, quoting and expansion",
+      "sub": "How the shell parses a line before running it"
+     },
+     {
+      "t": "The filesystem hierarchy: /etc, /var, /usr, /proc, /dev and /tmp",
+      "sub": "FHS, what lives where, everything is a file"
+     },
+     {
+      "t": "Working with files: copy, move, links (hard vs symbolic), find and locate",
+      "sub": "Inodes as seen from the shell, find expressions, fd"
+     },
+     {
+      "t": "Permissions: users, groups, chmod, umask, setuid, setgid and the sticky bit",
+      "sub": "Octal and symbolic modes, ACL pointer"
+     },
+     {
+      "t": "Viewing and editing text: less, head, tail, vim and nano basics",
+      "sub": "Enough vim to survive on a server"
+     }
+    ]
+   },
+   {
+    "t": "Text processing and pipelines",
+    "topics": [
+     {
+      "t": "Streams, redirection, pipes and exit codes",
+      "sub": "stdin, stdout, stderr, file descriptors 0 to 2, $?"
+     },
+     {
+      "t": "grep, sed, awk and cut for everyday text processing",
+      "sub": "Realistic log-file examples"
+     },
+     {
+      "t": "sort, uniq, xargs, tee, jq and building one-liners",
+      "sub": "Pipeline design, counting and ranking patterns"
+     },
+     {
+      "t": "Regular expressions that work in grep, sed and Python",
+      "sub": "BRE vs ERE vs PCRE, greedy matching, common traps"
+     }
+    ]
+   },
+   {
+    "t": "Scripting and remote work",
+    "topics": [
+     {
+      "t": "Bash scripting: variables, conditionals, loops, functions and arguments",
+      "sub": "Quoting rules, arrays, here-documents"
+     },
+     {
+      "t": "Writing robust scripts: set -euo pipefail, traps, ShellCheck and idempotency",
+      "sub": "Failure handling, temp files, portable vs bash-only"
+     },
+     {
+      "t": "Jobs, signals, nohup, tmux and screen",
+      "sub": "Foreground and background, SIGHUP, surviving a closed terminal"
+     },
+     {
+      "t": "SSH: keys, config, agent, port forwarding, scp and rsync",
+      "sub": "ed25519 keys, jump hosts, tunnels"
+     },
+     {
+      "t": "Package managers, Makefiles, cron and environment variables",
+      "sub": "apt, dnf, brew, PATH, dotfiles"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Foundations",
+   "stream",
+   "What an operating system does, Linux from the command line, and C plus system calls so you can talk to the kernel."
+  ],
+  "id": "cprog",
+  "t": "Programming the OS: C and system calls",
+  "d": "Just enough C to read kernel-adjacent code, then the system calls for files, processes, signals, pipes and sockets, with a tiny shell as the capstone.",
+  "groups": [
+   {
+    "t": "C for systems programming",
+    "topics": [
+     {
+      "t": "Why C: compiling, linking, headers and the toolchain (gcc, clang, make)",
+      "sub": "Preprocessor, object files, static and dynamic linking, ELF"
+     },
+     {
+      "t": "Pointers, arrays, structs and the memory layout of a C program",
+      "sub": "Stack, heap, data, text segments; sizeof and alignment"
+     },
+     {
+      "t": "Manual memory management: malloc, free, leaks and use-after-free",
+      "sub": "Ownership conventions, common bug patterns"
+     },
+     {
+      "t": "Debugging with gdb, Valgrind and AddressSanitizer",
+      "sub": "Breakpoints, core files, sanitizers on macOS and Linux"
+     }
+    ]
+   },
+   {
+    "t": "System calls in practice",
+    "topics": [
+     {
+      "t": "Files and file descriptors: open, read, write, close and dup2",
+      "sub": "Descriptor table, offsets, O_* flags, short reads and writes"
+     },
+     {
+      "t": "Processes: fork, exec, wait and writing a tiny shell",
+      "sub": "The fork-exec pattern, building a minimal command loop"
+     },
+     {
+      "t": "Signals: handling, masking and writing safe handlers",
+      "sub": "SIGINT, SIGCHLD, SIGTERM vs SIGKILL, async-signal-safety"
+     },
+     {
+      "t": "Pipes, FIFOs and redirection built from system calls",
+      "sub": "How the shell implements the pipe symbol"
+     },
+     {
+      "t": "Sockets: a TCP echo server in C",
+      "sub": "socket, bind, listen, accept; bridge to the networking course"
+     },
+     {
+      "t": "How a system call really works: libc wrappers, vDSO, errno and strace",
+      "sub": "From the syscall table to the kernel entry point"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Core operating system concepts",
+   "kafka",
+   "Processes, scheduling, synchronisation, memory, files and I/O: the ideas every OS course and interview covers."
+  ],
+  "id": "procs",
+  "t": "Processes and threads",
+  "d": "What a process is, how it is created and destroyed, how processes talk to each other, and how threads differ.",
+  "groups": [
+   {
+    "t": "Processes",
+    "topics": [
+     {
+      "t": "What a process is: address space, PCB, registers and lifecycle states",
+      "sub": "Running, ready, blocked, zombie; /proc/PID"
+     },
+     {
+      "t": "Process creation: fork, copy-on-write, exec and clone",
+      "sub": "Why fork is cheap, vfork, posix_spawn"
+     },
+     {
+      "t": "Zombies, orphans, init, process groups and sessions",
+      "sub": "Reaping children, daemons, controlling terminals"
+     },
+     {
+      "t": "Inter-process communication: pipes, shared memory, message queues, sockets and signals",
+      "sub": "Choosing an IPC mechanism"
+     },
+     {
+      "t": "Context switching: what it costs and how it works",
+      "sub": "Saved state, cache and TLB effects, measuring switches"
+     }
+    ]
+   },
+   {
+    "t": "Threads",
+    "topics": [
+     {
+      "t": "Threads vs processes: user threads, kernel threads, 1:1 and M:N models",
+      "sub": "What is shared and what is private"
+     },
+     {
+      "t": "POSIX threads in C, and how the JVM and Python map onto them",
+      "sub": "pthread_create, joins, the GIL and virtual threads in context"
+     },
+     {
+      "t": "Thread pools, thread-local storage and the true cost of a thread",
+      "sub": "Stack size, creation cost, oversubscription"
+     },
+     {
+      "t": "Coroutines, green threads and async runtimes compared with OS threads",
+      "sub": "Event loops, Go goroutines, Java virtual threads, asyncio"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Core operating system concepts",
+   "kafka",
+   "Processes, scheduling, synchronisation, memory, files and I/O: the ideas every OS course and interview covers."
+  ],
+  "id": "sched",
+  "t": "CPU scheduling",
+  "d": "How the kernel decides which task runs next, from textbook algorithms to the Linux scheduler and NUMA machines.",
+  "groups": [
+   {
+    "t": "Scheduling theory",
+    "topics": [
+     {
+      "t": "Scheduling goals and metrics: throughput, latency, fairness and response time",
+      "sub": "Turnaround, waiting and response time with worked examples"
+     },
+     {
+      "t": "FCFS, SJF, round robin and priority scheduling",
+      "sub": "Gantt charts, starvation, aging"
+     },
+     {
+      "t": "Multilevel feedback queues and how interactive tasks are favoured",
+      "sub": "The classic Unix design"
+     },
+     {
+      "t": "Real-time scheduling: rate-monotonic, EDF and priority inversion",
+      "sub": "The Mars Pathfinder bug, priority inheritance"
+     }
+    ]
+   },
+   {
+    "t": "Schedulers in real systems",
+    "topics": [
+     {
+      "t": "The Linux scheduler: CFS, EEVDF, nice values and policies",
+      "sub": "vruntime, SCHED_OTHER, FIFO, RR, DEADLINE"
+     },
+     {
+      "t": "Multicore scheduling: load balancing, CPU affinity and NUMA",
+      "sub": "Run queues per CPU, cache affinity, taskset and numactl"
+     },
+     {
+      "t": "Control groups and CPU limits: shares, quotas and throttling",
+      "sub": "Why containers get throttled"
+     },
+     {
+      "t": "Windows and macOS schedulers compared with Linux",
+      "sub": "Quantum, priority boosts, QoS classes"
+     },
+     {
+      "t": "Measuring scheduling: run queues, load average, context switches and steal time",
+      "sub": "Reading vmstat and pidstat; noisy neighbours in the cloud"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Core operating system concepts",
+   "kafka",
+   "Processes, scheduling, synchronisation, memory, files and I/O: the ideas every OS course and interview covers."
+  ],
+  "id": "sync",
+  "t": "Concurrency and synchronisation",
+  "d": "Race conditions, locks, semaphores, deadlocks and memory models, with the bugs they cause in real programs.",
+  "groups": [
+   {
+    "t": "Races and the building blocks of locking",
+    "topics": [
+     {
+      "t": "The critical-section problem, race conditions and atomicity",
+      "sub": "A bank-account race reproduced in C"
+     },
+     {
+      "t": "Hardware support: atomics, compare-and-swap and memory barriers",
+      "sub": "Test-and-set, LL/SC, cache coherence in one page"
+     },
+     {
+      "t": "Mutexes, spinlocks and futexes",
+      "sub": "When to spin, when to sleep, how futex avoids syscalls"
+     },
+     {
+      "t": "Semaphores and condition variables",
+      "sub": "Signalling vs mutual exclusion, spurious wakeups"
+     },
+     {
+      "t": "Readers-writer locks and the classic problems: producer-consumer and dining philosophers",
+      "sub": "Bounded buffer implementation"
+     }
+    ]
+   },
+   {
+    "t": "Hard problems in concurrency",
+    "topics": [
+     {
+      "t": "Deadlock: the four conditions, detection, prevention and the Banker's algorithm",
+      "sub": "Lock ordering, timeouts, wait-for graphs"
+     },
+     {
+      "t": "Livelock, starvation and fairness",
+      "sub": "Examples and fixes"
+     },
+     {
+      "t": "Memory models: reordering, visibility and why volatile is not enough",
+      "sub": "Happens-before in C11, Java and x86 vs ARM"
+     },
+     {
+      "t": "Lock-free structures, RCU and when not to use locks",
+      "sub": "ABA problem, read-mostly data in the kernel"
+     },
+     {
+      "t": "Finding concurrency bugs: ThreadSanitizer, Helgrind and stress testing",
+      "sub": "Reproducing heisenbugs"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Core operating system concepts",
+   "kafka",
+   "Processes, scheduling, synchronisation, memory, files and I/O: the ideas every OS course and interview covers."
+  ],
+  "id": "mem",
+  "t": "Memory management",
+  "d": "Virtual memory, paging, page faults, allocators and the out-of-memory killer: what really happens when a program uses RAM.",
+  "groups": [
+   {
+    "t": "Virtual memory",
+    "topics": [
+     {
+      "t": "Why virtual memory exists: isolation, relocation and overcommit",
+      "sub": "Address spaces, protection, lazy allocation"
+     },
+     {
+      "t": "Paging and multi-level page tables",
+      "sub": "Translating an address by hand, x86-64 and ARM64"
+     },
+     {
+      "t": "The TLB and the real cost of address translation",
+      "sub": "Hit rates, huge pages preview, context-switch flushes"
+     },
+     {
+      "t": "Page faults, demand paging and copy-on-write",
+      "sub": "Minor vs major faults, measuring them"
+     },
+     {
+      "t": "Page replacement: LRU, clock and thrashing",
+      "sub": "Working sets, Belady's anomaly"
+     },
+     {
+      "t": "Swap, zram and memory compression",
+      "sub": "When swap helps and when it hurts"
+     }
+    ]
+   },
+   {
+    "t": "Memory in a running Linux system",
+    "topics": [
+     {
+      "t": "The layout of a Linux process: stack, heap, mmap regions and brk",
+      "sub": "Reading /proc/PID/maps and pmap"
+     },
+     {
+      "t": "Allocators: how malloc works, and glibc vs jemalloc vs tcmalloc",
+      "sub": "Arenas, fragmentation, why RSS never shrinks"
+     },
+     {
+      "t": "mmap, shared memory and memory-mapped files",
+      "sub": "Anonymous vs file-backed, use in databases and Kafka"
+     },
+     {
+      "t": "Huge pages and NUMA memory placement",
+      "sub": "THP pros and cons, numactl"
+     },
+     {
+      "t": "Reading memory numbers: RSS, VSZ, PSS, cached and available",
+      "sub": "free, smem, /proc/meminfo, what the numbers mean"
+     },
+     {
+      "t": "The OOM killer, cgroup memory limits and memory leaks",
+      "sub": "oom_score, dmesg messages, heaptrack"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Core operating system concepts",
+   "kafka",
+   "Processes, scheduling, synchronisation, memory, files and I/O: the ideas every OS course and interview covers."
+  ],
+  "id": "fs",
+  "t": "File systems and storage",
+  "d": "Inodes, journaling, the page cache, SSD internals, RAID and volumes: how data is stored and why fsync matters.",
+  "groups": [
+   {
+    "t": "File system concepts",
+    "topics": [
+     {
+      "t": "The VFS layer, inodes, directories and links",
+      "sub": "Everything a path lookup does"
+     },
+     {
+      "t": "Block allocation and the ext4 layout",
+      "sub": "Extents, block groups, superblock, reading with debugfs"
+     },
+     {
+      "t": "Journaling, copy-on-write and crash consistency",
+      "sub": "ext4 journal modes, btrfs and ZFS, fsck"
+     },
+     {
+      "t": "Other file systems: XFS, btrfs, ZFS, APFS and NTFS compared",
+      "sub": "When to choose which"
+     },
+     {
+      "t": "The page cache, write-back and why fsync and durability matter",
+      "sub": "Dirty pages, O_DIRECT, lost writes, database implications"
+     }
+    ]
+   },
+   {
+    "t": "Storage devices and volumes",
+    "topics": [
+     {
+      "t": "HDD, SSD and NVMe internals: the FTL, TRIM and wear levelling",
+      "sub": "Write amplification, queue depth, latency vs throughput"
+     },
+     {
+      "t": "RAID levels and their failure modes",
+      "sub": "0, 1, 5, 6, 10; rebuild times; why RAID is not a backup"
+     },
+     {
+      "t": "Partitions, LVM, mounting and /etc/fstab",
+      "sub": "Growing volumes online, UUIDs"
+     },
+     {
+      "t": "Network and distributed file systems: NFS, object stores and HDFS compared with POSIX",
+      "sub": "Semantics that differ, eventual consistency"
+     },
+     {
+      "t": "I/O schedulers and benchmarking with fio",
+      "sub": "Reading IOPS, bandwidth and latency percentiles"
+     },
+     {
+      "t": "Snapshots, backups and recovering deleted data",
+      "sub": "rsync, restic, LVM and ZFS snapshots"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Core operating system concepts",
+   "kafka",
+   "Processes, scheduling, synchronisation, memory, files and I/O: the ideas every OS course and interview covers."
+  ],
+  "id": "io",
+  "t": "I/O, devices and high-performance I/O",
+  "d": "How the CPU talks to devices, and the techniques servers use to handle thousands of connections: epoll, io_uring and zero-copy.",
+  "groups": [
+   {
+    "t": "Talking to devices",
+    "topics": [
+     {
+      "t": "Ports, memory-mapped I/O, interrupts and DMA",
+      "sub": "Polling vs interrupt-driven I/O"
+     },
+     {
+      "t": "Device drivers, /dev, udev and kernel modules",
+      "sub": "Character vs block devices, writing a hello-world module"
+     },
+     {
+      "t": "Terminals, TTYs and pseudo-terminals",
+      "sub": "Why ssh and docker exec need a pty"
+     }
+    ]
+   },
+   {
+    "t": "Fast I/O for servers",
+    "topics": [
+     {
+      "t": "Blocking vs non-blocking I/O and the select, poll and epoll family",
+      "sub": "Readiness notification, edge vs level triggered"
+     },
+     {
+      "t": "io_uring and asynchronous file I/O",
+      "sub": "Submission and completion rings"
+     },
+     {
+      "t": "Zero-copy I/O: sendfile, splice and mmap",
+      "sub": "Why Kafka and nginx are fast"
+     },
+     {
+      "t": "The C10K problem: how nginx, Node.js and Netty serve many connections",
+      "sub": "Event loops vs thread-per-connection"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Linux in practice",
+   "prep",
+   "Administration, performance troubleshooting, containers and virtualisation on a real Linux machine."
+  ],
+  "id": "sysadmin",
+  "t": "Linux administration",
+  "d": "Users, services, packages, logs, disks, boot recovery and automation: the skills to run Linux servers.",
+  "groups": [
+   {
+    "t": "Users, services and software",
+    "topics": [
+     {
+      "t": "Users, groups, sudo and PAM",
+      "sub": "Service accounts, /etc/passwd, shadow, least privilege"
+     },
+     {
+      "t": "systemd: units, targets, services and journalctl",
+      "sub": "Writing a unit file, dependencies, restart policies"
+     },
+     {
+      "t": "Package management with apt and dnf, repositories and building from source",
+      "sub": "Pinning versions, signatures, containers as an alternative"
+     },
+     {
+      "t": "Logging: syslog, journald and logrotate",
+      "sub": "Structured logs, retention, shipping to central systems"
+     },
+     {
+      "t": "Scheduling work: cron, systemd timers and at",
+      "sub": "Environments, overlaps, monitoring jobs"
+     }
+    ]
+   },
+   {
+    "t": "Disks, boot and the host",
+    "topics": [
+     {
+      "t": "Adding and managing disks: partitions, file systems and mounts in practice",
+      "sub": "A full worked example on a cloud VM"
+     },
+     {
+      "t": "Boot problems and recovery: GRUB, rescue mode and initramfs",
+      "sub": "Fixing a machine that will not start"
+     },
+     {
+      "t": "Host networking basics: ip, ss, DNS resolution and firewall front ends",
+      "sub": "Enough to debug a server before the networking course"
+     },
+     {
+      "t": "Kernel and resource settings: sysctl, ulimit and limits.conf",
+      "sub": "File descriptors, vm.* and net.* knobs"
+     },
+     {
+      "t": "Automation: Ansible, cloud-init and golden images",
+      "sub": "Idempotent configuration and immutable infrastructure"
+     },
+     {
+      "t": "Backups, monitoring and a server-hardening checklist",
+      "sub": "A first-day checklist for any new server"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Linux in practice",
+   "prep",
+   "Administration, performance troubleshooting, containers and virtualisation on a real Linux machine."
+  ],
+  "id": "perf",
+  "t": "Performance analysis and troubleshooting",
+  "d": "A method for finding bottlenecks, the core tools (top to eBPF), and playbooks for the incidents that happen most.",
+  "groups": [
+   {
+    "t": "Method and the core tools",
+    "topics": [
+     {
+      "t": "A performance method: the USE method, load average and saturation",
+      "sub": "Utilization, saturation, errors per resource"
+     },
+     {
+      "t": "top, htop, vmstat, iostat, sar and pidstat",
+      "sub": "Reading each column that matters"
+     },
+     {
+      "t": "The /proc and /sys filesystems",
+      "sub": "Where the tools get their numbers"
+     },
+     {
+      "t": "strace, ltrace and lsof: seeing what a program asks the kernel",
+      "sub": "Finding a hung process, missing files, slow syscalls"
+     }
+    ]
+   },
+   {
+    "t": "Profiling, tracing and playbooks",
+    "topics": [
+     {
+      "t": "perf, flame graphs and CPU profiling",
+      "sub": "Sampling vs tracing, reading a flame graph"
+     },
+     {
+      "t": "eBPF, bpftrace and the BCC tools",
+      "sub": "One-liners for disk latency, TCP retransmits, slow files"
+     },
+     {
+      "t": "Core dumps and post-mortem debugging with gdb",
+      "sub": "Enabling cores, getting a backtrace"
+     },
+     {
+      "t": "Playbook: high CPU, memory growth and a process that hangs",
+      "sub": "A step-by-step investigation"
+     },
+     {
+      "t": "Playbook: disk full, slow disk and inode exhaustion",
+      "sub": "df, du, iostat, lsof deleted files"
+     },
+     {
+      "t": "Benchmarking honestly: sysbench, fio and common mistakes",
+      "sub": "Warm-up, variance, coordinated omission"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Linux in practice",
+   "prep",
+   "Administration, performance troubleshooting, containers and virtualisation on a real Linux machine."
+  ],
+  "id": "containers",
+  "t": "Containers, virtualisation and the kernel",
+  "d": "Namespaces and cgroups, how Docker really works, hypervisors, and what this means for Kubernetes nodes.",
+  "groups": [
+   {
+    "t": "Isolation primitives",
+    "topics": [
+     {
+      "t": "Namespaces: pid, mount, network, uts, ipc and user",
+      "sub": "Seeing them with lsns, entering with nsenter"
+     },
+     {
+      "t": "cgroups v2: limits, accounting and the CPU and memory controllers",
+      "sub": "Writing limits by hand"
+     },
+     {
+      "t": "Container images, OCI layers and overlayfs",
+      "sub": "How an image becomes a root filesystem"
+     },
+     {
+      "t": "Build a container from scratch with unshare, chroot and cgroups",
+      "sub": "A working mini-container in a shell script"
+     }
+    ]
+   },
+   {
+    "t": "Virtual machines and orchestration",
+    "topics": [
+     {
+      "t": "Hypervisors: type 1 and 2, KVM, QEMU, Firecracker and gVisor",
+      "sub": "Hardware virtualisation, paravirtual drivers"
+     },
+     {
+      "t": "Containers vs virtual machines: isolation, density and security trade-offs",
+      "sub": "When each is the right tool"
+     },
+     {
+      "t": "Docker internals: containerd, runc and the container lifecycle",
+      "sub": "What docker run does, step by step"
+     },
+     {
+      "t": "Kubernetes at the node level: kubelet, requests, limits, throttling and OOMKilled",
+      "sub": "How resource settings map to cgroups"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Beyond Linux",
+   "stream",
+   "Windows, macOS, mobile and embedded systems, and how the OS shapes data and AI platforms."
+  ],
+  "id": "otheros",
+  "t": "Windows, macOS and other operating systems",
+  "d": "How the other major operating systems are built, so you can work across machines and answer comparison questions.",
+  "groups": [
+   {
+    "t": "Desktop and server operating systems",
+    "topics": [
+     {
+      "t": "Windows architecture: the NT kernel, registry, services and processes",
+      "sub": "Task Manager, handles, Sysinternals"
+     },
+     {
+      "t": "PowerShell and WSL2 for people who know Linux",
+      "sub": "Object pipelines, running Linux on Windows"
+     },
+     {
+      "t": "macOS: XNU, Mach, launchd, Apple silicon and APFS",
+      "sub": "What differs from Linux, Homebrew, Lima and containers on a Mac"
+     }
+    ]
+   },
+   {
+    "t": "Mobile, embedded and emerging systems",
+    "topics": [
+     {
+      "t": "Android and iOS: how mobile operating systems differ",
+      "sub": "Binder, sandboxing, app lifecycle"
+     },
+     {
+      "t": "Real-time and embedded operating systems: FreeRTOS, Zephyr and Linux on small devices",
+      "sub": "Determinism, tickless kernels"
+     },
+     {
+      "t": "Unikernels, WebAssembly and WASI: operating systems without the operating system",
+      "sub": "What they give up and gain"
+     },
+     {
+      "t": "Mainframes and z/OS: why banks still run them",
+      "sub": "Batch, JCL and reliability, for finance-domain readers"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Beyond Linux",
+   "stream",
+   "Windows, macOS, mobile and embedded systems, and how the OS shapes data and AI platforms."
+  ],
+  "id": "osdata",
+  "t": "Operating systems for data and AI engineers",
+  "d": "How page cache, memory limits, file descriptors and NUMA explain the behaviour of Spark, Kafka, databases and ML jobs.",
+  "groups": [
+   {
+    "t": "Data systems on the OS",
+    "topics": [
+     {
+      "t": "Page cache and columnar files: why Parquet and Kafka reads are fast",
+      "sub": "Read-ahead, sequential vs random I/O, cache warming"
+     },
+     {
+      "t": "The JVM on Linux: heap, off-heap memory, garbage collection and container limits",
+      "sub": "Why a Spark executor gets OOMKilled"
+     },
+     {
+      "t": "Tuning hosts for Kafka, Spark and databases: file descriptors, swappiness and dirty ratios",
+      "sub": "Checklist with reasons"
+     },
+     {
+      "t": "Troubleshooting playbook: OOMKilled executors, slow shuffles and disk-full brokers",
+      "sub": "Using the tools from the performance section"
+     }
+    ]
+   },
+   {
+    "t": "Machines for AI and pipelines",
+    "topics": [
+     {
+      "t": "NUMA, CPU pinning and choosing instance types",
+      "sub": "Memory bandwidth, noisy neighbours, local SSD vs network disks"
+     },
+     {
+      "t": "GPUs for machine learning: drivers, CUDA basics and GPU containers",
+      "sub": "nvidia-smi, the container toolkit, sharing GPUs"
+     },
+     {
+      "t": "Running Airflow, dbt and cron-style jobs safely on Linux",
+      "sub": "Service accounts, secrets, permissions, logging"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Interview prep",
+   "prep",
+   "A question bank with model answers."
+  ],
+  "id": "iq",
+  "t": "Interview Q&A",
+  "d": "Operating systems and Linux interview questions with short model answers, grouped by topic, plus system-design style questions.",
+  "groups": []
+ }
+]

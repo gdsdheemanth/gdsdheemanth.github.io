@@ -1,0 +1,1102 @@
+[
+ {
+  "part": [
+   "Start here",
+   "spark",
+   "The study plan, the free learning resources, the hands-on lab project and how to use this guide."
+  ],
+  "id": "start",
+  "t": "The plan: 20-week roadmap and free resources",
+  "d": "How to use this guide, a week-by-week plan, the best free videos, books, labs and blogs, and the safe way to practise security skills.",
+  "groups": []
+ },
+ {
+  "part": [
+   "Start here",
+   "spark",
+   "The study plan, the free learning resources, the hands-on lab project and how to use this guide."
+  ],
+  "id": "labs",
+  "t": "The lab project: a secure small network",
+  "d": "A hands-on project that uses the whole course: build a network of containers, capture its traffic, put TLS, a firewall and a WAF in front of an app, then attack and defend it.",
+  "groups": []
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "netintro",
+  "t": "How networks work: layers and the Internet",
+  "d": "The layered models, how data is wrapped at each layer, how the Internet is organised, and the standard tools you will use throughout.",
+  "groups": [
+   {
+    "t": "The big picture",
+    "topics": [
+     {
+      "t": "What a network is: hosts, links, switches, routers and protocols",
+      "sub": "Packet switching vs circuit switching, the end-to-end principle"
+     },
+     {
+      "t": "The OSI and TCP/IP models and what each layer is responsible for",
+      "sub": "Which model is used when, and why both are taught"
+     },
+     {
+      "t": "Encapsulation: following one web request through every layer",
+      "sub": "Headers added at each hop, frames, packets and segments"
+     },
+     {
+      "t": "How the Internet is organised: ISPs, IXPs, autonomous systems and the tiers",
+      "sub": "Who owns what, how traffic crosses providers"
+     },
+     {
+      "t": "Latency, bandwidth, throughput, jitter and packet loss",
+      "sub": "Propagation delay maths, bandwidth-delay product"
+     }
+    ]
+   },
+   {
+    "t": "Getting started",
+    "topics": [
+     {
+      "t": "Standards bodies and documents: IETF, RFCs, IEEE and how to read an RFC",
+      "sub": "Reading RFC 791 and RFC 9293 for the first time"
+     },
+     {
+      "t": "Addresses and identifiers at a glance: MAC, IP, port, hostname and URL",
+      "sub": "Which identifier is used at which layer"
+     },
+     {
+      "t": "A first tour of the toolbox: ping, traceroute, dig, curl, nc and tcpdump",
+      "sub": "One command per layer, run on your own machine"
+     },
+     {
+      "t": "Building a practice network: Docker networks, Linux namespaces and Mininet",
+      "sub": "A safe sandbox for every later lab"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "link",
+  "t": "Physical and link layer: Ethernet, switching and Wi-Fi",
+  "d": "How frames move inside one network: cabling, Ethernet, MAC addresses, switches, VLANs, ARP and wireless.",
+  "groups": [
+   {
+    "t": "Ethernet and switching",
+    "topics": [
+     {
+      "t": "Physical media: copper, fibre and wireless; encoding and signalling in brief",
+      "sub": "Speeds, duplex, why cable categories matter"
+     },
+     {
+      "t": "Ethernet frames, MAC addresses and collision domains",
+      "sub": "Frame layout, broadcast, MTU"
+     },
+     {
+      "t": "Switches: MAC learning, forwarding and flooding",
+      "sub": "CAM tables, switch vs hub vs bridge"
+     },
+     {
+      "t": "VLANs, trunks and 802.1Q tagging",
+      "sub": "Segmentation and the native VLAN pitfalls"
+     },
+     {
+      "t": "Spanning Tree Protocol and loop prevention",
+      "sub": "Why loops melt networks, RSTP, link aggregation"
+     },
+     {
+      "t": "ARP and neighbour discovery: mapping IP to MAC",
+      "sub": "Reading the ARP cache, gratuitous ARP"
+     }
+    ]
+   },
+   {
+    "t": "Wireless and data-centre links",
+    "topics": [
+     {
+      "t": "Wi-Fi: 802.11 standards, channels, SSIDs and roaming",
+      "sub": "Wi-Fi 5, 6 and 7, interference, site surveys"
+     },
+     {
+      "t": "Wi-Fi security: WEP, WPA2, WPA3 and enterprise authentication",
+      "sub": "Why old modes fail; 802.1X basics"
+     },
+     {
+      "t": "Data-centre networking: leaf-spine, ECMP and top-of-rack switches",
+      "sub": "Why flat fabrics replaced the three-tier model"
+     },
+     {
+      "t": "Link-layer troubleshooting: duplex mismatches, errors and MTU problems",
+      "sub": "ethtool, counters, reading switch statistics"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "ip",
+  "t": "The network layer: IP addressing and routing",
+  "d": "IPv4 and IPv6 addressing, subnetting, how routers decide, NAT, DHCP and the protocols that carry routes across the Internet.",
+  "groups": [
+   {
+    "t": "Addressing",
+    "topics": [
+     {
+      "t": "IPv4 addresses, classes, private ranges and special addresses",
+      "sub": "RFC 1918, loopback, link-local, CGNAT"
+     },
+     {
+      "t": "Subnetting and CIDR: masks, prefix lengths and worked examples",
+      "sub": "Carving a /16 into subnets; quick binary methods"
+     },
+     {
+      "t": "IPv6: addresses, autoconfiguration and coexistence with IPv4",
+      "sub": "SLAAC, dual stack, tunnels, NAT64"
+     },
+     {
+      "t": "DHCP: how a host gets an address",
+      "sub": "The four-step exchange, leases, relay agents"
+     },
+     {
+      "t": "NAT and PAT: how many hosts share one address, and what it breaks",
+      "sub": "Port forwarding, hairpinning, NAT traversal"
+     }
+    ]
+   },
+   {
+    "t": "Routing",
+    "topics": [
+     {
+      "t": "The IP packet: header fields, TTL, fragmentation and path MTU discovery",
+      "sub": "Reading a header in a capture"
+     },
+     {
+      "t": "ICMP: ping, traceroute and error messages",
+      "sub": "How traceroute really works"
+     },
+     {
+      "t": "How a router forwards: routing tables, longest-prefix match and next hops",
+      "sub": "Reading ip route output"
+     },
+     {
+      "t": "Static routes, default gateways and policy routing",
+      "sub": "Multi-homed hosts, asymmetric routing"
+     },
+     {
+      "t": "Dynamic routing: distance vector, link state, RIP and OSPF",
+      "sub": "Convergence, areas, cost"
+     },
+     {
+      "t": "BGP and how the Internet finds paths",
+      "sub": "AS paths, peering, route leaks and hijacks"
+     },
+     {
+      "t": "Multicast, anycast and broadcast",
+      "sub": "Where each is used: mDNS, CDN, root DNS"
+     },
+     {
+      "t": "Quality of service and traffic shaping",
+      "sub": "Queues, DSCP, token bucket, tc on Linux"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "transport",
+  "t": "The transport layer: TCP, UDP and QUIC",
+  "d": "Ports and sockets, TCP's handshake, reliability, flow and congestion control, UDP, and QUIC.",
+  "groups": [
+   {
+    "t": "TCP in depth",
+    "topics": [
+     {
+      "t": "Ports, sockets and the socket API",
+      "sub": "Five-tuple, listening vs connected sockets, ephemeral ports"
+     },
+     {
+      "t": "The TCP three-way handshake, connection teardown and the state machine",
+      "sub": "TIME_WAIT, SYN queues, RST and FIN"
+     },
+     {
+      "t": "Reliable delivery: sequence numbers, acknowledgements and retransmission",
+      "sub": "Fast retransmit, SACK, timeouts"
+     },
+     {
+      "t": "Flow control and the sliding window",
+      "sub": "Receive window, window scaling, zero-window"
+     },
+     {
+      "t": "Congestion control: slow start, AIMD, CUBIC and BBR",
+      "sub": "Why throughput depends on latency and loss"
+     },
+     {
+      "t": "TCP tuning and common problems: Nagle, delayed ACK, buffers and keepalives",
+      "sub": "Latency spikes explained, sysctl settings"
+     }
+    ]
+   },
+   {
+    "t": "UDP, QUIC and designing on top",
+    "topics": [
+     {
+      "t": "UDP: datagrams, when to choose it and how to make it reliable",
+      "sub": "DNS, video, games, DIY reliability"
+     },
+     {
+      "t": "QUIC and HTTP/3: streams over UDP with built-in TLS",
+      "sub": "Head-of-line blocking, connection migration, 0-RTT"
+     },
+     {
+      "t": "Reading TCP in a packet capture: a guided walkthrough",
+      "sub": "Spotting retransmits, resets and zero windows"
+     },
+     {
+      "t": "Load, connection limits and the C10K problem from the network side",
+      "sub": "Backlog, file descriptors, SYN floods in brief"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "appnet",
+  "t": "Application layer: DNS, HTTP and the protocols you use daily",
+  "d": "DNS in depth, HTTP from 1.1 to 3, modern API styles, email, SSH and time: what actually runs on top of TCP and UDP.",
+  "groups": [
+   {
+    "t": "DNS",
+    "topics": [
+     {
+      "t": "DNS fundamentals: names, zones, records and the resolution walk",
+      "sub": "A, AAAA, CNAME, MX, TXT, NS, SOA; recursive vs authoritative"
+     },
+     {
+      "t": "Caching, TTLs, negative caching and why DNS changes take time",
+      "sub": "Resolver behaviour, dig +trace"
+     },
+     {
+      "t": "Running DNS: BIND, Unbound, CoreDNS and cloud DNS services",
+      "sub": "Split-horizon, internal zones, service discovery"
+     },
+     {
+      "t": "DNS problems and tricks: round-robin, GeoDNS, failover and outages",
+      "sub": "Famous DNS outages and what they teach"
+     }
+    ]
+   },
+   {
+    "t": "HTTP and the web",
+    "topics": [
+     {
+      "t": "HTTP/1.1: requests, methods, status codes, headers and connections",
+      "sub": "Reading raw HTTP with curl and netcat"
+     },
+     {
+      "t": "HTTP/2 and HTTP/3: multiplexing, header compression and server push",
+      "sub": "What changes for developers"
+     },
+     {
+      "t": "Cookies, caching, conditional requests and content negotiation",
+      "sub": "Cache-Control, ETag, CDN interaction"
+     },
+     {
+      "t": "REST, gRPC, GraphQL and WebSockets from a network point of view",
+      "sub": "Connection behaviour, streaming, proxies"
+     },
+     {
+      "t": "Web proxies, forward and reverse, and the headers they add",
+      "sub": "X-Forwarded-For, Via, hop-by-hop headers"
+     }
+    ]
+   },
+   {
+    "t": "Other protocols",
+    "topics": [
+     {
+      "t": "Email: SMTP, IMAP, SPF, DKIM and DMARC",
+      "sub": "How mail flows and how spoofing is fought"
+     },
+     {
+      "t": "SSH, SFTP and remote access protocols",
+      "sub": "The SSH protocol, host keys, agent forwarding risks"
+     },
+     {
+      "t": "NTP and why clocks matter",
+      "sub": "Time in distributed systems, stratum, chrony"
+     },
+     {
+      "t": "File transfer and messaging protocols: FTP, SMB, NFS, MQTT and AMQP",
+      "sub": "Where each is used and their security posture"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "netinfra",
+  "t": "Network services and infrastructure",
+  "d": "Load balancers, reverse proxies, CDNs, VPNs, gateways and the design of reliable network paths.",
+  "groups": [
+   {
+    "t": "Traffic management",
+    "topics": [
+     {
+      "t": "Load balancing: layer 4 vs layer 7, algorithms and health checks",
+      "sub": "Round robin, least connections, consistent hashing"
+     },
+     {
+      "t": "Reverse proxies and API gateways: nginx, HAProxy and Envoy",
+      "sub": "A working nginx config, TLS termination"
+     },
+     {
+      "t": "CDNs and caching at the edge",
+      "sub": "How a CDN works, cache keys, purging, origin shield"
+     },
+     {
+      "t": "High availability: VRRP, anycast, failover and DNS-based traffic steering",
+      "sub": "Active-active vs active-passive"
+     },
+     {
+      "t": "Service discovery and service meshes",
+      "sub": "Consul, Kubernetes DNS, sidecars, mTLS"
+     }
+    ]
+   },
+   {
+    "t": "Connecting networks",
+    "topics": [
+     {
+      "t": "VPNs: site-to-site, remote access, IPsec and WireGuard",
+      "sub": "Tunnels, MTU effects, split tunnelling"
+     },
+     {
+      "t": "Tunnelling and overlays: GRE, VXLAN and SSH tunnels",
+      "sub": "How container and cloud networks are built"
+     },
+     {
+      "t": "WAN technologies: MPLS, SD-WAN, leased lines and the move to the cloud",
+      "sub": "When each is used"
+     },
+     {
+      "t": "Proxies for outbound traffic, egress control and bastion hosts",
+      "sub": "Secure administrative access patterns"
+     },
+     {
+      "t": "Capacity planning and designing a reliable network",
+      "sub": "Redundancy, failure domains, SLOs"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "cloudnet",
+  "t": "Cloud, container and data-platform networking",
+  "d": "Virtual private clouds, Kubernetes networking, private connectivity and how networking shapes data pipelines.",
+  "groups": [
+   {
+    "t": "Cloud networks",
+    "topics": [
+     {
+      "t": "Virtual private clouds: subnets, route tables, gateways and NAT on Google Cloud",
+      "sub": "VPC design, regions, shared VPC"
+     },
+     {
+      "t": "Firewalls, security groups and network tags in the cloud",
+      "sub": "Stateful rules, default deny, ordering"
+     },
+     {
+      "t": "Connecting networks in the cloud: peering, VPN, interconnect and Private Service Connect",
+      "sub": "Choosing a connectivity option, transitive routing limits"
+     },
+     {
+      "t": "Cloud load balancers and global anycast front ends",
+      "sub": "Google Cloud load balancing family"
+     },
+     {
+      "t": "Cost and performance: egress charges, cross-zone traffic and latency",
+      "sub": "Why network design is a cost decision"
+     }
+    ]
+   },
+   {
+    "t": "Containers and data platforms",
+    "topics": [
+     {
+      "t": "Container networking: bridges, veth pairs, iptables and CNI plugins",
+      "sub": "What Docker does to your host network"
+     },
+     {
+      "t": "Kubernetes networking: pods, services, ingress, network policies and DNS",
+      "sub": "kube-proxy, Cilium, eBPF dataplanes"
+     },
+     {
+      "t": "Networking for data platforms: Kafka listeners, Spark shuffles and BigQuery private access",
+      "sub": "Advertised listeners and other classic mistakes"
+     },
+     {
+      "t": "IPv6, dual-stack and multi-cloud networking in practice",
+      "sub": "Adoption reality, addressing plans across clouds"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Networking",
+   "stream",
+   "From bits on a wire to HTTP and DNS, load balancers and cloud networks, plus the tools to debug them."
+  ],
+  "id": "nettools",
+  "t": "Observing and troubleshooting networks",
+  "d": "A methodical approach to network problems and the tools for every layer, with packet capture as the main skill.",
+  "groups": [
+   {
+    "t": "Tools and method",
+    "topics": [
+     {
+      "t": "A troubleshooting method: isolate the layer, then the hop",
+      "sub": "Bottom-up, top-down and divide-and-conquer"
+     },
+     {
+      "t": "ping, traceroute, mtr and what the output really tells you",
+      "sub": "Reading loss and latency per hop"
+     },
+     {
+      "t": "dig, curl and openssl s_client: testing DNS, HTTP and TLS by hand",
+      "sub": "A checklist for a service that is down"
+     },
+     {
+      "t": "ss, netstat, lsof and nc: what is listening and who is connected",
+      "sub": "Finding port conflicts and leaked connections"
+     }
+    ]
+   },
+   {
+    "t": "Capture and analysis",
+    "topics": [
+     {
+      "t": "Packet capture with tcpdump and BPF filters",
+      "sub": "Capturing safely, rotating files, privacy"
+     },
+     {
+      "t": "Analysing captures in Wireshark and tshark",
+      "sub": "Filters, follow stream, decrypting TLS with key logs"
+     },
+     {
+      "t": "Measuring performance: iperf3, latency percentiles and bandwidth tests",
+      "sub": "Testing the right thing"
+     },
+     {
+      "t": "Monitoring networks: SNMP, flow data, Prometheus and synthetic checks",
+      "sub": "What to alert on"
+     },
+     {
+      "t": "Case studies: five classic network faults diagnosed end to end",
+      "sub": "MTU black hole, DNS timeout, asymmetric routing, NAT exhaustion, TCP reset"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Security foundations",
+   "kafka",
+   "Security thinking, cryptography and identity: the ideas every later topic builds on."
+  ],
+  "id": "secfund",
+  "t": "Security fundamentals and threat thinking",
+  "d": "The vocabulary and mindset of security: what to protect, from whom, and how risk is reasoned about.",
+  "groups": [
+   {
+    "t": "Concepts",
+    "topics": [
+     {
+      "t": "The CIA triad, AAA and the language of security",
+      "sub": "Confidentiality, integrity, availability, plus non-repudiation"
+     },
+     {
+      "t": "Threats, vulnerabilities, exploits and risk",
+      "sub": "How they relate, risk = likelihood x impact"
+     },
+     {
+      "t": "Threat modelling: STRIDE, attack trees and data-flow diagrams",
+      "sub": "Modelling a small web app step by step"
+     },
+     {
+      "t": "Defence in depth, least privilege and secure design principles",
+      "sub": "Saltzer and Schroeder, fail secure, minimise attack surface"
+     },
+     {
+      "t": "The attack lifecycle: kill chain and MITRE ATT&CK",
+      "sub": "Reading an ATT&CK matrix"
+     }
+    ]
+   },
+   {
+    "t": "Practice and governance",
+    "topics": [
+     {
+      "t": "Vulnerabilities and scoring: CVE, CWE, CVSS and EPSS",
+      "sub": "Reading an advisory, prioritising patches"
+     },
+     {
+      "t": "Security frameworks and standards: NIST CSF, ISO 27001, CIS Controls and SOC 2",
+      "sub": "What each is for, how audits work"
+     },
+     {
+      "t": "Security roles and career paths: blue, red and purple teams, GRC and engineering",
+      "sub": "Skills and certifications, honestly compared"
+     },
+     {
+      "t": "Security culture for engineers: secure defaults, reviews and shared responsibility",
+      "sub": "Embedding security in a normal team"
+     },
+     {
+      "t": "Ethics, law and safe practice for learners",
+      "sub": "Authorisation, responsible disclosure, building a home lab legally"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Security foundations",
+   "kafka",
+   "Security thinking, cryptography and identity: the ideas every later topic builds on."
+  ],
+  "id": "crypto",
+  "t": "Cryptography that engineers use",
+  "d": "The building blocks, how they combine in TLS, and the mistakes that break real systems. No heavy maths, lots of working examples.",
+  "groups": [
+   {
+    "t": "Primitives",
+    "topics": [
+     {
+      "t": "Symmetric encryption: AES, modes of operation and authenticated encryption",
+      "sub": "ECB vs CBC vs GCM, nonce reuse"
+     },
+     {
+      "t": "Hash functions, HMAC and integrity",
+      "sub": "SHA-2, SHA-3, length extension, timing-safe compare"
+     },
+     {
+      "t": "Public-key cryptography: RSA, elliptic curves and key exchange",
+      "sub": "Diffie-Hellman, X25519, why ECC is smaller"
+     },
+     {
+      "t": "Digital signatures and certificates: RSA, ECDSA and Ed25519",
+      "sub": "Signing vs encrypting, what a certificate proves"
+     },
+     {
+      "t": "Randomness and key generation",
+      "sub": "CSPRNGs, entropy, famous failures"
+     }
+    ]
+   },
+   {
+    "t": "Putting it together",
+    "topics": [
+     {
+      "t": "PKI and X.509: certificate authorities, chains, revocation and Certificate Transparency",
+      "sub": "Reading a certificate with openssl"
+     },
+     {
+      "t": "The TLS 1.3 handshake, step by step",
+      "sub": "What each message does, forward secrecy, 0-RTT"
+     },
+     {
+      "t": "Using TLS in practice: certificates, Let's Encrypt, mTLS and pinning",
+      "sub": "Automating renewal, debugging handshake errors"
+     },
+     {
+      "t": "Passwords: salting, bcrypt, scrypt, Argon2 and credential storage",
+      "sub": "Why fast hashes are wrong for passwords"
+     },
+     {
+      "t": "Secrets and key management: KMS, HSMs, envelope encryption and rotation",
+      "sub": "Where keys live and who can read them"
+     },
+     {
+      "t": "Modern and post-quantum cryptography",
+      "sub": "What changes, what to do now"
+     }
+    ]
+   },
+   {
+    "t": "Mistakes",
+    "topics": [
+     {
+      "t": "Common cryptography mistakes and how to avoid them",
+      "sub": "Home-made crypto, ECB, static IVs, weak randomness, key in the repo"
+     },
+     {
+      "t": "Hands-on: encrypt, sign and verify with openssl and Python",
+      "sub": "A complete lab of small exercises"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Security foundations",
+   "kafka",
+   "Security thinking, cryptography and identity: the ideas every later topic builds on."
+  ],
+  "id": "iam",
+  "t": "Authentication, authorisation and identity",
+  "d": "How systems decide who you are and what you may do: passwords, MFA, sessions, tokens, OAuth, OpenID Connect, SAML and cloud IAM.",
+  "groups": [
+   {
+    "t": "Authentication",
+    "topics": [
+     {
+      "t": "Passwords, MFA, passkeys and WebAuthn",
+      "sub": "Phishing-resistant factors, recovery flows"
+     },
+     {
+      "t": "Sessions, cookies and token-based authentication",
+      "sub": "Cookie flags, session fixation, server vs client state"
+     },
+     {
+      "t": "JSON Web Tokens: structure, signing and the classic mistakes",
+      "sub": "alg none, key confusion, revocation"
+     },
+     {
+      "t": "OAuth 2.0 and OpenID Connect: flows, scopes and tokens",
+      "sub": "Authorisation code with PKCE, client credentials"
+     },
+     {
+      "t": "SAML, SSO and federation",
+      "sub": "Identity providers, service providers, when SAML still appears"
+     }
+    ]
+   },
+   {
+    "t": "Authorisation and enterprise identity",
+    "topics": [
+     {
+      "t": "Authorisation models: ACL, RBAC, ABAC and policy engines",
+      "sub": "Designing permissions; OPA and Cedar examples"
+     },
+     {
+      "t": "Directory services: LDAP, Active Directory and Kerberos",
+      "sub": "Tickets, single sign-on inside a company, typical attacks"
+     },
+     {
+      "t": "Zero trust: identity-aware access instead of the trusted network",
+      "sub": "BeyondCorp, device posture, micro-segmentation"
+     },
+     {
+      "t": "Cloud IAM: roles, service accounts, least privilege and workload identity",
+      "sub": "Google Cloud IAM in practice"
+     },
+     {
+      "t": "Privileged access, secrets for services and just-in-time access",
+      "sub": "Vaults, short-lived credentials"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Applied security",
+   "prep",
+   "Securing web apps, networks, hosts, cloud and data platforms, and running security operations."
+  ],
+  "id": "websec",
+  "t": "Web and application security",
+  "d": "The OWASP Top 10 explained with safe demos against a local vulnerable app, and the defences that actually work.",
+  "groups": [
+   {
+    "t": "Injection and browser attacks",
+    "topics": [
+     {
+      "t": "How web attacks work and the OWASP Top 10",
+      "sub": "A map of the list and how it changes each edition"
+     },
+     {
+      "t": "SQL injection and other injection attacks",
+      "sub": "Parameterised queries, NoSQL and command injection"
+     },
+     {
+      "t": "Cross-site scripting: stored, reflected and DOM-based",
+      "sub": "Output encoding, Content Security Policy"
+     },
+     {
+      "t": "Cross-site request forgery, SameSite cookies and clickjacking",
+      "sub": "Tokens, headers, framing rules"
+     },
+     {
+      "t": "Server-side request forgery, path traversal and file upload flaws",
+      "sub": "Cloud metadata attacks, safe file handling"
+     }
+    ]
+   },
+   {
+    "t": "Logic, APIs and the build process",
+    "topics": [
+     {
+      "t": "Broken access control, IDOR and insecure design",
+      "sub": "The number one weakness, with examples and tests"
+     },
+     {
+      "t": "API security: authentication, rate limits, mass assignment and the OWASP API Top 10",
+      "sub": "Securing REST and GraphQL endpoints"
+     },
+     {
+      "t": "Security headers, CORS and browser protections",
+      "sub": "HSTS, CSP, CORS explained properly"
+     },
+     {
+      "t": "Deserialization, XXE and other parser-based flaws",
+      "sub": "Java, Python and YAML examples"
+     },
+     {
+      "t": "Dependencies and supply-chain security: SBOMs, pinning and provenance",
+      "sub": "Log4Shell, typosquatting, SLSA"
+     },
+     {
+      "t": "Secure development lifecycle: code review, SAST, DAST and secrets scanning",
+      "sub": "Adding checks to CI/CD"
+     }
+    ]
+   },
+   {
+    "t": "Practice",
+    "topics": [
+     {
+      "t": "Setting up a safe lab: OWASP Juice Shop, DVWA and WebGoat in containers",
+      "sub": "Network isolation, rules of engagement"
+     },
+     {
+      "t": "Testing tools: Burp Suite, ZAP, curl and browser developer tools",
+      "sub": "Intercepting and replaying requests"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Applied security",
+   "prep",
+   "Securing web apps, networks, hosts, cloud and data platforms, and running security operations."
+  ],
+  "id": "netsecdef",
+  "t": "Network security and defence",
+  "d": "Firewalls, intrusion detection, segmentation, VPN security, DDoS defence and the common network attacks explained safely.",
+  "groups": [
+   {
+    "t": "Defences",
+    "topics": [
+     {
+      "t": "Firewalls: packet filters, stateful inspection, iptables, nftables and next-generation firewalls",
+      "sub": "Writing and testing rules in a container"
+     },
+     {
+      "t": "Network segmentation, DMZs and micro-segmentation",
+      "sub": "Designing zones; flat networks as the enemy"
+     },
+     {
+      "t": "Intrusion detection and prevention: Snort, Suricata and Zeek",
+      "sub": "Signatures vs behaviour, reading alerts"
+     },
+     {
+      "t": "Web application firewalls and bot management",
+      "sub": "ModSecurity and managed WAFs, tuning false positives"
+     },
+     {
+      "t": "Secure VPN and remote access design",
+      "sub": "IPsec and WireGuard hardening, MFA on the edge"
+     },
+     {
+      "t": "DNS security: DNSSEC, DNS over HTTPS and DNS-based attacks",
+      "sub": "Cache poisoning, tunnelling, sinkholes"
+     }
+    ]
+   },
+   {
+    "t": "Attacks and how to detect them",
+    "topics": [
+     {
+      "t": "Reconnaissance and scanning: what Nmap shows and how defenders see it",
+      "sub": "Scanning only your own lab, reading logs"
+     },
+     {
+      "t": "Spoofing and man-in-the-middle: ARP spoofing, rogue DHCP and TLS interception",
+      "sub": "Lab demos, defences: DAI, HSTS, pinning"
+     },
+     {
+      "t": "Denial of service: volumetric, protocol and application-layer attacks and mitigation",
+      "sub": "Anycast scrubbing, rate limiting, SYN cookies"
+     },
+     {
+      "t": "Wireless attacks and defences",
+      "sub": "Evil twin, deauth, WPA3"
+     },
+     {
+      "t": "Network monitoring for defenders: NetFlow, full capture and anomaly detection",
+      "sub": "Baselines, beaconing, exfiltration patterns"
+     },
+     {
+      "t": "Case studies: famous network-level breaches and what failed",
+      "sub": "Target, Equifax, SolarWinds, Mirai in a defender's view"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Applied security",
+   "prep",
+   "Securing web apps, networks, hosts, cloud and data platforms, and running security operations."
+  ],
+  "id": "hostsec",
+  "t": "Host, operating system and container security",
+  "d": "Hardening Linux and Windows, malware basics, and securing containers and Kubernetes.",
+  "groups": [
+   {
+    "t": "Hardening hosts",
+    "topics": [
+     {
+      "t": "Linux hardening: accounts, SSH, services, patching and the CIS Benchmarks",
+      "sub": "A practical hardening script, auditing with Lynis"
+     },
+     {
+      "t": "Mandatory access control: SELinux, AppArmor and Linux capabilities",
+      "sub": "Reading denials, writing a small policy"
+     },
+     {
+      "t": "Auditing and integrity: auditd, file integrity monitoring and logging",
+      "sub": "What to log and why"
+     },
+     {
+      "t": "Windows and Active Directory security basics",
+      "sub": "Group policy, common privilege escalation routes at concept level"
+     },
+     {
+      "t": "Malware types, persistence and how endpoint detection finds them",
+      "sub": "Viruses, ransomware, RATs, EDR and YARA at concept level"
+     },
+     {
+      "t": "Backups, ransomware resilience and disaster recovery",
+      "sub": "3-2-1 rule, immutable backups, restore drills"
+     }
+    ]
+   },
+   {
+    "t": "Containers and orchestration",
+    "topics": [
+     {
+      "t": "Container security: images, registries, scanning and running as non-root",
+      "sub": "Trivy, distroless, read-only filesystems"
+     },
+     {
+      "t": "Runtime isolation: seccomp, capabilities, gVisor and rootless containers",
+      "sub": "Reducing the syscall surface"
+     },
+     {
+      "t": "Kubernetes security: RBAC, pod security, network policies and secrets",
+      "sub": "A cluster hardening checklist"
+     },
+     {
+      "t": "Infrastructure as code security: Terraform scanning and policy as code",
+      "sub": "tfsec, Checkov, OPA Gatekeeper"
+     },
+     {
+      "t": "Privilege escalation concepts and how to prevent them",
+      "sub": "SUID, sudo misconfiguration, kernel exploits at concept level"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Applied security",
+   "prep",
+   "Securing web apps, networks, hosts, cloud and data platforms, and running security operations."
+  ],
+  "id": "cloudsec",
+  "t": "Cloud and data platform security",
+  "d": "The shared responsibility model, Google Cloud security controls, and protecting data in warehouses, lakes and pipelines.",
+  "groups": [
+   {
+    "t": "Securing the cloud",
+    "topics": [
+     {
+      "t": "The shared responsibility model and cloud attack surface",
+      "sub": "What you own vs the provider; common breach causes"
+     },
+     {
+      "t": "Google Cloud security foundations: organisation policy, IAM, VPC Service Controls and audit logs",
+      "sub": "Landing-zone basics"
+     },
+     {
+      "t": "Encryption in the cloud: KMS, CMEK, envelope encryption and Confidential computing",
+      "sub": "Who holds keys, rotation"
+     },
+     {
+      "t": "Secrets management: Secret Manager, Vault and workload identity",
+      "sub": "Getting secrets out of code and environment files"
+     },
+     {
+      "t": "Cloud misconfigurations: public buckets, open ports and over-privileged roles",
+      "sub": "Scanning with Security Command Center and open-source tools"
+     }
+    ]
+   },
+   {
+    "t": "Protecting data",
+    "topics": [
+     {
+      "t": "Data classification, retention and discovery",
+      "sub": "Finding sensitive data before an attacker does"
+     },
+     {
+      "t": "Protecting data in warehouses and lakes: row and column security, masking and tokenisation",
+      "sub": "BigQuery policy tags and authorised views"
+     },
+     {
+      "t": "Securing pipelines: Kafka, Spark and Airflow security settings",
+      "sub": "TLS, SASL, Kerberos, connection secrets, RBAC"
+     },
+     {
+      "t": "Privacy and compliance: GDPR, CCPA, PCI DSS and HIPAA for engineers",
+      "sub": "Right to erasure in a data lake, audit evidence"
+     },
+     {
+      "t": "Data loss prevention, insider risk and exfiltration detection",
+      "sub": "Egress controls, DLP, monitoring"
+     },
+     {
+      "t": "Security for AI and agent systems: prompt injection, data leakage and model supply chain",
+      "sub": "Bridges to the Agentic AI course"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Applied security",
+   "prep",
+   "Securing web apps, networks, hosts, cloud and data platforms, and running security operations."
+  ],
+  "id": "secops",
+  "t": "Security operations, incident response and ethical hacking",
+  "d": "How defenders detect and respond, how penetration tests are run legally, and where to practise for free.",
+  "groups": [
+   {
+    "t": "Detect and respond",
+    "topics": [
+     {
+      "t": "Logging and monitoring: what to collect and where it goes",
+      "sub": "Central logging, retention, time sync"
+     },
+     {
+      "t": "SIEM, detection engineering and Sigma rules",
+      "sub": "From a log line to an alert; reducing noise"
+     },
+     {
+      "t": "Incident response: the lifecycle, runbooks and communication",
+      "sub": "NIST 800-61, severity levels, war-room habits"
+     },
+     {
+      "t": "Digital forensics basics: evidence, memory and disk, timelines",
+      "sub": "Preserving evidence, triage tools"
+     },
+     {
+      "t": "Vulnerability management: scanning, patching and prioritisation",
+      "sub": "Nessus and OpenVAS concepts, SLAs"
+     },
+     {
+      "t": "Threat intelligence and learning from public post-mortems",
+      "sub": "IOCs, feeds, reading breach reports critically"
+     }
+    ]
+   },
+   {
+    "t": "Offence for defenders, and practice",
+    "topics": [
+     {
+      "t": "Penetration testing methodology: scope, rules of engagement and reporting",
+      "sub": "PTES, OWASP testing guide, writing a good report"
+     },
+     {
+      "t": "Exploitation concepts without the weapons: buffer overflows, ROP and memory safety",
+      "sub": "Why memory-safe languages help; lab on a toy program"
+     },
+     {
+      "t": "Red team, blue team and purple team exercises",
+      "sub": "Adversary emulation, tabletop exercises"
+     },
+     {
+      "t": "Free places to practise: OverTheWire, picoCTF, TryHackMe, Hack The Box and PortSwigger Academy",
+      "sub": "A learning ladder from beginner to advanced"
+     },
+     {
+      "t": "Bug bounties and a security portfolio",
+      "sub": "Reading programs, writing reports, building a public profile"
+     },
+     {
+      "t": "Security certifications and a 12-month plan",
+      "sub": "Security+, CCNA, CySA+, OSCP, cloud security certificates compared"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "part": [
+   "Interview prep",
+   "prep",
+   "A question bank with model answers."
+  ],
+  "id": "iq",
+  "t": "Interview Q&A",
+  "d": "Networking and security interview questions with short model answers, grouped by topic, plus scenario and design questions.",
+  "groups": []
+ }
+]
